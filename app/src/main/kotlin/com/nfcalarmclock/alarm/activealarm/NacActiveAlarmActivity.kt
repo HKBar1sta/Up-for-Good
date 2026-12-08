@@ -35,6 +35,12 @@ import com.nfcalarmclock.nfc.shouldUseNfc
 import com.nfcalarmclock.nfc.toNfcIdList
 import com.nfcalarmclock.nfc.toNfcIdString
 import com.nfcalarmclock.shared.NacSharedPreferences
+import com.nfcalarmclock.stayup.StayUp
+import com.nfcalarmclock.stayup.StayUpGate
+import com.nfcalarmclock.stayup.StayUpRingLayoutHandler
+import com.nfcalarmclock.stayup.StayUpScanActivity
+import com.nfcalarmclock.stayup.showNotTodayDialog
+import androidx.activity.result.contract.ActivityResultContracts
 import com.nfcalarmclock.system.NacBundle
 import com.nfcalarmclock.system.addAlarm
 import com.nfcalarmclock.system.bindToService
@@ -177,6 +183,25 @@ class NacActiveAlarmActivity
 				service?.dismiss()
 			}
 
+		}
+
+	/**
+	 * Up for Good: the code scanner. When it comes back with the right code,
+	 * the alarm is dismissed through the service, which opens or closes the
+	 * stay-up window.
+	 */
+	private val stayUpScanLauncher =
+		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+			if (result.resultCode == RESULT_OK)
+			{
+				val mode = result.data?.getStringExtra(StayUpScanActivity.EXTRA_MODE)
+				val typed = (result.data?.getBooleanExtra(StayUpScanActivity.EXTRA_TYPED, false) == true)
+				val outside = (mode == StayUpScanActivity.MODE_OUTSIDE)
+
+				// Typing the sentence in place of the outside code is "not today"
+				NacActiveAlarmService.dismissAlarmServiceWithCode(this, alarm,
+					outside = outside, notToday = outside && typed)
+			}
 		}
 
 	/**
@@ -585,8 +610,26 @@ class NacActiveAlarmActivity
 	 */
 	private fun setupAlarmScreen()
 	{
+		// Up for Good: the two codes are in use, so show their ringing screen
+		val stayUpGate = StayUp.gate(this)
+
+		if (stayUpGate != StayUpGate.NONE)
+		{
+			setContentView(R.layout.ufg_ring)
+
+			layoutHandler = StayUpRingLayoutHandler(this, alarm, onAlarmActionListener, stayUpGate,
+				onScan = { mode ->
+					stayUpScanLauncher.launch(StayUpScanActivity.intent(this, mode))
+				},
+				onNotToday = {
+					showNotTodayDialog(this) {
+						NacActiveAlarmService.dismissAlarmServiceWithCode(this, alarm,
+							outside = true, notToday = true)
+					}
+				})
+		}
 		// New alarm screen
-		if (sharedPreferences.shouldUseNewAlarmScreen)
+		else if (sharedPreferences.shouldUseNewAlarmScreen)
 		{
 			// Set the screen view
 			setContentView(R.layout.act_alarm_new)

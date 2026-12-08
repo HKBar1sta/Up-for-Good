@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good: the diary, a stamp book. GPL-3.0-or-later. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	android:background="@color/ufg_paper"
+	android:fitsSystemWindows="true">
+
+	<LinearLayout
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:orientation="vertical"
+		android:paddingStart="32dp"
+		android:paddingEnd="32dp"
+		android:paddingTop="40dp"
+		android:paddingBottom="32dp">
+
+		<TextView
+			style="@style/Ufg.Serif"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:text="@string/ufg_diary_week"
+			android:textColor="@color/ufg_indigo"
+			android:textSize="18sp" />
+
+		<View
+			android:layout_width="match_parent"
+			android:layout_height="1dp"
+			android:layout_marginTop="12dp"
+			android:background="@color/ufg_rule_on_light" />
+
+		<TextView
+			android:id="@+id/ufg_diary_title"
+			style="@style/Ufg.Serif"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="24dp"
+			android:textColor="@color/ufg_indigo"
+			android:textSize="34sp"
+			android:textStyle="bold" />
+
+		<TextView
+			android:id="@+id/ufg_diary_empty"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="20dp"
+			android:text="@string/ufg_diary_empty"
+			android:textColor="@color/ufg_indigo"
+			android:textSize="18sp"
+			android:lineSpacingExtra="5dp" />
+
+		<LinearLayout
+			android:id="@+id/ufg_diary_header"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="32dp"
+			android:orientation="vertical">
+
+			<LinearLayout
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:orientation="horizontal">
+
+				<TextView
+					android:layout_width="104dp"
+					android:layout_height="wrap_content"
+					android:text="@string/ufg_diary_col_day"
+					android:textColor="@color/ufg_muted_on_light"
+					android:textSize="14sp" />
+
+				<TextView
+					android:layout_width="0dp"
+					android:layout_height="wrap_content"
+					android:layout_weight="1"
+					android:text="@string/ufg_diary_col_time"
+					android:textColor="@color/ufg_muted_on_light"
+					android:textSize="14sp" />
+
+				<TextView
+					android:layout_width="wrap_content"
+					android:layout_height="wrap_content"
+					android:text="@string/ufg_diary_col_stamps"
+					android:textColor="@color/ufg_muted_on_light"
+					android:textSize="14sp" />
+
+			</LinearLayout>
+
+			<View
+				android:layout_width="match_parent"
+				android:layout_height="2dp"
+				android:layout_marginTop="6dp"
+				android:background="@color/ufg_indigo" />
+
+		</LinearLayout>
+
+		<LinearLayout
+			android:id="@+id/ufg_diary_list"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:orientation="vertical" />
+
+	</LinearLayout>
+
+</ScrollView>

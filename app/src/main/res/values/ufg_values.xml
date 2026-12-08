@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good: colours, styles and words for the two-code stay-up window.
+     Added in 2026 to a fork of NFC Alarm Clock. GPL-3.0-or-later. -->
+<resources>
+
+	<color name="ufg_indigo">#1E2547</color>
+	<color name="ufg_pale">#E6E8F2</color>
+	<color name="ufg_gold">#DE9A12</color>
+	<color name="ufg_page">#D9DEEE</color>
+	<color name="ufg_paper">#F3F4F1</color>
+	<color name="ufg_muted_on_dark">#A9B0CF</color>
+	<color name="ufg_muted_on_light">#5A6185</color>
+	<color name="ufg_rule_on_dark">#5A6185</color>
+	<color name="ufg_rule_on_light">#B4BAD2</color>
+
+	<style name="Ufg.Label" parent="">
+		<item name="android:fontFamily">sans-serif</item>
+		<item name="android:textSize">14sp</item>
+	</style>
+
+	<style name="Ufg.Serif" parent="">
+		<item name="android:fontFamily">serif</item>
+	</style>
+
+	<style name="Ufg" parent="" />
+
+	<style name="Ufg.Button" parent="Widget.Material3.Button.UnelevatedButton">
+		<item name="android:layout_width">match_parent</item>
+		<item name="android:layout_height">60dp</item>
+		<item name="android:textSize">18sp</item>
+		<item name="android:textStyle">bold</item>
+		<item name="android:textAllCaps">false</item>
+		<item name="android:letterSpacing">0</item>
+		<item name="cornerRadius">8dp</item>
+		<item name="android:insetTop">0dp</item>
+		<item name="android:insetBottom">0dp</item>
+	</style>
+
+	<style name="Ufg.Stamp" parent="">
+		<item name="android:layout_width">0dp</item>
+		<item name="android:layout_height">84dp</item>
+		<item name="android:layout_weight">1</item>
+		<item name="android:gravity">center</item>
+		<item name="android:textSize">15sp</item>
+		<item name="android:lineSpacingExtra">6dp</item>
+	</style>
+
+	<!-- Navigation -->
+	<string name="ufg_nav">Up for Good</string>
+
+	<!-- Ringing screen -->
+	<string name="ufg_ring_wanted_label">For this morning</string>
+	<string name="ufg_ring_step_label">First step</string>
+	<string name="ufg_ring_again_step">The window ran out. Walk to the outside code to close it.</string>
+	<string name="ufg_scan_inside">Scan the inside code</string>
+	<string name="ufg_scan_outside">Scan the outside code</string>
+	<string name="ufg_ring_stop">Stop the alarm</string>
+	<string name="ufg_ring_nfc_note">Or hold the phone to this alarm\'s NFC tag.</string>
+	<string name="ufg_ring_nfc_only">Hold the phone to this alarm\'s NFC tag.</string>
+	<string name="ufg_ring_needs_code">The alarm stops when the code is scanned.</string>
+	<string name="ufg_ring_no_snooze">Snooze is off while the two codes are in use.</string>
+
+	<!-- Stamps -->
+	<string name="ufg_stamp_inside_not_yet">Inside\nnot yet</string>
+	<string name="ufg_stamp_outside_not_yet">Outside\nnot yet</string>
+	<string name="ufg_stamp_outside_open">Outside\nopen</string>
+	<string name="ufg_stamp_inside_at">Inside\n%1$s</string>
+
+	<!-- Window -->
+	<plurals name="ufg_minutes_left">
+		<item quantity="one">%d minute left</item>
+		<item quantity="other">%d minutes left</item>
+	</plurals>
+	<string name="ufg_time_is_up">Time is up</string>
+	<string name="ufg_window_body">Walk to the outside code to collect the second stamp.</string>
+	<string name="ufg_window_body_wanted">Walk to the outside code to collect the second stamp. Waiting after: %1$s</string>
+	<string name="ufg_window_body_late">The phone will buzz, and two minutes later the alarm rings again. The outside code closes the window.</string>
+
+	<!-- Not today -->
+	<string name="ufg_not_today">Not today</string>
+	<string name="ufg_not_today_sentence">I am choosing not to go out this morning</string>
+	<string name="ufg_not_today_message">Some mornings it is the right call. To close the window without the outside code, type this sentence:\n\n%1$s\n\nThe diary will say \"Not today\". Nothing else happens.</string>
+	<string name="ufg_not_today_confirm">Close the window</string>
+	<string name="ufg_not_today_back">Go back</string>
+
+	<!-- Scanner -->
+	<string name="ufg_scan_hint_pair">Point the camera at the code to pair.</string>
+	<string name="ufg_scan_hint_inside">Point the camera at the inside code.</string>
+	<string name="ufg_scan_hint_outside">Point the camera at the outside code.</string>
+	<string name="ufg_scan_hint_test">Point the camera at any code to see whether it is one of yours.</string>
+	<string name="ufg_scan_wrong_inside">That is a different code. The inside code is the one to scan.</string>
+	<string name="ufg_scan_wrong_outside">That is a different code. The outside code is the one to scan.</string>
+	<string name="ufg_scan_test_inside">This is your inside code.</string>
+	<string name="ufg_scan_test_outside">This is your outside code.</string>
+	<string name="ufg_scan_test_backup">This is your backup outside code.</string>
+	<string name="ufg_scan_test_none">This is not one of your codes.</string>
+	<string name="ufg_scan_no_camera">The camera is not allowed. Allow it for this app in the phone\'s settings, then come back.</string>
+	<string name="ufg_scan_cancel">Back</string>
+	<string name="ufg_scan_type">Type a sentence instead</string>
+	<string name="ufg_scan_type_message">The camera cannot be used, so the code cannot be scanned. Type this sentence instead:\n\n%1$s\n\nIn place of the outside code, the diary will say \"Not today\".</string>
+
+	<!-- Setup -->
+	<string name="ufg_setup_title">Two codes</string>
+	<string name="ufg_setup_intro">The inside code stops the alarm and opens a window. The outside code closes it. If the window runs out, the phone buzzes, then the alarm rings again.</string>
+	<string name="ufg_setup_enabled">Use the two codes for every alarm</string>
+	<string name="ufg_setup_inside">Inside code</string>
+	<string name="ufg_setup_inside_help">A QR code or barcode somewhere in your home, away from the bed. If you leave this empty, an alarm\'s own NFC tag or its usual dismiss button opens the window.</string>
+	<string name="ufg_setup_outside">Outside code</string>
+	<string name="ufg_setup_outside_help">A QR code or barcode fixed to something outside your home.</string>
+	<string name="ufg_setup_backup">Backup outside code</string>
+	<string name="ufg_setup_backup_help">A second outside code, for the day the first one is covered or gone.</string>
+	<string name="ufg_setup_pair">Pair</string>
+	<string name="ufg_setup_pair_again">Pair again</string>
+	<string name="ufg_setup_remove">Remove</string>
+	<string name="ufg_setup_paired">Paired</string>
+	<string name="ufg_setup_not_paired">Not paired</string>
+	<string name="ufg_setup_minutes">Minutes to reach the outside code</string>
+	<string name="ufg_setup_wanted">Something to look forward to</string>
+	<string name="ufg_setup_wanted_hint">Shown when the alarm rings</string>
+	<string name="ufg_setup_first_step">If the alarm rings, then I will</string>
+	<string name="ufg_setup_first_step_hint">The first small step</string>
+	<string name="ufg_setup_test">Check a code</string>
+	<string name="ufg_setup_diary">Open the stamp book</string>
+	<string name="ufg_setup_locked">A window is open or an alarm is ringing, so nothing here can be changed for now.</string>
+	<string name="ufg_setup_need_outside">Pair an outside code first.</string>
+	<string name="ufg_setup_same_code">That code is already paired as another one. Each code has to be different.</string>
+
+	<!-- Diary -->
+	<string name="ufg_diary_stamps">%1$d stamps of %2$d</string>
+	<string name="ufg_diary_week">The last seven days</string>
+	<string name="ufg_diary_empty_title">The stamp book</string>
+	<string name="ufg_diary_empty">No mornings yet. The first page is written when an alarm is stopped with the inside code.</string>
+	<string name="ufg_diary_col_day">Day</string>
+	<string name="ufg_diary_col_time">Up for good</string>
+	<string name="ufg_diary_col_stamps">Stamps</string>
+	<string name="ufg_outcome_scanned">Scanned outside</string>
+	<string name="ufg_outcome_not_today">Not today</string>
+	<string name="ufg_outcome_left_open">Window left open</string>
+	<string name="ufg_outcome_rang_unanswered">Rang again, not answered</string>
+	<string name="ufg_outcome_alarm_unanswered">Alarm not answered</string>
+
+	<!-- Notifications -->
+	<string name="ufg_channel_window">Stay-up window</string>
+	<string name="ufg_channel_nudge">Stay-up window is running out</string>
+	<string name="ufg_notification_window_title">The window is open</string>
+	<string name="ufg_notification_window_text">Scan the outside code by %1$s.</string>
+	<string name="ufg_notification_nudge_title">The window has run out</string>
+	<string name="ufg_notification_nudge_text">The alarm rings again in two minutes. The outside code closes the window.</string>
+
+</resources>

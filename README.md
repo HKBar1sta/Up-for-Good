@@ -1,3 +1,24 @@
+# Up for Good
+
+**Up for Good is a modified version of [NFC Alarm Clock](https://github.com/gabeg805/NFC-Alarm-Clock) by Gabriel Gonzalez** (forked from v12.7.5 in December 2026). It is free software under the same licence, the GNU General Public License version 3 or later; see [LICENSE](LICENSE). It is not made or endorsed by the author of NFC Alarm Clock, and it has its own name, icon and application ID (`local.upforgood`) so the two can be installed side by side.
+
+## What was changed
+
+A "stay-up window" was added on top of the alarm clock (all new code is in `app/src/main/kotlin/com/nfcalarmclock/stayup/` and the `ufg_*` resource files; edits to existing files are marked with "Up for Good:" comments):
+
+* The alarm stops only when an **inside code** (a QR code or barcode in your home, or the alarm's own NFC tag) is scanned. There is no snooze.
+* That opens a window, 20 minutes unless you change it. An **outside code** (a QR code or barcode fixed to something outside your home) closes it.
+* If the window runs out, the phone buzzes and plays the notification tone, and two minutes later the alarm rings again until the outside code is scanned.
+* **Not today** closes the window without the outside code after you type one sentence. There is no penalty.
+* A diary, drawn as a stamp book, records how each morning ended. It never leaves the phone.
+* QR and barcode scanning uses [zxing-android-embedded](https://github.com/journeyapps/zxing-android-embedded) and [ZXing](https://github.com/zxing/zxing) (both Apache-2.0). The app still has no internet permission; codes are stored only as SHA-256 hashes.
+
+Status: version 0.1.0, an early test build.
+
+The original project's description follows.
+
+---
+
 # NFC Alarm Clock
 
 Customizable and feature-rich alarm clock app that allows you to:

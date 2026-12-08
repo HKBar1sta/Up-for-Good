@@ -28,11 +28,11 @@ android {
 	compileSdk = 36
 
 	defaultConfig {
-		applicationId = "com.nfcalarmclock"
+		applicationId = "local.upforgood"
 		minSdk = 24
 		targetSdk = 36
-		versionCode = 656
-		versionName = "12.7.5"
+		versionCode = 1
+		versionName = "0.1.0"
 	}
 
 	// Configuration for signing the app on release builds. The keystore.properties file must exist
@@ -121,7 +121,7 @@ android {
 
 // Set output filename
 base {
-	archivesName = "nfc_alarm_clock_v${android.defaultConfig.versionName}"
+	archivesName = "up_for_good_v${android.defaultConfig.versionName}"
 }
 
 // Set the same JVM version as the compile options
@@ -175,6 +175,10 @@ dependencies {
 	// Room kotlin extensions and coroutines
 
 	// Dependency injection with Hilt
+	// Up for Good: QR code and barcode scanning (Apache-2.0, no Google services)
+	implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+	implementation("com.google.zxing:core:3.5.4")
+	testImplementation("junit:junit:4.13.2")
 	implementation("com.google.dagger:hilt-android:2.59.2")
 	ksp("com.google.dagger:hilt-android-compiler:2.59.2")
 

@@ -17,6 +17,14 @@
 		android:title="@string/word_timers"
 		/>
 
+	<!-- Up for Good: the two codes -->
+	<item
+		android:id="@+id/bottom_navigation_up_for_good"
+		android:enabled="true"
+		android:icon="@drawable/ufg_ic_nav"
+		android:title="@string/ufg_nav"
+		/>
+
 	<!-- Settings -->
 	<item
 		android:id="@+id/bottom_navigation_settings"

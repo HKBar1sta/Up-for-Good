@@ -26,7 +26,13 @@ import com.nfcalarmclock.alarm.options.volume.NacVolumeManager
 import com.nfcalarmclock.log.NacLog
 import com.nfcalarmclock.nfc.NacDisableNfcJustScannedFlagService
 import com.nfcalarmclock.nfc.toNfcIdList
+import com.nfcalarmclock.nfc.shouldUseNfc
 import com.nfcalarmclock.shared.NacSharedPreferences
+import com.nfcalarmclock.stayup.StayUp
+import com.nfcalarmclock.stayup.StayUpGate
+import com.nfcalarmclock.stayup.StayUpLogic
+import com.nfcalarmclock.stayup.StayUpOutcome
+import com.nfcalarmclock.stayup.StayUpStore
 import com.nfcalarmclock.statistics.NacAlarmStatisticRepository
 import com.nfcalarmclock.system.NacLifecycleService
 import com.nfcalarmclock.system.addAlarm
@@ -133,8 +139,21 @@ class NacActiveAlarmService
 	/**
 	 * Attempt to snooze.
 	 */
+	/** Up for Good: a dismissal is under way. */
+	private var isDismissing: Boolean = false
+
+	/** Up for Good: the start in hand is the ring for a window that ran out. */
+	private var isStayUpReRingStart: Boolean = false
+
 	fun attemptSnooze()
 	{
+		// Up for Good: no snooze while the two codes are in use
+		if (StayUp.gate(this) != StayUpGate.NONE)
+		{
+			quickToast(this, R.string.ufg_ring_no_snooze)
+			return
+		}
+
 		// Check if can snooze
 		if (alarm!!.canSnooze)
 		{
@@ -188,8 +207,51 @@ class NacActiveAlarmService
 	 * This will finish the service.
 	 */
 	@UnstableApi
-	fun dismiss(usedNfc: Boolean = false, wasMissed: Boolean = false)
+	fun dismiss(
+		usedNfc: Boolean = false,
+		wasMissed: Boolean = false,
+		viaInside: Boolean = false,
+		viaOutside: Boolean = false,
+		stayUpOutcome: StayUpOutcome? = null)
 	{
+		// Up for Good: one dismissal at a time
+		if (isDismissing)
+		{
+			return
+		}
+
+		// Up for Good: while the two codes are in use, the alarm only stops for
+		// the right code (or for "not today" once the window is open). An alarm
+		// that rings out unanswered is still let through
+		val stayUpGate = StayUp.gate(this)
+
+		if (!wasMissed && StayUpLogic.refusesDismiss(stayUpGate,
+				alarmUsesNfc = (alarm?.shouldUseNfc(this) == true),
+				usedNfc = usedNfc, viaInside = viaInside, viaOutside = viaOutside))
+		{
+			NacLog.i("Up for Good: dismiss refused. gate=$stayUpGate")
+			quickToast(this, R.string.ufg_ring_needs_code)
+			return
+		}
+
+		isDismissing = true
+
+		// Up for Good: the ring for a window that ran out. The alarm's own
+		// bookkeeping was done when it was first stopped; doing it again would
+		// move its next time on twice. Close the window and stop
+		if (StayUp.isReRinging)
+		{
+			lifecycleScope.launch {
+				NacLog.i("Up for Good: dismissing the ring for a missed window")
+				StayUp.isRinging = false
+				StayUp.isReRinging = false
+				StayUp.onAlarmDismissed(this@NacActiveAlarmService, alarm!!, wasMissed,
+					stayUpGate, stayUpOutcome)
+				restartOtherActiveAlarmOrStop(R.string.message_alarm_dismiss)
+			}
+			return
+		}
+
 		// Update the alarm
 		lifecycleScope.launch {
 
@@ -230,6 +292,12 @@ class NacActiveAlarmService
 
 			// Save the next alarm
 			saveNextAlarm()
+
+			// Up for Good: open the stay-up window. This alarm is no longer
+			// ringing, so the window's screen may show
+			StayUp.isRinging = false
+			StayUp.onAlarmDismissed(this@NacActiveAlarmService, alarm!!, wasMissed,
+				stayUpGate, stayUpOutcome)
 
 			// Set the NFC just scanned flag
 			sharedPreferences.wasNfcJustScannedToDismiss = usedNfc
@@ -325,6 +393,8 @@ class NacActiveAlarmService
 		super.onDestroy()
 
 		NacLog.i("Destroying the active alarm service")
+		StayUp.isRinging = false
+		StayUp.isReRinging = false
 
 		// Disable the activity alias so that tapping an NFC tag will not do anything
 		disableActivityAlias(this)
@@ -365,6 +435,21 @@ class NacActiveAlarmService
 
 		// Setup the service
 		setupActiveAlarmService(intent)
+
+		// Up for Good: this is the alarm that rings when a stay-up window was
+		// missed, but the window has been closed since. Do not ring
+		if ((intentAction == ACTION_START_SERVICE)
+			&& (intent?.getBooleanExtra(StayUp.EXTRA_RERING, false) == true)
+			&& !StayUpStore(this).window.isOpen)
+		{
+			NacLog.i("Up for Good: window already closed. Not ringing again")
+			intentAction = ACTION_STOP_SERVICE
+		}
+
+		if (intentAction == ACTION_START_SERVICE)
+		{
+			isStayUpReRingStart = (intent?.getBooleanExtra(StayUp.EXTRA_RERING, false) == true)
+		}
 
 		// Clear the upcoming reminder notification. Normally this would only show up if not
 		// skipping, but if airplane mode can skip alarms, it is possible that an upcoming
@@ -429,6 +514,23 @@ class NacActiveAlarmService
 
 			// Dismiss with NFC
 			ACTION_DISMISS_ALARM_WITH_NFC -> dismiss(usedNfc = true)
+
+			// Up for Good: the right code was scanned, or "not today" was typed
+			// It only counts for the alarm that is ringing
+			ACTION_DISMISS_ALARM_WITH_CODE ->
+			{
+				val notToday = (intent?.getBooleanExtra(EXTRA_NOT_TODAY, false) == true)
+				val outside = (intent?.getBooleanExtra(EXTRA_OUTSIDE, false) == true)
+
+				if ((alarm != null) && (intent?.getAlarm()?.id == alarm!!.id))
+				{
+					dismiss(viaInside = !outside && !notToday,
+						viaOutside = outside || notToday,
+						stayUpOutcome = if (notToday) StayUpOutcome.NOT_TODAY else null)
+				}
+
+				return START_STICKY
+			}
 
 			// Snooze
 			ACTION_SNOOZE_ALARM -> attemptSnooze()
@@ -500,8 +602,17 @@ class NacActiveAlarmService
 		// Attempt to get the alarm from the intent
 		val intentAlarm = intent?.getAlarm()
 
+		// Up for Good: the scanner's result. It never replaces the alarm that is
+		// ringing and is never turned into a skip
+		if ((intentAction == ACTION_DISMISS_ALARM_WITH_CODE) && (alarm != null))
+		{
+			return
+		}
+
 		// Airplane mode share preference is set
-		if ((intentAlarm != null) && sharedPreferences.shouldToggleAlarmsWithAirplaneMode)
+		// Up for Good: the ring for a window that ran out is not skipped
+		if ((intentAlarm != null) && sharedPreferences.shouldToggleAlarmsWithAirplaneMode
+			&& (intent?.getBooleanExtra(StayUp.EXTRA_RERING, false) != true))
 		{
 			// Get the airplane mode state
 			val airplaneModeState = Settings.Global.getInt(contentResolver, Settings.Global.AIRPLANE_MODE_ON) != 0
@@ -643,6 +754,13 @@ class NacActiveAlarmService
 		// Cleanup any resources
 		cleanup()
 
+		// Up for Good: write off a window that was left open long ago, and let
+		// the other screens know that an alarm is ringing
+		StayUp.onAlarmStarting(this)
+		StayUp.isRinging = true
+		StayUp.isReRinging = isStayUpReRingStart && StayUpStore(this).window.isOpen
+		isDismissing = false
+
 		// Acquire the wakelock
 		wakeLock = acquireWakeLock(alarm!!.autoDismissTime, WAKELOCK_TAG)
 
@@ -659,11 +777,16 @@ class NacActiveAlarmService
 		startWakeupProcess()
 
 		// Set the active flag and reset the skip flag, then update the alarm
+		// Up for Good: the ring for a window that ran out carries a copy of the
+		// alarm from when it was first stopped. Do not write that copy back
 		lifecycleScope.launch {
-			alarm!!.isActive = true
-			alarm!!.shouldSkipNextAlarm = false
+			if (!StayUp.isReRinging)
+			{
+				alarm!!.isActive = true
+				alarm!!.shouldSkipNextAlarm = false
 
-			alarmRepository.update(alarm!!)
+				alarmRepository.update(alarm!!)
+			}
 		}
 
 		// Alarm live data observer
@@ -811,6 +934,12 @@ class NacActiveAlarmService
 	@UnstableApi
 	private fun waitForAutoSnooze()
 	{
+		// Up for Good: no snooze of any kind while the two codes are in use
+		if (StayUp.gate(this) != StayUpGate.NONE)
+		{
+			return
+		}
+
 		// Check if should not auto snooze or cannot snooze
 		if (!alarm!!.shouldAutoSnooze || !alarm!!.canSnooze || (alarm!!.autoSnoozeTime == 0))
 		{
@@ -859,6 +988,9 @@ class NacActiveAlarmService
 		 * Action to snooze the alarm.
 		 */
 		const val ACTION_SNOOZE_ALARM = "com.nfcalarmclock.ACTION_SNOOZE_ALARM"
+		const val ACTION_DISMISS_ALARM_WITH_CODE = "com.nfcalarmclock.ACTION_DISMISS_ALARM_WITH_CODE"
+		const val EXTRA_NOT_TODAY = "com.nfcalarmclock.EXTRA_NOT_TODAY"
+		const val EXTRA_OUTSIDE = "com.nfcalarmclock.EXTRA_OUTSIDE"
 
 		/**
 		 * Action to do when alarms are equal. This is to say when the service
@@ -874,6 +1006,26 @@ class NacActiveAlarmService
 		/**
 		 * Dismiss the service for the given alarm.
 		 */
+		/**
+		 * Up for Good: dismiss the alarm because the right code was scanned, or
+		 * because "not today" was typed while the stay-up window was open.
+		 *
+		 * The service is not exported, so only this app can send this.
+		 */
+		fun dismissAlarmServiceWithCode(
+			context: Context,
+			alarm: NacAlarm?,
+			outside: Boolean,
+			notToday: Boolean)
+		{
+			val intent = Intent(ACTION_DISMISS_ALARM_WITH_CODE, null, context, NacActiveAlarmService::class.java)
+				.addAlarm(alarm)
+				.putExtra(EXTRA_OUTSIDE, outside)
+				.putExtra(EXTRA_NOT_TODAY, notToday)
+
+			context.startService(intent)
+		}
+
 		fun dismissAlarmService(context: Context, alarm: NacAlarm?)
 		{
 			// TODO: If there are crashes due to foreground, maybe this is causing it?

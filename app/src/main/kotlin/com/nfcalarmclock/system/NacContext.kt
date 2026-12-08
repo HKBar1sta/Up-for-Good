@@ -52,7 +52,8 @@ fun createTimeTickReceiver(
 fun disableActivityAlias(context: Context)
 {
 	// Build the component name
-	val aliasName = "${context.packageName}.main.NacMainAliasActivity"
+	// Up for Good: the application ID changed but the class names did not
+	val aliasName = "com.nfcalarmclock.main.NacMainAliasActivity"
 	val componentName = ComponentName(context, aliasName)
 
 	// Disable the alias
@@ -68,7 +69,8 @@ fun disableActivityAlias(context: Context)
 fun enableActivityAlias(context: Context)
 {
 	// Build the component name
-	val aliasName = "${context.packageName}.main.NacMainAliasActivity"
+	// Up for Good: the application ID changed but the class names did not
+	val aliasName = "com.nfcalarmclock.main.NacMainAliasActivity"
 	val componentName = ComponentName(context, aliasName)
 
 	// Enable the alias
@@ -220,7 +222,7 @@ fun Context.sendEmail(
 			{
 				val uri = FileProvider.getUriForFile(
 					this@sendEmail,
-					"com.nfcalarmclock.fileprovider",
+					"${this@sendEmail.packageName}.fileprovider",
 					attachment
 				)
 
@@ -235,7 +237,7 @@ fun Context.sendEmail(
 				attachmentList.forEach { a ->
 					val u = FileProvider.getUriForFile(
 						this@sendEmail,
-						"com.nfcalarmclock.fileprovider",
+						"${this@sendEmail.packageName}.fileprovider",
 						a
 					)
 

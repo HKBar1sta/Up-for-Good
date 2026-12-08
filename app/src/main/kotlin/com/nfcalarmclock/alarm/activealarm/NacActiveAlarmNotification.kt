@@ -173,12 +173,20 @@ class NacActiveAlarmNotification(
 			.setOngoing(true)
 			.setShowWhen(true)
 			.setSound(null) as NacBaseNotificationBuilder)
-			.addAction(R.drawable.snooze, R.string.action_alarm_snooze, snoozePendingIntent)
 			.apply {
+				// Up for Good: no snooze or dismiss buttons while the two codes are in use
+				val usesStayUp = (com.nfcalarmclock.stayup.StayUp.gate(context)
+					!= com.nfcalarmclock.stayup.StayUpGate.NONE)
+
+				if (!usesStayUp)
+				{
+					addAction(R.drawable.snooze, R.string.action_alarm_snooze, snoozePendingIntent)
+				}
+
 				// Check if NFC does not need to be used to dismiss the alarm
 				// Note: This evaluates to False on the emulator because the emulator
 				// is unable to use NFC
-				if (!NacNfc.exists(context) || !shouldUseNfc)
+				if (!usesStayUp && (!NacNfc.exists(context) || !shouldUseNfc))
 				{
 					// Add the dismiss button to the notification
 					addAction(R.drawable.dismiss, R.string.action_alarm_dismiss, dismissPendingIntent)

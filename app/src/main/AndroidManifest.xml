@@ -5,6 +5,10 @@
 
 	<!-- Permissions -->
 	<uses-permission android:name="android.permission.NFC" />
+	<!-- Up for Good: the camera reads the inside and outside codes -->
+	<uses-permission android:name="android.permission.CAMERA" />
+	<uses-feature android:name="android.hardware.camera" android:required="false" />
+	<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 	<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
 		android:maxSdkVersion="32" />
 	<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
@@ -137,6 +141,39 @@
 			android:taskAffinity=""
 			/>
 
+		<!-- Up for Good: the two-code stay-up window -->
+		<activity
+			android:name=".stayup.StayUpScanActivity"
+			android:theme="@style/AppTheme.NoActionBar"
+			android:directBootAware="true"
+			android:excludeFromRecents="true"
+			android:exported="false"
+			android:screenOrientation="portrait"
+			tools:ignore="DiscouragedApi,LockedOrientationActivity"
+			/>
+		<activity
+			android:name=".stayup.StayUpWindowActivity"
+			android:theme="@style/AppTheme.NoActionBar"
+			android:directBootAware="true"
+			android:exported="false"
+			/>
+		<activity
+			android:name=".stayup.StayUpSetupActivity"
+			android:theme="@style/AppTheme.NoActionBar"
+			android:exported="false"
+			android:windowSoftInputMode="adjustResize"
+			/>
+		<activity
+			android:name=".stayup.StayUpDiaryActivity"
+			android:theme="@style/AppTheme.NoActionBar"
+			android:exported="false"
+			/>
+		<receiver
+			android:name=".stayup.StayUpNudgeReceiver"
+			android:directBootAware="true"
+			android:exported="false"
+			/>
+
 		<!-- Active alarm service (show notification and call alarm activity) -->
 		<service
 			android:name=".alarm.activealarm.NacActiveAlarmService"
@@ -255,7 +292,7 @@
 		<!-- File provider to email statistics files -->
 		<provider
 			android:name="androidx.core.content.FileProvider"
-			android:authorities="com.nfcalarmclock.fileprovider"
+			android:authorities="${applicationId}.fileprovider"
 			android:exported="false"
 			android:grantUriPermissions="true">
 

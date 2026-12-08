@@ -656,6 +656,13 @@ class NacMainActivity
 
 		NacLog.i("Resuming main activity")
 
+		// Up for Good: note in the diary if a stay-up window was left open
+		// and set its alarm again if it is still running
+		lifecycleScope.launch {
+			com.nfcalarmclock.stayup.StayUp.onAppOpened(this@NacMainActivity,
+				findAlarm = { id -> alarmViewModel.findAlarm(id) })
+		}
+
 		// Check if the main activity should be refreshed
 		if (sharedPreferences.shouldRefreshMainActivity)
 		{
@@ -768,6 +775,13 @@ class NacMainActivity
 			// Navigate to a destination based on what the user selected
 			when (item.itemId)
 			{
+				// Up for Good: open the two-codes screen and leave the selection alone
+				R.id.bottom_navigation_up_for_good ->
+				{
+					startActivity(Intent(this, com.nfcalarmclock.stayup.StayUpSetupActivity::class.java))
+					false
+				}
+
 				// Alarm
 				R.id.bottom_navigation_alarm ->
 				{

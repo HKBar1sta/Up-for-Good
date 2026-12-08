@@ -47,6 +47,9 @@ class NacStartupBroadcastReceiver
 		// Update all the alarms
 		NacScheduler.updateAll(context, alarms)
 
+		// Up for Good: a stay-up window may have been open when the phone went off
+		com.nfcalarmclock.stayup.StayUp.onBoot(context, alarms)
+
 	}
 
 }
