@@ -147,7 +147,8 @@ class StayUpWindowActivity
 		findViewById<TextView>(R.id.ufg_window_end).text = ufgTime(this, window.deadline)
 
 		showTickRow(findViewById(R.id.ufg_window_inside), true, getString(R.string.ufg_code_inside),
-			getString(R.string.ufg_scanned_at, ufgTime(this, window.openedAt)))
+			getString(if (window.typed) R.string.ufg_typed_at else R.string.ufg_scanned_at,
+				ufgTime(this, window.openedAt)))
 		showTickRow(findViewById(R.id.ufg_window_outside), false, getString(R.string.ufg_code_outside),
 			config.outsideLabel)
 

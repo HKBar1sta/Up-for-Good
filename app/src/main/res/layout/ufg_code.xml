@@ -25,6 +25,16 @@
 			<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/ufg_code_backup_holder"/>
 		</LinearLayout>
 		<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="24dp"/>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/ufg_code_wait_section" android:visibility="gone" android:layout_marginTop="18dp">
+			<View style="@style/Ufg.Rule"/>
+			<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_code_wait_label" android:layout_marginTop="14dp"/>
+			<TextView style="@style/Ufg.Body" android:text="@string/ufg_code_wait_does" android:layout_marginTop="6dp"/>
+			<LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
+				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_code_wait_less" android:text="−" android:textSize="18sp" android:minWidth="48dp" android:paddingStart="0dp" android:paddingEnd="0dp" android:contentDescription="@string/ufg_code_wait_less"/>
+				<TextView style="@style/Ufg.Serif.Name" android:id="@+id/ufg_code_wait" android:minWidth="84dp" android:gravity="center"/>
+				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_code_wait_more" android:text="+" android:textSize="18sp" android:minWidth="48dp" android:paddingStart="0dp" android:paddingEnd="0dp" android:contentDescription="@string/ufg_code_wait_more"/>
+			</LinearLayout>
+		</LinearLayout>
 		<TextView style="@style/Ufg.Key.Quiet" android:id="@+id/ufg_code_remove" android:text="@string/ufg_code_remove" android:visibility="gone"/>
 	</LinearLayout>
 </ScrollView>

@@ -122,16 +122,41 @@ class StayUpStore(context: Context)
 	}
 
 	/**
+	 * How many minutes the alarm rings before typing may stand in for the
+	 * inside code.
+	 */
+	var typingWaitMinutes: Int
+		get() = StayUpLogic.clampTypingWait(
+			prefs.getInt(KEY_TYPING_WAIT, StayUpLogic.DEFAULT_TYPING_WAIT_MINUTES))
+		set(value)
+		{
+			prefs.edit().putInt(KEY_TYPING_WAIT, StayUpLogic.clampTypingWait(value)).commit()
+		}
+
+	/**
+	 * When the inside code was last paired. Typed stops from before that say
+	 * nothing about the code that is there now.
+	 */
+	var insidePairedAt: Long
+		get() = prefs.getLong(KEY_INSIDE_PAIRED_AT, 0)
+		set(value)
+		{
+			prefs.edit().putLong(KEY_INSIDE_PAIRED_AT, value).commit()
+		}
+
+	/**
 	 * The open window. A window with openedAt = 0 means there is none.
 	 */
 	var window: StayUpWindow
 		get() = StayUpWindow(
 			openedAt = prefs.getLong(KEY_OPENED_AT, 0),
 			deadline = prefs.getLong(KEY_DEADLINE, 0),
-			alarmId = prefs.getLong(KEY_ALARM_ID, 0))
+			alarmId = prefs.getLong(KEY_ALARM_ID, 0),
+			typed = prefs.getBoolean(KEY_TYPED, false))
 		set(value)
 		{
 			prefs.edit()
+				.putBoolean(KEY_TYPED, value.typed)
 				.putLong(KEY_OPENED_AT, value.openedAt)
 				.putLong(KEY_DEADLINE, value.deadline)
 				.putLong(KEY_ALARM_ID, value.alarmId)
@@ -196,6 +221,9 @@ class StayUpStore(context: Context)
 		private const val KEY_OPENED_AT = "window_opened_at"
 		private const val KEY_DEADLINE = "window_deadline"
 		private const val KEY_ALARM_ID = "window_alarm_id"
+		private const val KEY_TYPED = "window_typed"
+		private const val KEY_INSIDE_PAIRED_AT = "inside_paired_at"
+		private const val KEY_TYPING_WAIT = "typing_wait_minutes"
 	}
 
 }

@@ -243,7 +243,7 @@ class NacActiveAlarmService
 		{
 			lifecycleScope.launch {
 				NacLog.i("Up for Good: dismissing the ring for a missed window")
-				StayUp.isRinging = false; StayUp.ringingAlarmId = 0
+				StayUp.isRinging = false; StayUp.ringingAlarmId = 0; StayUp.ringingSince = 0
 				StayUp.isReRinging = false
 				StayUp.onAlarmDismissed(this@NacActiveAlarmService, alarm!!, wasMissed,
 					stayUpGate, stayUpOutcome)
@@ -295,7 +295,7 @@ class NacActiveAlarmService
 
 			// Up for Good: open the stay-up window. This alarm is no longer
 			// ringing, so the window's screen may show
-			StayUp.isRinging = false; StayUp.ringingAlarmId = 0
+			StayUp.isRinging = false; StayUp.ringingAlarmId = 0; StayUp.ringingSince = 0
 			StayUp.onAlarmDismissed(this@NacActiveAlarmService, alarm!!, wasMissed,
 				stayUpGate, stayUpOutcome)
 
@@ -393,7 +393,7 @@ class NacActiveAlarmService
 		super.onDestroy()
 
 		NacLog.i("Destroying the active alarm service")
-		StayUp.isRinging = false; StayUp.ringingAlarmId = 0
+		StayUp.isRinging = false; StayUp.ringingAlarmId = 0; StayUp.ringingSince = 0
 		StayUp.isReRinging = false
 
 		// Disable the activity alias so that tapping an NFC tag will not do anything
@@ -526,8 +526,24 @@ class NacActiveAlarmService
 				val notToday = (intent?.getBooleanExtra(EXTRA_NOT_TODAY, false) == true)
 				val outside = (intent?.getBooleanExtra(EXTRA_OUTSIDE, false) == true)
 
+				val typed = (intent?.getBooleanExtra(EXTRA_TYPED, false) == true)
+
+				// Typing in place of the inside code counts only once the alarm
+				// has rung for the set time, whatever screen asked for it
+				if (typed && !outside && !notToday && !StayUpLogic.typingAllowed(StayUp.ringingSince,
+						android.os.SystemClock.elapsedRealtime(), StayUpStore(this).typingWaitMinutes))
+				{
+					NacLog.i("Up for Good: typing is not open yet. Still ringing")
+					return START_STICKY
+				}
+
 				if ((alarm != null) && (intent?.getAlarm()?.id == alarm!!.id))
 				{
+					if (!isDismissing)
+					{
+						StayUp.typedStop = typed && !outside && !notToday
+					}
+
 					dismiss(viaInside = !outside && !notToday,
 						viaOutside = outside || notToday,
 						stayUpOutcome = if (notToday) StayUpOutcome.NOT_TODAY else null)
@@ -772,6 +788,7 @@ class NacActiveAlarmService
 		StayUp.onAlarmStarting(this)
 		StayUp.isRinging = true
 		StayUp.ringingAlarmId = alarm!!.id
+		StayUp.ringingSince = android.os.SystemClock.elapsedRealtime()
 
 		// Up for Good: an alarm whose sound cannot be read at least vibrates
 		if (!com.nfcalarmclock.stayup.UfgAlarms.hasSound(alarm!!))
@@ -1010,6 +1027,7 @@ class NacActiveAlarmService
 		const val ACTION_SNOOZE_ALARM = "com.nfcalarmclock.ACTION_SNOOZE_ALARM"
 		const val ACTION_DISMISS_ALARM_WITH_CODE = "com.nfcalarmclock.ACTION_DISMISS_ALARM_WITH_CODE"
 		const val EXTRA_NOT_TODAY = "com.nfcalarmclock.EXTRA_NOT_TODAY"
+		const val EXTRA_TYPED = "com.nfcalarmclock.EXTRA_TYPED"
 		const val EXTRA_OUTSIDE = "com.nfcalarmclock.EXTRA_OUTSIDE"
 
 		/**
@@ -1036,12 +1054,14 @@ class NacActiveAlarmService
 			context: Context,
 			alarm: NacAlarm?,
 			outside: Boolean,
-			notToday: Boolean)
+			notToday: Boolean,
+			typed: Boolean = false)
 		{
 			val intent = Intent(ACTION_DISMISS_ALARM_WITH_CODE, null, context, NacActiveAlarmService::class.java)
 				.addAlarm(alarm)
 				.putExtra(EXTRA_OUTSIDE, outside)
 				.putExtra(EXTRA_NOT_TODAY, notToday)
+				.putExtra(EXTRA_TYPED, typed)
 
 			context.startService(intent)
 		}

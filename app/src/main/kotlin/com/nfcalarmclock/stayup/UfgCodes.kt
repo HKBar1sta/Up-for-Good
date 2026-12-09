@@ -80,6 +80,11 @@ object UfgCodes
 			label = label,
 			text = if (subtitle != null) text else "")
 
+		if ((slot == StayUpSlot.INSIDE) && (config.hash(slot) != hash))
+		{
+			store.insidePairedAt = System.currentTimeMillis()
+		}
+
 		if (store.draft(slot) == text)
 		{
 			store.setDraft(slot, "")

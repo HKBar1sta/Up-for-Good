@@ -91,7 +91,7 @@ class StayUpDiaryActivity
 		val dayFormat = SimpleDateFormat("EEE d", Locale.getDefault())
 
 		findViewById<TextView>(R.id.ufg_diary_title).text =
-			getString(R.string.ufg_diary_count, shown.sumOf { it.stamps }, shown.size * 2)
+			getString(R.string.ufg_diary_count, shown.sumOf { it.scans }, shown.size * 2)
 		findViewById<TextView>(R.id.ufg_diary_year).text =
 			SimpleDateFormat("yyyy  /  MMM  /", Locale.getDefault()).format(first)
 		findViewById<TextView>(R.id.ufg_diary_week).text = getString(R.string.ufg_diary_week,
@@ -122,7 +122,7 @@ class StayUpDiaryActivity
 			}
 			else
 			{
-				val note = getString(when (entry.outcome)
+				val outcomeNote = getString(when (entry.outcome)
 				{
 					StayUpOutcome.SCANNED_OUTSIDE -> R.string.ufg_outcome_scanned
 					StayUpOutcome.NOT_TODAY -> R.string.ufg_outcome_not_today
@@ -131,13 +131,18 @@ class StayUpDiaryActivity
 					StayUpOutcome.ALARM_UNANSWERED -> R.string.ufg_outcome_alarm_unanswered
 				})
 
+				// A morning on which the alarm was stopped by typing says so, and
+				// its first box stays empty: no code was scanned for it
+				val note = listOf(outcomeNote, if (entry.typed) getString(R.string.ufg_outcome_typed) else "")
+					.filter { it.isNotEmpty() }.joinToString(" · ")
+
 				row.findViewById<TextView>(R.id.ufg_row_time).text = ufgTime(this, entry.closedAt)
 				status.text = note
 				status.visibility = if (note.isEmpty()) View.GONE else View.VISIBLE
-				boxIn.isChecked = entry.stamps >= 1
-				boxOut.isChecked = entry.stamps >= 2
+				boxIn.isChecked = entry.insideScanned
+				boxOut.isChecked = entry.outsideScanned
 				row.contentDescription = listOf(dayView.text, ufgTime(this, entry.closedAt), note,
-					getString(R.string.ufg_diary_count, entry.stamps, 2)).filter { it.isNotEmpty() }.joinToString(", ")
+					getString(R.string.ufg_diary_count, entry.scans, 2)).filter { it.isNotEmpty() }.joinToString(", ")
 			}
 
 			list.addView(row)

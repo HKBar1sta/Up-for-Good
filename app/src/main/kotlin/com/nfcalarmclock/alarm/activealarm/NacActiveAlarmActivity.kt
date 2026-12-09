@@ -199,8 +199,9 @@ class NacActiveAlarmActivity
 				val outside = (mode == StayUpScanActivity.MODE_OUTSIDE)
 
 				// Typing the sentence in place of the outside code is "not today"
+				// in place of the inside code it stops the alarm and is noted
 				NacActiveAlarmService.dismissAlarmServiceWithCode(this, alarm,
-					outside = outside, notToday = outside && typed)
+					outside = outside, notToday = outside && typed, typed = typed && !outside)
 			}
 		}
 
@@ -583,6 +584,10 @@ class NacActiveAlarmActivity
 		layoutHandler = StayUpRingLayoutHandler(this, alarm, onAlarmActionListener, stayUpGate,
 			onScan = { mode ->
 				stayUpScanLauncher.launch(StayUpScanActivity.intent(this, mode))
+			},
+			onTyped = {
+				NacActiveAlarmService.dismissAlarmServiceWithCode(this, alarm,
+					outside = false, notToday = false, typed = true)
 			},
 			onNotToday = {
 				showNotTodayDialog(this) {

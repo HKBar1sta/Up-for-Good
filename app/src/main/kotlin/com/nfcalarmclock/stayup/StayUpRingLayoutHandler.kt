@@ -31,6 +31,7 @@ class StayUpRingLayoutHandler(
 	onAlarmActionListener: OnAlarmActionListener,
 	private val gate: StayUpGate,
 	private val onScan: (mode: String) -> Unit,
+	private val onTyped: () -> Unit,
 	private val onNotToday: () -> Unit
 ) : NacActiveAlarmLayoutHandler(activity, alarm, onAlarmActionListener)
 {
@@ -56,7 +57,9 @@ class StayUpRingLayoutHandler(
 		val outside = activity.findViewById<View>(R.id.ufg_ring_outside)
 
 		showTickRow(inside, isAgain, activity.getString(R.string.ufg_code_inside),
-			if (isAgain) activity.getString(R.string.ufg_scanned_at, ufgTime(activity, window.openedAt))
+			if (isAgain) activity.getString(
+				if (window.typed) R.string.ufg_typed_at else R.string.ufg_scanned_at,
+				ufgTime(activity, window.openedAt))
 			else config.insideLabel)
 		showTickRow(outside, false, activity.getString(R.string.ufg_code_outside), config.outsideLabel)
 		inside.visibility = if (config.insideHash.isEmpty() && !isAgain) View.GONE else View.VISIBLE
@@ -80,6 +83,7 @@ class StayUpRingLayoutHandler(
 			{
 				button.setText(R.string.ufg_scan_inside)
 				button.setOnClickListener { onScan(StayUpScanActivity.MODE_INSIDE) }
+				showTyping()
 			}
 
 			else ->
@@ -100,10 +104,57 @@ class StayUpRingLayoutHandler(
 	override fun start(context: Context)
 	{
 		text(R.id.ufg_ring_time).text = ufgTime(activity, System.currentTimeMillis())
+
+		// The wait may have ended while the screen was not in front
+		if (gate == StayUpGate.INSIDE)
+		{
+			showTyping()
+		}
 	}
 
 	override fun stop(context: Context)
 	{
+		text(R.id.ufg_ring_type).removeCallbacks(showTypingLater)
+	}
+
+	private val showTypingLater = Runnable { showTyping() }
+
+	/**
+	 * For a code that is lost or will not scan: once the alarm has rung for
+	 * the set time, words can be typed in its place. Until then a line says
+	 * so, without a clock counting down.
+	 */
+	private fun showTyping()
+	{
+		val note = text(R.id.ufg_ring_type_note)
+		val key = text(R.id.ufg_ring_type)
+		val wait = store.typingWaitMinutes
+		val since = StayUp.ringingSince
+		val now = android.os.SystemClock.elapsedRealtime()
+
+		key.removeCallbacks(showTypingLater)
+
+		if (StayUpLogic.typingAllowed(since, now, wait))
+		{
+			note.visibility = View.GONE
+			key.visibility = View.VISIBLE
+			key.setOnClickListener {
+				showWordsDialog(activity, R.string.ufg_type_title, R.string.ufg_type_message,
+					R.string.ufg_ring_stop_confirm) { onTyped() }
+			}
+		}
+		else
+		{
+			note.text = activity.resources.getQuantityString(R.plurals.ufg_type_note, wait, wait)
+			note.visibility = View.VISIBLE
+			key.visibility = View.GONE
+
+			// Look again when the time is up (or shortly, if the start of the
+			// ring is not known yet)
+			val left = if (since > 0) since + wait * 60_000L - now else 5_000L
+
+			key.postDelayed(showTypingLater, left.coerceIn(1_000L, 11 * 60_000L))
+		}
 	}
 
 	private fun text(id: Int): TextView = activity.findViewById(id)

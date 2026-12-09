@@ -15,5 +15,7 @@
 		<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="24dp"/>
 		<TextView style="@style/Ufg.Key.Quiet" android:id="@+id/ufg_ring_not_today" android:text="@string/ufg_not_today" android:layout_gravity="center_horizontal" android:paddingStart="12dp" android:visibility="gone"/>
 		<TextView style="@style/Ufg.Key.Go" android:id="@+id/ufg_ring_button" android:text="@string/ufg_scan_inside" android:layout_width="match_parent" android:minHeight="62dp" android:textSize="16.5sp" android:layout_marginTop="8dp"/>
+		<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_ring_type_note" android:layout_width="match_parent" android:gravity="center" android:layout_marginTop="10dp" android:visibility="gone" tools:text="If the code cannot be scanned, words can be typed in its place once the alarm has rung for 3 minutes."/>
+		<TextView style="@style/Ufg.Key.Quiet" android:id="@+id/ufg_ring_type" android:text="@string/ufg_type_key" android:layout_gravity="center_horizontal" android:layout_marginTop="4dp" android:visibility="gone"/>
 	</LinearLayout>
 </ScrollView>

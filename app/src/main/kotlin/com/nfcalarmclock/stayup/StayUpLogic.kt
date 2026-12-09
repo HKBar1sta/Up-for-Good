@@ -96,7 +96,10 @@ enum class StayUpSlot
 data class StayUpWindow(
 	val openedAt: Long = 0,
 	val deadline: Long = 0,
-	val alarmId: Long = 0
+	val alarmId: Long = 0,
+
+	/** The alarm was stopped by typing in place of the inside code. */
+	val typed: Boolean = false
 )
 {
 	val isOpen: Boolean
@@ -148,7 +151,10 @@ enum class StayUpGate
 data class StayUpEntry(
 	val openedAt: Long,
 	val closedAt: Long,
-	val outcome: StayUpOutcome
+	val outcome: StayUpOutcome,
+
+	/** The alarm was stopped by typing in place of the inside code. */
+	val typed: Boolean = false
 )
 {
 
@@ -163,14 +169,26 @@ data class StayUpEntry(
 			else -> 1
 		}
 
-	fun toLine(): String = "$openedAt\t$closedAt\t${outcome.name}"
+	/** The inside code was scanned (not typed round). */
+	val insideScanned: Boolean
+		get() = (stamps >= 1) && !typed
+
+	/** An outside code was scanned. */
+	val outsideScanned: Boolean
+		get() = (outcome == StayUpOutcome.SCANNED_OUTSIDE)
+
+	/** Codes scanned that morning: none, one or two. */
+	val scans: Int
+		get() = (if (insideScanned) 1 else 0) + (if (outsideScanned) 1 else 0)
+
+	fun toLine(): String = "$openedAt\t$closedAt\t${outcome.name}" + if (typed) "\t$TYPED" else ""
 
 	companion object
 	{
 		fun fromLine(line: String): StayUpEntry?
 		{
 			val parts = line.trim().split("\t")
-			if (parts.size != 3)
+			if ((parts.size != 3) && !((parts.size == 4) && (parts[3] == TYPED)))
 			{
 				return null
 			}
@@ -179,8 +197,10 @@ data class StayUpEntry(
 			val closed = parts[1].toLongOrNull() ?: return null
 			val outcome = StayUpOutcome.entries.firstOrNull { it.name == parts[2] } ?: return null
 
-			return StayUpEntry(opened, closed, outcome)
+			return StayUpEntry(opened, closed, outcome, typed = (parts.size == 4))
 		}
+
+		private const val TYPED = "typed"
 	}
 
 }
@@ -310,6 +330,72 @@ object StayUpLogic
 		return norm(typed).isNotEmpty() && (norm(typed) == norm(sentence))
 	}
 
+	/** How long the alarm rings before typing may stand in for the inside code. */
+	const val MIN_TYPING_WAIT_MINUTES = 1
+	const val MAX_TYPING_WAIT_MINUTES = 10
+	const val DEFAULT_TYPING_WAIT_MINUTES = 3
+
+	/** Typed stops in a row after which the app suggests pairing a new inside code. */
+	const val TYPED_RUN_TO_MENTION = 3
+
+	fun clampTypingWait(minutes: Int): Int = minutes.coerceIn(MIN_TYPING_WAIT_MINUTES, MAX_TYPING_WAIT_MINUTES)
+
+	/**
+	 * Whether typing may stand in for the inside code yet. Scanning the code
+	 * must always be the quicker way to end the noise, so typing opens only
+	 * once the alarm has rung for a while.
+	 *
+	 * @param ringingSince When this ring started, or 0 if that is not known.
+	 */
+	fun typingAllowed(ringingSince: Long, now: Long, waitMinutes: Int): Boolean
+	{
+		return (ringingSince > 0) && (now >= ringingSince)
+			&& (now - ringingSince >= clampTypingWait(waitMinutes) * 60_000L)
+	}
+
+	/**
+	 * Words to copy, different each time, so that typing them never becomes a
+	 * habit of the fingers.
+	 */
+	fun freshWords(random: java.util.Random = java.security.SecureRandom(), count: Int = 5): String
+	{
+		val picked = mutableListOf<String>()
+
+		while (picked.size < count)
+		{
+			val word = WORDS[random.nextInt(WORDS.size)]
+
+			if (word !in picked)
+			{
+				picked.add(word)
+			}
+		}
+
+		return picked.joinToString(" ")
+	}
+
+	private val WORDS = listOf(
+		"apple", "basket", "bridge", "button", "candle", "carpet", "cloud", "copper", "corner", "curtain",
+		"daisy", "dinner", "door", "eleven", "engine", "feather", "field", "finger", "forest", "garden",
+		"ginger", "green", "hammer", "harbour", "honey", "island", "jacket", "kettle", "ladder", "lantern",
+		"lemon", "letter", "marble", "market", "meadow", "mirror", "morning", "needle", "orange", "paper",
+		"pencil", "pepper", "pillow", "planet", "pocket", "rabbit", "ribbon", "river", "saddle", "salt",
+		"seven", "silver", "spoon", "stone", "summer", "table", "thunder", "ticket", "tunnel", "twelve",
+		"velvet", "violet", "window", "winter", "yellow")
+
+	/**
+	 * How many of the latest days in a row had the alarm stopped by typing.
+	 * Any entry that was not typed ends the run, also an alarm that was not
+	 * answered; several typed stops on one day count once.
+	 *
+	 * @param entries The diary, newest first.
+	 * @param dayOf The day a time falls on, as a number.
+	 */
+	fun typedRun(entries: List<StayUpEntry>, dayOf: (Long) -> Long = { it / (24 * 60 * 60 * 1000L) }): Int
+	{
+		return entries.takeWhile { it.typed }.map { dayOf(it.closedAt) }.toSet().size
+	}
+
 	/**
 	 * Keep the window length inside its limits.
 	 */
@@ -408,7 +494,8 @@ object StayUpLogic
 			val end = dayStarts.getOrNull(i + 1) ?: (start + 24 * 60 * 60 * 1000L)
 
 			entries.filter { it.closedAt >= start && it.closedAt < end }
-				.sortedWith(compareByDescending<StayUpEntry> { it.stamps }.thenBy { it.closedAt })
+				.sortedWith(compareByDescending<StayUpEntry> { it.stamps }.thenByDescending { it.scans }
+					.thenBy { it.closedAt })
 				.firstOrNull()
 		}
 	}

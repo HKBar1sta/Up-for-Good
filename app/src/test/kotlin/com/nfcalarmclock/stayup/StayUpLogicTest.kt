@@ -256,4 +256,73 @@ class StayUpLogicTest
 		assertEquals(StayUpOutcome.SCANNED_OUTSIDE, edge[1]?.outcome)
 	}
 
+	@Test
+	fun typingInPlaceOfTheInsideCodeOpensOnlyAfterTheWait()
+	{
+		val start = 1_000_000L
+		val minute = 60_000L
+
+		assertFalse(StayUpLogic.typingAllowed(start, start, 3))
+		assertFalse(StayUpLogic.typingAllowed(start, start + 3 * minute - 1, 3))
+		assertTrue(StayUpLogic.typingAllowed(start, start + 3 * minute, 3))
+
+		// Not when the start of the ring is unknown, or the clock went backwards
+		assertFalse(StayUpLogic.typingAllowed(0, start + 60 * minute, 3))
+		assertFalse(StayUpLogic.typingAllowed(start, start - minute, 3))
+
+		// The wait stays between one and ten minutes whatever is stored
+		assertFalse(StayUpLogic.typingAllowed(start, start + minute - 1, 0))
+		assertTrue(StayUpLogic.typingAllowed(start, start + minute, 0))
+		assertFalse(StayUpLogic.typingAllowed(start, start + 10 * minute - 1, 99))
+		assertTrue(StayUpLogic.typingAllowed(start, start + 10 * minute, 99))
+	}
+
+	@Test
+	fun theWordsToTypeAreFiveDifferentOnesAndChange()
+	{
+		val a = StayUpLogic.freshWords(java.util.Random(1))
+		val b = StayUpLogic.freshWords(java.util.Random(2))
+
+		assertEquals(5, a.split(" ").size)
+		assertEquals(5, a.split(" ").toSet().size)
+		assertTrue(a != b)
+		assertTrue(StayUpLogic.sentenceMatches("  " + a.uppercase() + " ", a))
+		assertFalse(StayUpLogic.sentenceMatches(b, a))
+	}
+
+	@Test
+	fun aTypedStopIsKeptInTheDiaryAndOldLinesStillRead()
+	{
+		val typed = StayUpEntry(10, 20, StayUpOutcome.SCANNED_OUTSIDE, typed = true)
+		val plain = StayUpEntry(10, 20, StayUpOutcome.SCANNED_OUTSIDE)
+
+		assertEquals(typed, StayUpEntry.fromLine(typed.toLine()))
+		assertEquals(plain, StayUpEntry.fromLine(plain.toLine()))
+		assertEquals(plain, StayUpEntry.fromLine("10\t20\tSCANNED_OUTSIDE"))
+		assertNull(StayUpEntry.fromLine("10\t20\tSCANNED_OUTSIDE\tsomething"))
+
+		val day = 24 * 60 * 60 * 1000L
+
+		// Newest first. Two typed stops on one day count once
+		val diary = listOf(
+			StayUpEntry(3 * day + 50, 3 * day + 60, StayUpOutcome.NOT_TODAY, typed = true),
+			StayUpEntry(3 * day + 10, 3 * day + 20, StayUpOutcome.SCANNED_OUTSIDE, typed = true),
+			StayUpEntry(2 * day + 30, 2 * day + 40, StayUpOutcome.SCANNED_OUTSIDE, typed = true),
+			StayUpEntry(day + 10, day + 20, StayUpOutcome.SCANNED_OUTSIDE),
+			StayUpEntry(1, 2, StayUpOutcome.SCANNED_OUTSIDE, typed = true))
+
+		assertEquals(2, StayUpLogic.typedRun(diary))
+		assertEquals(0, StayUpLogic.typedRun(diary.drop(3)))
+
+		// An alarm that was not answered ends the run
+		assertEquals(1, StayUpLogic.typedRun(listOf(diary[0],
+			StayUpEntry(0, 2 * day + 45, StayUpOutcome.ALARM_UNANSWERED), diary[2])))
+
+		// What the diary counts as scanned
+		assertEquals(1, diary[1].scans)
+		assertFalse(diary[1].insideScanned)
+		assertEquals(0, diary[0].scans)
+		assertEquals(2, diary[3].scans)
+	}
+
 }

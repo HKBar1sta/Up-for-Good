@@ -310,11 +310,36 @@ fun showSentenceDialog(
 	confirm: Int,
 	onConfirmed: () -> Unit)
 {
-	val sentence = activity.getString(sentenceId)
+	showSentenceDialog(activity, title, message, activity.getString(sentenceId), confirm, onConfirmed)
+}
+
+/**
+ * Ask the person to type a few words that are different every time.
+ */
+fun showWordsDialog(
+	activity: Activity,
+	title: Int,
+	message: Int,
+	confirm: Int,
+	onConfirmed: () -> Unit)
+{
+	showSentenceDialog(activity, title, message, StayUpLogic.freshWords(), confirm, onConfirmed,
+		showAsHint = false)
+}
+
+fun showSentenceDialog(
+	activity: Activity,
+	title: Int,
+	message: Int,
+	sentence: String,
+	confirm: Int,
+	onConfirmed: () -> Unit,
+	showAsHint: Boolean = true)
+{
 	val pad = (20 * activity.resources.displayMetrics.density).toInt()
 	val input = EditText(activity).apply {
 		inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-		hint = sentence
+		hint = if (showAsHint) sentence else activity.getString(R.string.ufg_type_field)
 	}
 	val holder = FrameLayout(activity).apply {
 		setPadding(pad, pad / 2, pad, 0)

@@ -408,6 +408,18 @@ class UfgMainActivity
 			}
 		}
 
+		// Several mornings of typing in a row: the inside code may be gone
+		if (store.config.insideHash.isNotEmpty()
+			&& (StayUpLogic.typedRun(store.entries().filter { it.closedAt > store.insidePairedAt }) { time ->
+				// The day here, not in Greenwich
+				(time + java.util.TimeZone.getDefault().getOffset(time)) / (24 * 60 * 60 * 1000L)
+			} >= StayUpLogic.TYPED_RUN_TO_MENTION))
+		{
+			add(R.string.ufg_notice_typed) {
+				startActivity(UfgCodeActivity.intent(this, StayUpSlot.INSIDE))
+			}
+		}
+
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 		{
 			val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

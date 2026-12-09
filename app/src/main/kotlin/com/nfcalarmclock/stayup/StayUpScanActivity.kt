@@ -63,7 +63,33 @@ class StayUpScanActivity
 	{
 		message.setText(R.string.ufg_scan_no_camera)
 
-		if ((mode == MODE_INSIDE) || (mode == MODE_OUTSIDE))
+		if (mode == MODE_INSIDE)
+		{
+			// In place of the inside code: the same wait and the same fresh
+			// words as on the ringing screen, so that switching the camera off
+			// is no quicker way to stop the alarm
+			val button = findViewById<android.widget.TextView>(R.id.ufg_scan_type)
+			val wait = store.typingWaitMinutes
+			val note = resources.getQuantityString(R.plurals.ufg_type_note, wait, wait)
+
+			message.text = getString(R.string.ufg_scan_no_camera) + "\n\n" + note
+			button.setText(R.string.ufg_type_key)
+			button.visibility = View.VISIBLE
+			button.setOnClickListener {
+				if (StayUpLogic.typingAllowed(StayUp.ringingSince, android.os.SystemClock.elapsedRealtime(), wait))
+				{
+					showWordsDialog(this, R.string.ufg_type_title, R.string.ufg_type_message,
+						R.string.ufg_ring_stop_confirm) {
+						finishWith(Intent().putExtra(EXTRA_TYPED, true))
+					}
+				}
+				else
+				{
+					message.text = getString(R.string.ufg_scan_no_camera) + "\n\n" + note
+				}
+			}
+		}
+		else if (mode == MODE_OUTSIDE)
 		{
 			val button = findViewById<View>(R.id.ufg_scan_type)
 

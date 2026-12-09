@@ -44,6 +44,18 @@ object StayUp
 	@Volatile
 	var ringingAlarmId: Long = 0
 
+	/**
+	 * When the ring in progress started, or 0. Counted on the clock that runs
+	 * since the phone was switched on (SystemClock.elapsedRealtime), so that
+	 * changing the phone's time changes nothing.
+	 */
+	@Volatile
+	var ringingSince: Long = 0
+
+	/** The dismissal in progress came from typing in place of the inside code. */
+	@Volatile
+	var typedStop: Boolean = false
+
 	/** True while the ring in progress is the one scheduled for a window that ran out. */
 	@Volatile
 	var isReRinging: Boolean = false
@@ -210,7 +222,10 @@ object StayUp
 		val window = StayUpWindow(
 			openedAt = now,
 			deadline = now + minutes * 60_000L,
-			alarmId = alarm.id)
+			alarmId = alarm.id,
+			typed = typedStop)
+
+		typedStop = false
 
 		NacLog.i("Up for Good: opening the stay-up window for $minutes min")
 
@@ -251,7 +266,7 @@ object StayUp
 		NacLog.i("Up for Good: closing the stay-up window. outcome=$outcome")
 
 		store.window = StayUpWindow()
-		store.addEntry(StayUpEntry(window.openedAt, now, outcome))
+		store.addEntry(StayUpEntry(window.openedAt, now, outcome, typed = window.typed))
 		cancelSchedule(context)
 
 		val manager = NotificationManagerCompat.from(context)

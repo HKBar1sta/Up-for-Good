@@ -245,10 +245,25 @@
 	<string name="ufg_scan_inside">Scan the inside code</string>
 	<string name="ufg_scan_outside">Scan the outside code</string>
 	<string name="ufg_ring_stop">Stop the alarm</string>
+	<string name="ufg_type_key">Type words instead</string>
+	<string name="ufg_type_field">Type the words here</string>
+	<string name="ufg_type_title">Without the inside code</string>
+	<string name="ufg_type_message">If the code is lost or will not scan, the alarm stops when these words are typed:\n\n%1$s\n\nThe stay-up window opens as usual.</string>
+	<plurals name="ufg_type_note">
+		<item quantity="one">If the code cannot be scanned, words can be typed in its place once the alarm has rung for %1$d minute.</item>
+		<item quantity="other">If the code cannot be scanned, words can be typed in its place once the alarm has rung for %1$d minutes.</item>
+	</plurals>
+	<string name="ufg_code_wait_label">If this code cannot be scanned</string>
+	<string name="ufg_code_wait_does">A few words can be typed in its place, once the alarm has rung for this long. Scanning the code is always the quicker way.</string>
+	<string name="ufg_code_wait_less">One minute less</string>
+	<string name="ufg_code_wait_more">One minute more</string>
+	<string name="ufg_outcome_typed">Stopped by typing</string>
+	<string name="ufg_notice_typed">The alarm has been stopped by typing several mornings running. If the inside code is gone, tap to pair a new one.</string>
 	<string name="ufg_ring_stop_message">No inside code is paired, so the alarm stops when this sentence is typed:\n\n%1$s</string>
 	<string name="ufg_ring_stop_sentence">I am awake and out of bed</string>
 	<string name="ufg_ring_stop_confirm">Stop the alarm</string>
 	<string name="ufg_scanned_at">Scanned %1$s</string>
+	<string name="ufg_typed_at">Stopped by typing %1$s</string>
 	<plurals name="ufg_minutes_left">
 		<item quantity="one">%d min</item>
 		<item quantity="other">%d min</item>

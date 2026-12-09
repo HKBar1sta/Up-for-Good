@@ -105,6 +105,8 @@ class UfgCodeActivity
 			saveLabel()
 			startActivity(UfgMakeCodeActivity.intent(this, slot))
 		}
+		findViewById<View>(R.id.ufg_code_wait_less).setOnClickListener { changeWait(-1) }
+		findViewById<View>(R.id.ufg_code_wait_more).setOnClickListener { changeWait(1) }
 		findViewById<View>(R.id.ufg_code_remove).setOnClickListener {
 			AlertDialog.Builder(this)
 				.setMessage(R.string.ufg_code_remove_ask)
@@ -156,6 +158,22 @@ class UfgCodeActivity
 	private fun isLocked(): Boolean = store.window.isOpen || StayUp.isRinging
 
 	/**
+	 * How long the alarm rings before typing may stand in for this code.
+	 * Not while an alarm rings: that would be a way round the wait.
+	 */
+	private fun changeWait(by: Int)
+	{
+		if (isLocked())
+		{
+			toast(R.string.ufg_setup_locked)
+			return
+		}
+
+		store.typingWaitMinutes = store.typingWaitMinutes + by
+		refresh()
+	}
+
+	/**
 	 * Keep the words for where the code is.
 	 */
 	private fun saveLabel()
@@ -185,6 +203,11 @@ class UfgCodeActivity
 			if (paired) R.string.ufg_code_change else R.string.ufg_code_set)
 		findViewById<View>(R.id.ufg_code_remove).visibility =
 			if (paired && !locked && (slot != StayUpSlot.OUTSIDE)) View.VISIBLE else View.GONE
+
+		findViewById<View>(R.id.ufg_code_wait_section).visibility =
+			if ((slot == StayUpSlot.INSIDE) && paired) View.VISIBLE else View.GONE
+		findViewById<TextView>(R.id.ufg_code_wait).text =
+			getString(R.string.ufg_alarm_minutes, store.typingWaitMinutes)
 
 		// The backup code hangs off the outside code
 		val backup = findViewById<View>(R.id.ufg_code_backup_section)
