@@ -4,14 +4,10 @@
 	xmlns:tools="http://schemas.android.com/tools">
 
 	<!-- Permissions -->
-	<uses-permission android:name="android.permission.NFC" />
 	<!-- Up for Good: the camera reads the inside and outside codes -->
 	<uses-permission android:name="android.permission.CAMERA" />
 	<uses-feature android:name="android.hardware.camera" android:required="false" />
 	<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
-	<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
-		android:maxSdkVersion="32" />
-	<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
 	<uses-permission android:name="android.permission.VIBRATE" />
 	<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"
 		android:maxSdkVersion="32" />
@@ -34,31 +30,11 @@
 	<uses-permission android:name="android.permission.INTERNET"
 		tools:node="remove" />
 
-	<!-- NFC is optional -->
-	<uses-feature
-		android:name="android.hardware.nfc"
-		android:required="false"
-		tools:replace="android:required"
-		/>
-
-	<!-- Indicate that the app should be able to query apps that provide the
-		ACTION_SEND intent -->
-	<queries>
-		<intent>
-			<action android:name="android.intent.action.SEND" />
-			<data android:mimeType="application/zip" />
-		</intent>
-
-		<intent>
-			<action android:name="android.intent.action.TTS_SERVICE" />
-		</intent>
-	</queries>
-
 	<!-- Application -->
 	<application
 		android:name=".NacNfcAlarmClockApplication"
 		android:label="@string/app_name"
-		android:theme="@style/AppTheme"
+		android:theme="@style/Theme.UpForGood"
 		android:icon="@mipmap/ic_launcher"
 		android:roundIcon="@mipmap/ic_launcher_round"
 		android:enableOnBackInvokedCallback="true"
@@ -68,10 +44,11 @@
 		android:supportsRtl="true"
 		tools:targetApi="tiramisu">
 
-		<!-- Main activity -->
+		<!-- Up for Good: the main screen (the alarms and the two codes). It replaces
+		     the main activity of NFC Alarm Clock and its NFC alias -->
 		<activity
-			android:name=".main.NacMainActivity"
-			android:theme="@style/AppTheme.NoActionBar"
+			android:name=".stayup.UfgMainActivity"
+			android:theme="@style/Theme.UpForGood"
 			android:windowSoftInputMode="stateAlwaysHidden"
 			android:exported="true">
 
@@ -81,61 +58,44 @@
 			</intent-filter>
 
 			<intent-filter>
-				<action android:name="android.intent.action.SET_ALARM" />
-				<category android:name="android.intent.category.DEFAULT" />
-			</intent-filter>
-
-			<intent-filter>
-				<action android:name="android.intent.action.SET_TIMER" />
-				<category android:name="android.intent.category.DEFAULT" />
-			</intent-filter>
-
-			<intent-filter>
 				<action android:name="android.intent.action.SHOW_ALARMS" />
 				<category android:name="android.intent.category.DEFAULT" />
 			</intent-filter>
-
-			<intent-filter>
-				<action android:name="android.intent.action.SHOW_TIMERS" />
-				<category android:name="android.intent.category.DEFAULT" />
-			</intent-filter>
 		</activity>
-
-		<!-- Alias on the main activity so that this NFC tag scanning only gets -->
-		<!-- enabled when an alarm is active -->
-		<activity-alias
-			android:name=".main.NacMainAliasActivity"
-			android:label="@string/app_name"
-			android:targetActivity=".main.NacMainActivity"
-			android:enabled="false"
-			android:exported="true">
-
-			<intent-filter>
-				<action android:name="android.nfc.action.NDEF_DISCOVERED" />
-				<category android:name="android.intent.category.DEFAULT" />
-				<data android:mimeType="text/plain" />
-			</intent-filter>
-
-			<intent-filter>
-				<action android:name="android.nfc.action.TECH_DISCOVERED" />
-				<category android:name="android.intent.category.DEFAULT" />
-			</intent-filter>
-
-			<meta-data
-				android:name="android.nfc.action.TECH_DISCOVERED"
-				android:resource="@xml/nfc_tech_filter"
-				/>
-
-			<intent-filter>
-				<action android:name="android.nfc.action.TAG_DISCOVERED" />
-				<category android:name="android.intent.category.DEFAULT" />
-			</intent-filter>
-		</activity-alias>
+		<activity
+			android:name=".stayup.UfgAlarmActivity"
+			android:theme="@style/Theme.UpForGood"
+			android:exported="false"
+			android:windowSoftInputMode="stateAlwaysHidden|adjustResize"
+			/>
+		<activity
+			android:name=".stayup.UfgCodeActivity"
+			android:theme="@style/Theme.UpForGood"
+			android:exported="false"
+			android:windowSoftInputMode="stateAlwaysHidden|adjustResize"
+			/>
+		<activity
+			android:name=".stayup.UfgMakeCodeActivity"
+			android:theme="@style/Theme.UpForGood"
+			android:exported="false"
+			android:windowSoftInputMode="stateAlwaysHidden|adjustResize"
+			/>
+		<activity
+			android:name=".stayup.UfgPlanActivity"
+			android:theme="@style/Theme.UpForGood"
+			android:exported="false"
+			android:windowSoftInputMode="adjustResize"
+			/>
+		<activity
+			android:name=".stayup.UfgAboutActivity"
+			android:theme="@style/Theme.UpForGood"
+			android:exported="false"
+			/>
 
 		<!-- Alarm activity -->
 		<activity
 			android:name=".alarm.activealarm.NacActiveAlarmActivity"
-			android:theme="@style/AppTheme.NoActionBar"
+			android:theme="@style/Theme.UpForGood"
 			android:directBootAware="true"
 			android:excludeFromRecents="true"
 			android:taskAffinity=""
@@ -144,7 +104,7 @@
 		<!-- Up for Good: the two-code stay-up window -->
 		<activity
 			android:name=".stayup.StayUpScanActivity"
-			android:theme="@style/AppTheme.NoActionBar"
+			android:theme="@style/Theme.UpForGood"
 			android:directBootAware="true"
 			android:excludeFromRecents="true"
 			android:exported="false"
@@ -153,19 +113,13 @@
 			/>
 		<activity
 			android:name=".stayup.StayUpWindowActivity"
-			android:theme="@style/AppTheme.NoActionBar"
+			android:theme="@style/Theme.UpForGood"
 			android:directBootAware="true"
 			android:exported="false"
 			/>
 		<activity
-			android:name=".stayup.StayUpSetupActivity"
-			android:theme="@style/AppTheme.NoActionBar"
-			android:exported="false"
-			android:windowSoftInputMode="adjustResize"
-			/>
-		<activity
 			android:name=".stayup.StayUpDiaryActivity"
-			android:theme="@style/AppTheme.NoActionBar"
+			android:theme="@style/Theme.UpForGood"
 			android:exported="false"
 			/>
 		<receiver
@@ -179,13 +133,6 @@
 			android:name=".alarm.activealarm.NacActiveAlarmService"
 			android:foregroundServiceType="systemExempted"
 			android:directBootAware="true"
-			android:exported="false"
-			/>
-
-		<!-- Active timer service (show notification and call timer fragment) -->
-		<service
-			android:name=".timer.active.NacActiveTimerService"
-			android:foregroundServiceType="systemExempted"
 			android:exported="false"
 			/>
 
@@ -203,27 +150,9 @@
 			android:exported="false"
 			/>
 
-		<!-- Import -->
-		<service
-			android:name=".settings.importexport.NacImportService"
-			android:exported="false"
-			/>
-
-		<!-- Export -->
-		<service
-			android:name=".settings.importexport.NacExportService"
-			android:exported="false"
-			/>
-
 		<!-- Dismiss an erroneous active alarm -->
 		<service
 			android:name=".alarm.activealarm.NacDismissErroneousActiveAlarmService"
-			android:exported="false"
-			/>
-
-		<!-- Disable NFC just scanned flag -->
-		<service
-			android:name=".nfc.NacDisableNfcJustScannedFlagService"
 			android:exported="false"
 			/>
 
@@ -288,56 +217,6 @@
 				<action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
 			</intent-filter>
 		</receiver>
-
-		<!-- File provider to email statistics files -->
-		<provider
-			android:name="androidx.core.content.FileProvider"
-			android:authorities="${applicationId}.fileprovider"
-			android:exported="false"
-			android:grantUriPermissions="true">
-
-			<meta-data
-				android:name="android.support.FILE_PROVIDER_PATHS"
-				android:resource="@xml/provider_filepaths"
-				/>
-		</provider>
-
-		<!-- Clock widget -->
-		<receiver
-			android:name=".widget.NacClockWidgetProvider"
-			android:label="@string/label_clock_widget"
-			android:exported="false">
-
-			<intent-filter>
-				<action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-			</intent-filter>
-
-			<intent-filter>
-				<action android:name="android.intent.action.BOOT_COMPLETED" />
-			</intent-filter>
-
-			<intent-filter>
-				<action android:name="android.intent.action.TIME_SET" />
-				<action android:name="android.intent.action.TIMEZONE_CHANGED" />
-				<action android:name="android.intent.action.LOCALE_CHANGED" />
-				<action android:name="android.app.action.NEXT_ALARM_CLOCK_CHANGED" />
-			</intent-filter>
-
-			<meta-data
-				android:name="android.appwidget.provider"
-				android:resource="@xml/nac_clock_widget_info"
-				/>
-		</receiver>
-
-		<activity
-			android:name=".widget.NacClockWidgetConfigureActivity"
-			android:theme="@style/AppTheme.NoActionBar"
-			android:exported="false">
-
-			<intent-filter>
-				<action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
-			</intent-filter>
-		</activity>
 
 	</application>
 </manifest>

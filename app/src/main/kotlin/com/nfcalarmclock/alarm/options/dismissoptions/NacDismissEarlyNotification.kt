@@ -104,7 +104,7 @@ class NacDismissEarlyNotification(
 		get()
 		{
 			return NavDeepLinkBuilder(context.applicationContext)
-				.setComponentName(NacMainActivity::class.java)
+				.setComponentName(/* Up for Good: the new main screen */ com.nfcalarmclock.stayup.UfgMainActivity::class.java)
 				.setGraph(R.navigation.nav_main_fragments)
 				.setDestination(R.id.nacShowAlarmsFragment)
 				.setArguments(alarm!!.toBundle())
@@ -119,7 +119,7 @@ class NacDismissEarlyNotification(
 		get()
 		{
 			return NavDeepLinkBuilder(context.applicationContext)
-				.setComponentName(NacMainActivity::class.java)
+				.setComponentName(/* Up for Good: the new main screen */ com.nfcalarmclock.stayup.UfgMainActivity::class.java)
 				.setGraph(R.navigation.nav_main_fragments)
 				.setDestination(R.id.nacShowAlarmsFragment)
 				.setArguments(alarm!!.toBundle()

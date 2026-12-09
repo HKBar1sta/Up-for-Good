@@ -12,17 +12,17 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.nfcalarmclock.R
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 /**
- * The stay-up window: the inside stamp is on the page, the outside stamp is
- * open, and a ruler shows the time left to reach the outside code.
+ * The stay-up window: the inside code is ticked, the outside code is open,
+ * and a ruler shows the time left to reach it.
  */
 class StayUpWindowActivity
 	: AppCompatActivity()
@@ -79,11 +79,11 @@ class StayUpWindowActivity
 		setContentView(R.layout.ufg_window)
 		store = StayUpStore(this)
 
-		findViewById<Button>(R.id.ufg_window_scan).setOnClickListener {
+		findViewById<View>(R.id.ufg_window_scan).setOnClickListener {
 			scanLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_OUTSIDE))
 		}
 
-		findViewById<TextView>(R.id.ufg_window_not_today).setOnClickListener {
+		findViewById<View>(R.id.ufg_window_not_today).setOnClickListener {
 			showNotTodayDialog(this) {
 				if (!StayUp.isRinging)
 				{
@@ -124,16 +124,10 @@ class StayUpWindowActivity
 
 		val now = System.currentTimeMillis()
 		val config = store.config
-		val timeFormat = DateFormat.getTimeInstance(DateFormat.SHORT)
 		val minutes = StayUpLogic.minutesLeft(window, now)
 
 		findViewById<TextView>(R.id.ufg_window_date).text =
-			DateFormat.getDateInstance(DateFormat.FULL).format(Date(now))
-
-		setStamp(findViewById(R.id.ufg_window_stamp_inside), true,
-			getString(R.string.ufg_stamp_inside_at, timeFormat.format(Date(window.openedAt))))
-		setStamp(findViewById(R.id.ufg_window_stamp_outside), false,
-			getString(R.string.ufg_stamp_outside_open))
+			SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(now))
 
 		findViewById<TextView>(R.id.ufg_window_minutes).text = if (minutes > 0)
 		{
@@ -143,20 +137,26 @@ class StayUpWindowActivity
 		{
 			getString(R.string.ufg_time_is_up)
 		}
+		findViewById<View>(R.id.ufg_window_left).visibility = if (minutes > 0) View.VISIBLE else View.INVISIBLE
 
-		findViewById<StayUpRulerView>(R.id.ufg_window_ruler).fraction =
-			StayUpLogic.fractionUsed(window, now)
-		findViewById<TextView>(R.id.ufg_window_start).text = timeFormat.format(Date(window.openedAt))
-		findViewById<TextView>(R.id.ufg_window_end).text = timeFormat.format(Date(window.deadline))
+		findViewById<UfgRulerView>(R.id.ufg_window_ruler).apply {
+			fraction = StayUpLogic.fractionUsed(window, now)
+			nowLabel = ufgTime(context, now)
+		}
+		findViewById<TextView>(R.id.ufg_window_start).text = ufgTime(this, window.openedAt)
+		findViewById<TextView>(R.id.ufg_window_end).text = ufgTime(this, window.deadline)
 
-		val body = findViewById<TextView>(R.id.ufg_window_body)
-		body.text = when
+		showTickRow(findViewById(R.id.ufg_window_inside), true, getString(R.string.ufg_code_inside),
+			getString(R.string.ufg_scanned_at, ufgTime(this, window.openedAt)))
+		showTickRow(findViewById(R.id.ufg_window_outside), false, getString(R.string.ufg_code_outside),
+			config.outsideLabel)
+
+		findViewById<TextView>(R.id.ufg_window_body).text = when
 		{
 			minutes <= 0 -> getString(R.string.ufg_window_body_late)
 			config.wantedThing.isNotBlank() -> getString(R.string.ufg_window_body_wanted, config.wantedThing.trim())
 			else -> getString(R.string.ufg_window_body)
 		}
-		body.visibility = View.VISIBLE
 	}
 
 	companion object

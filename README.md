@@ -4,16 +4,20 @@
 
 ## What was changed
 
-A "stay-up window" was added on top of the alarm clock (all new code is in `app/src/main/kotlin/com/nfcalarmclock/stayup/` and the `ufg_*` resource files; edits to existing files are marked with "Up for Good:" comments):
+**Version 0.1.0 (8 December 2026)** added a "stay-up window" on top of the alarm clock. **Version 0.2.0 (December 2026)** replaced every screen and took most inherited features out of reach. New code is in `app/src/main/kotlin/com/nfcalarmclock/stayup/` and the `ufg_*` resource files; edits to existing files are marked with "Up for Good:" comments.
 
-* The alarm stops only when an **inside code** (a QR code or barcode in your home, or the alarm's own NFC tag) is scanned. There is no snooze.
-* That opens a window, 20 minutes unless you change it. An **outside code** (a QR code or barcode fixed to something outside your home) closes it.
-* If the window runs out, the phone buzzes and plays the notification tone, and two minutes later the alarm rings again until the outside code is scanned.
+* The alarm stops when an **inside code** (a QR code or barcode in your home) is scanned. There is no snooze. With no inside code paired, or if the camera cannot be used, it stops when a sentence is typed. Unanswered, it stops by itself after about 15 minutes.
+* Once an outside code is paired, that opens a window, 20 minutes unless you change it for an alarm (5 to 120; an alarm from 0.1.0 keeps the length set there). An **outside code** (a QR code or barcode fixed to something outside your home), or a backup outside code, closes it.
+* If the window runs out, the phone buzzes and plays the notification tone, and two minutes later the alarm rings again until the outside code is scanned, **Not today** is used, or about 15 minutes have gone by.
 * **Not today** closes the window without the outside code after you type one sentence. There is no penalty.
-* A diary, drawn as a stamp book, records how each morning ended. It never leaves the phone.
-* QR and barcode scanning uses [zxing-android-embedded](https://github.com/journeyapps/zxing-android-embedded) and [ZXing](https://github.com/zxing/zxing) (both Apache-2.0). The app still has no internet permission; codes are stored only as SHA-256 hashes.
+* A code can be one you already have, or one **made in the app and printed**. A made code is not a secret: it holds the subtitle you type (printed under it) and a line such as "Up for Good outside code 4F7K", so anyone who scans it reads what it is for.
+* The main screen is the alarms and the two codes. An alarm has a time, days, a label, a sound, vibration and its own window length; no other option can be set.
+* A diary shows each week as a table: when the window was closed, and a mark for the alarm having been stopped (by code or sentence) and one for an outside code (either of the two) having been scanned. It never leaves the phone.
+* **Taken out of the app's screens in 0.2.0:** timers, NFC tags, statistics, the home-screen widget, onboarding, the what's-new dialog, appearance settings, import and export, and the other per-alarm options (they are switched off on every alarm). Much of their source code is still in this repository, unused.
+* The app follows the phone's light or dark setting. It bundles the typefaces [Instrument Serif](https://github.com/Instrument/instrument-serif) and [Jost](https://github.com/indestructible-type/Jost) (both SIL Open Font License 1.1; texts in `app/src/main/assets/licenses/`).
+* QR and barcode scanning, and the drawing of QR codes, use [zxing-android-embedded](https://github.com/journeyapps/zxing-android-embedded) and [ZXing](https://github.com/zxing/zxing) (both Apache-2.0). The app has no internet permission. A code you already had is stored only as a SHA-256 hash; a code in the format of those made in the app is stored with its text, so it can be printed again.
 
-Status: version 0.1.0, an early test build.
+Status: version 0.2.0, an early test build.
 
 The original project's description follows.
 

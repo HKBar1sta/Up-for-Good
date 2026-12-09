@@ -1,68 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Up for Good: one morning in the diary. GPL-3.0-or-later. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-	android:layout_width="match_parent"
-	android:layout_height="wrap_content"
-	android:orientation="vertical">
-
-	<LinearLayout
-		android:layout_width="match_parent"
-		android:layout_height="wrap_content"
-		android:gravity="center_vertical"
-		android:minHeight="72dp"
-		android:orientation="horizontal"
-		android:paddingTop="10dp"
-		android:paddingBottom="10dp">
-
-		<TextView
-			android:id="@+id/ufg_row_day"
-			android:layout_width="104dp"
-			android:layout_height="wrap_content"
-			android:textColor="@color/ufg_indigo"
-			android:textSize="16sp" />
-
-		<LinearLayout
-			android:layout_width="0dp"
-			android:layout_height="wrap_content"
-			android:layout_weight="1"
-			android:orientation="vertical">
-
-			<TextView
-				android:id="@+id/ufg_row_time"
-				style="@style/Ufg.Serif"
-				android:layout_width="wrap_content"
-				android:layout_height="wrap_content"
-				android:textColor="@color/ufg_indigo"
-				android:textSize="26sp"
-				android:textStyle="bold" />
-
-			<TextView
-				android:id="@+id/ufg_row_status"
-				android:layout_width="wrap_content"
-				android:layout_height="wrap_content"
-				android:textColor="@color/ufg_muted_on_light"
-				android:textSize="14sp" />
-
+<?xml version="1.0" ?>
+<!-- Up for Good: one day in the diary. GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="62dp">
+		<TextView style="@style/Ufg.Body" android:id="@+id/ufg_row_day" android:layout_width="100dp" tools:text="Mon 7"/>
+		<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1">
+			<TextView style="@style/Ufg.Serif" android:id="@+id/ufg_row_time" android:textSize="24sp" tools:text="08:05"/>
+			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_row_status" android:textSize="12.5sp"/>
 		</LinearLayout>
-
-		<View
-			android:id="@+id/ufg_row_stamp_1"
-			android:layout_width="28dp"
-			android:layout_height="28dp"
-			android:rotation="-4" />
-
-		<View
-			android:id="@+id/ufg_row_stamp_2"
-			android:layout_width="28dp"
-			android:layout_height="28dp"
-			android:layout_marginStart="10dp"
-			android:rotation="3" />
-
+		<com.nfcalarmclock.stayup.UfgTickBox android:id="@+id/ufg_row_in" android:layout_width="30dp" android:layout_height="30dp" android:importantForAccessibility="no"/>
+		<com.nfcalarmclock.stayup.UfgTickBox android:id="@+id/ufg_row_out" android:layout_width="30dp" android:layout_height="30dp" android:importantForAccessibility="no"/>
 	</LinearLayout>
-
-	<View
-		android:layout_width="match_parent"
-		android:layout_height="1dp"
-		android:background="@color/ufg_rule_on_light" />
-
+	<View style="@style/Ufg.Rule"/>
 </LinearLayout>

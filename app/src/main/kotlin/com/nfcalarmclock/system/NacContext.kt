@@ -51,15 +51,8 @@ fun createTimeTickReceiver(
  */
 fun disableActivityAlias(context: Context)
 {
-	// Build the component name
-	// Up for Good: the application ID changed but the class names did not
-	val aliasName = "com.nfcalarmclock.main.NacMainAliasActivity"
-	val componentName = ComponentName(context, aliasName)
-
-	// Disable the alias
-	context.packageManager.setComponentEnabledSetting(componentName,
-		PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-		PackageManager.DONT_KILL_APP)
+	// Up for Good: the NFC alias of the main activity was taken out of the
+	// manifest with the NFC feature, so there is nothing to switch
 }
 
 /**
@@ -68,15 +61,8 @@ fun disableActivityAlias(context: Context)
  */
 fun enableActivityAlias(context: Context)
 {
-	// Build the component name
-	// Up for Good: the application ID changed but the class names did not
-	val aliasName = "com.nfcalarmclock.main.NacMainAliasActivity"
-	val componentName = ComponentName(context, aliasName)
-
-	// Enable the alias
-	context.packageManager.setComponentEnabledSetting(componentName,
-		PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-		PackageManager.DONT_KILL_APP)
+	// Up for Good: the NFC alias of the main activity was taken out of the
+	// manifest with the NFC feature, so there is nothing to switch
 }
 
 /**

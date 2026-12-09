@@ -153,7 +153,7 @@ internal fun RemoteViews.updateVisuals(
 	val shared = helper.sharedPreferences
 
 	// Set on click pending intent
-	val pendingIntent = NacMainActivity.getStartPendingIntent(context)
+	val pendingIntent = /* Up for Good: the new main screen */ com.nfcalarmclock.stayup.UfgMainActivity.pendingIntent(context)
 	this.setOnClickPendingIntent(R.id.widget_parent, pendingIntent)
 
 	// Set view visibility

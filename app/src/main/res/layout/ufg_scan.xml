@@ -1,50 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" ?>
 <!-- Up for Good: the code scanner. GPL-3.0-or-later. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-	xmlns:app="http://schemas.android.com/apk/res-auto"
-	android:layout_width="match_parent"
-	android:layout_height="match_parent"
-	android:background="@color/ufg_indigo"
-	android:fitsSystemWindows="true"
-	android:orientation="vertical">
-
-	<TextView
-		android:id="@+id/ufg_scan_message"
-		android:layout_width="match_parent"
-		android:layout_height="wrap_content"
-		android:minHeight="88dp"
-		android:gravity="center_vertical"
-		android:paddingStart="24dp"
-		android:paddingEnd="24dp"
-		android:paddingTop="16dp"
-		android:paddingBottom="16dp"
-		android:textColor="@color/ufg_pale"
-		android:textSize="19sp" />
-
-	<com.journeyapps.barcodescanner.DecoratedBarcodeView
-		android:id="@+id/ufg_scanner"
-		android:layout_width="match_parent"
-		android:layout_height="0dp"
-		android:layout_weight="1"
-		android:visibility="invisible" />
-
-	<com.google.android.material.button.MaterialButton
-		android:id="@+id/ufg_scan_type"
-		style="@style/Ufg.Button"
-		android:layout_marginStart="24dp"
-		android:layout_marginEnd="24dp"
-		android:layout_marginTop="24dp"
-		app:backgroundTint="@color/ufg_gold"
-		android:text="@string/ufg_scan_type"
-		android:textColor="@color/ufg_indigo"
-		android:visibility="gone" />
-
-	<com.google.android.material.button.MaterialButton
-		android:id="@+id/ufg_scan_cancel"
-		style="@style/Ufg.Button"
-		android:layout_margin="24dp"
-		app:backgroundTint="@color/ufg_pale"
-		android:text="@string/ufg_scan_cancel"
-		android:textColor="@color/ufg_indigo" />
-
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/ufg_ground" android:fitsSystemWindows="true">
+	<TextView style="@style/Ufg.Body" android:id="@+id/ufg_scan_message" android:layout_width="match_parent" android:minHeight="88dp" android:gravity="center_vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="16dp" android:paddingBottom="16dp" android:textSize="17sp"/>
+	<com.journeyapps.barcodescanner.DecoratedBarcodeView android:id="@+id/ufg_scanner" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:visibility="invisible"/>
+	<TextView style="@style/Ufg.Key.Go" android:id="@+id/ufg_scan_type" android:text="@string/ufg_scan_type" android:layout_width="match_parent" android:layout_marginStart="28dp" android:layout_marginEnd="28dp" android:layout_marginTop="20dp" android:visibility="gone"/>
+	<TextView style="@style/Ufg.Key" android:id="@+id/ufg_scan_cancel" android:text="@string/ufg_scan_cancel" android:layout_width="match_parent" android:layout_margin="28dp" android:layout_marginTop="14dp"/>
 </LinearLayout>

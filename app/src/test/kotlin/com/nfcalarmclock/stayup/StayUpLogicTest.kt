@@ -12,7 +12,7 @@ class StayUpLogicTest
 	private val inside = StayUpLogic.hash("inside")
 	private val outside = StayUpLogic.hash("https://example.org/outside")
 	private val backup = StayUpLogic.hash("backup")
-	private val full = StayUpConfig(enabled = true, insideHash = inside, outsideHash = outside, backupHash = backup)
+	private val full = StayUpConfig(insideHash = inside, outsideHash = outside, backupHash = backup)
 	private val open = StayUpWindow(openedAt = 1_000_000, deadline = 1_000_000 + 20 * 60_000, alarmId = 3)
 
 	@Test
@@ -24,12 +24,11 @@ class StayUpLogicTest
 	}
 
 	@Test
-	fun featureIsOffUntilEnabledWithAnOutsideCode()
+	fun featureIsOffUntilAnOutsideCodeIsPaired()
 	{
 		assertEquals(StayUpGate.NONE, StayUpLogic.gate(StayUpConfig(), StayUpWindow(), false))
-		assertEquals(StayUpGate.NONE, StayUpLogic.gate(full.copy(enabled = false), StayUpWindow(), false))
 		assertEquals(StayUpGate.NONE, StayUpLogic.gate(full.copy(outsideHash = ""), StayUpWindow(), false))
-		assertEquals(StayUpGate.NONE, StayUpLogic.gate(full.copy(enabled = false), open, true))
+		assertEquals(StayUpGate.NONE, StayUpLogic.gate(full.copy(outsideHash = ""), open, true))
 	}
 
 	@Test
@@ -48,13 +47,15 @@ class StayUpLogicTest
 	}
 
 	@Test
-	fun dismissIsRefusedUnlessTheRightKindOfProofCameWithIt()
+	fun theServiceRefusesADismissWithoutTheRightKindOfProof()
 	{
 		fun refuses(gate: StayUpGate, alarmNfc: Boolean = false, nfc: Boolean = false,
 			inside: Boolean = false, outside: Boolean = false) =
 			StayUpLogic.refusesDismiss(gate, alarmNfc, nfc, inside, outside)
 
-		// Feature off, or no inside code paired: anything goes
+		// Feature off, or no inside code paired: the service lets a dismiss
+		// through. (That the screen asks for a typed sentence first is not
+		// covered by any test.)
 		assertFalse(refuses(StayUpGate.NONE))
 		assertFalse(refuses(StayUpGate.INSIDE_OPEN))
 
@@ -83,7 +84,7 @@ class StayUpLogicTest
 		assertFalse(StayUpLogic.isOutsideCode(full, inside))
 
 		// An unpaired (empty) code never matches an empty scan
-		val bare = StayUpConfig(enabled = true, outsideHash = outside)
+		val bare = StayUpConfig(outsideHash = outside)
 		assertFalse(StayUpLogic.isInsideCode(bare, ""))
 		assertFalse(StayUpLogic.isOutsideCode(bare, ""))
 		assertFalse(StayUpLogic.isOutsideCode(StayUpConfig(), ""))
@@ -162,6 +163,97 @@ class StayUpLogicTest
 		assertEquals(1, StayUpEntry(1, 2, StayUpOutcome.LEFT_OPEN).stamps)
 		assertEquals(1, StayUpEntry(1, 2, StayUpOutcome.RANG_UNANSWERED).stamps)
 		assertEquals(0, StayUpEntry(0, 2, StayUpOutcome.ALARM_UNANSWERED).stamps)
+	}
+
+	@Test
+	fun aMadeCodeCarriesItsSubtitleAndIsRecognisedAgain()
+	{
+		val text = StayUpLogic.payload("  Front gate,   on the letterbox ",
+			StayUpLogic.kindLine(StayUpSlot.OUTSIDE, "4F7K"))
+
+		assertEquals("Front gate, on the letterbox\nUp for Good outside code 4F7K", text)
+		assertEquals("Front gate, on the letterbox", StayUpLogic.subtitleOf(text))
+		assertEquals(StayUpSlot.OUTSIDE, StayUpLogic.madeFor(text))
+		assertEquals("4F7K", StayUpLogic.tagOf(text))
+		assertEquals(StayUpSlot.INSIDE, StayUpLogic.madeFor("Bed\nUp for Good inside code 4F7K"))
+		assertEquals(StayUpSlot.BACKUP, StayUpLogic.madeFor("Bus stop\nUp for Good backup code 4F7K"))
+
+		// Not one of ours
+		assertNull(StayUpLogic.subtitleOf("https://example.org"))
+		assertNull(StayUpLogic.subtitleOf("Front gate\nsomething else"))
+		assertNull(StayUpLogic.subtitleOf("\nUp for Good outside code 4F7K"))
+
+		// Something that only begins like one of ours is not one either
+		for (other in listOf(
+			"Front gate\nUp for Good",
+			"Front gate\nUp for Good is a nice app",
+			"Front gate\nUp for Good outside code 4F7",
+			"Front gate\nUp for Good outside code 4F7K9",
+			"Front gate\nUp for Good outside code 4f7k",
+			"Front gate\nUp for Good outside code 4F0K",
+			"Front gate\nUp for Good garden code 4F7K",
+			"Front  gate\nUp for Good outside code 4F7K",
+			"Front\ngate\nUp for Good outside code 4F7K"))
+		{
+			assertNull(other, StayUpLogic.subtitleOf(other))
+		}
+
+		assertEquals("", StayUpLogic.tagOf("Front gate\nsomething else"))
+	}
+
+	@Test
+	fun tagsAreFourCharactersFromTheUnambiguousAlphabetAndMostlyDiffer()
+	{
+		val tags = (1..50).map { StayUpLogic.newTag(java.util.Random(it.toLong())) }
+
+		assertTrue(tags.all { it.length == 4 })
+		assertTrue(tags.none { it.contains('0') || it.contains('O') || it.contains('1') || it.contains('I') })
+		assertTrue(tags.toSet().size > 40)
+	}
+
+	@Test
+	fun slotsReadAndWriteTheirOwnCode()
+	{
+		val config = StayUpConfig().with(StayUpSlot.BACKUP, "h", "Bus stop", "t")
+
+		assertEquals("h", config.hash(StayUpSlot.BACKUP))
+		assertEquals("Bus stop", config.label(StayUpSlot.BACKUP))
+		assertEquals("t", config.text(StayUpSlot.BACKUP))
+		assertEquals("", config.hash(StayUpSlot.OUTSIDE))
+		assertFalse(config.isActive)
+		assertTrue(config.with(StayUpSlot.OUTSIDE, "o", "", "").isActive)
+	}
+
+	@Test
+	fun theDiaryShowsOneEntryADayTheOneThatGotFurthest()
+	{
+		val day = 24 * 60 * 60 * 1000L
+		val starts = listOf(0L, day, 2 * day)
+		val entries = listOf(
+			StayUpEntry(0, 100, StayUpOutcome.ALARM_UNANSWERED),
+			StayUpEntry(200, 300, StayUpOutcome.SCANNED_OUTSIDE),
+			StayUpEntry(400, 500, StayUpOutcome.NOT_TODAY),
+			StayUpEntry(2 * day + 5, 2 * day + 9, StayUpOutcome.LEFT_OPEN))
+		val rows = StayUpLogic.entryPerDay(entries, starts)
+
+		assertEquals(StayUpOutcome.SCANNED_OUTSIDE, rows[0]?.outcome)
+		assertNull(rows[1])
+		assertEquals(StayUpOutcome.LEFT_OPEN, rows[2]?.outcome)
+
+		// Of two entries that got equally far, the earlier one
+		val tied = StayUpLogic.entryPerDay(listOf(
+			StayUpEntry(600, 700, StayUpOutcome.NOT_TODAY),
+			StayUpEntry(400, 500, StayUpOutcome.LEFT_OPEN)), starts)
+
+		assertEquals(500L, tied[0]?.closedAt)
+
+		// A day runs from its start up to, not including, the next start
+		val edge = StayUpLogic.entryPerDay(listOf(
+			StayUpEntry(day - 10, day - 1, StayUpOutcome.NOT_TODAY),
+			StayUpEntry(day - 5, day, StayUpOutcome.SCANNED_OUTSIDE)), starts)
+
+		assertEquals(StayUpOutcome.NOT_TODAY, edge[0]?.outcome)
+		assertEquals(StayUpOutcome.SCANNED_OUTSIDE, edge[1]?.outcome)
 	}
 
 }

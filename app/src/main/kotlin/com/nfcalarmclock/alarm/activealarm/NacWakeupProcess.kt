@@ -123,7 +123,9 @@ class NacWakeupProcess(
 	 * Whether the alarm should vibrate or not.
 	 */
 	private val shouldVibrate: Boolean
-		get() = alarm.shouldVibrate && sharedPreferences.shouldShowVibrateButton
+		// Up for Good: the old appearance setting that hid the vibration button
+		// has no screen any more and must not keep an alarm from vibrating
+		get() = alarm.shouldVibrate
 
 	/**
 	 * Whether the alarm should use the flashlight or not.

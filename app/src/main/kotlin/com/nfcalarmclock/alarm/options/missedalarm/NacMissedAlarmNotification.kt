@@ -91,7 +91,7 @@ class NacMissedAlarmNotification(
 	 * @see NacBaseNotificationBuilder.contentPendingIntent
 	 */
 	override val contentPendingIntent: PendingIntent
-		get() = NacMainActivity.getStartPendingIntent(context)
+		get() = /* Up for Good: the new main screen */ com.nfcalarmclock.stayup.UfgMainActivity.pendingIntent(context)
 
 	/**
 	 * Constructor.

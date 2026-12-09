@@ -40,6 +40,10 @@ object StayUp
 	@Volatile
 	var isRinging: Boolean = false
 
+	/** The alarm that is ringing, or 0. */
+	@Volatile
+	var ringingAlarmId: Long = 0
+
 	/** True while the ring in progress is the one scheduled for a window that ran out. */
 	@Volatile
 	var isReRinging: Boolean = false
@@ -202,7 +206,7 @@ object StayUp
 	private fun openWindow(context: Context, alarm: NacAlarm, now: Long)
 	{
 		val store = StayUpStore(context)
-		val minutes = store.config.windowMinutes
+		val minutes = store.minutesFor(alarm.id)
 		val window = StayUpWindow(
 			openedAt = now,
 			deadline = now + minutes * 60_000L,
@@ -301,7 +305,12 @@ object StayUp
 				Intent(context, StayUpNudgeReceiver::class.java),
 				PendingIntent.FLAG_CANCEL_CURRENT or immutable)
 
-			manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nudgeAt, nudge)
+			// Once the deadline has gone the nudge has been given (or the phone
+			// was off): setting things again must not give it a second time
+			if (window.deadline > now)
+			{
+				manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nudgeAt, nudge)
+			}
 
 			// The alarm. Same route as an ordinary alarm: an alarm clock that
 			// starts the alarm service in the foreground. Its request code is

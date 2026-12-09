@@ -1,0 +1,42 @@
+<?xml version="1.0" ?>
+<!-- Up for Good: one alarm: time, days, label, sound, vibration, how long to stay up. GPL-3.0-or-later. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/ufg_ground" android:fillViewport="true" android:fitsSystemWindows="true">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="18dp" android:paddingBottom="24dp">
+		<TextView style="@style/Ufg.Back" android:id="@+id/ufg_alarm_back" android:text="@string/ufg_back_alarms"/>
+		<TextView style="@style/Ufg.Serif" android:id="@+id/ufg_alarm_time" android:textSize="76sp" android:layout_marginTop="2dp" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" tools:text="07:30"/>
+		<View style="@style/Ufg.Rule" android:layout_marginTop="10dp"/>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:id="@+id/ufg_alarm_days" android:layout_marginTop="16dp" android:layout_marginBottom="16dp"/>
+		<View style="@style/Ufg.Rule"/>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="54dp">
+			<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_alarm_label" android:layout_width="104dp" android:labelFor="@+id/ufg_alarm_name"/>
+			<EditText android:id="@+id/ufg_alarm_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="48dp" android:background="@android:color/transparent" android:hint="@string/ufg_alarm_label_hint" android:inputType="textCapSentences" android:maxLength="60" android:singleLine="true" android:fontFamily="@font/instrument_serif" android:textSize="19sp" android:textColor="@color/ufg_text" android:textColorHint="@color/ufg_faint" android:importantForAutofill="no"/>
+		</LinearLayout>
+		<View style="@style/Ufg.Rule"/>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="54dp">
+			<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_alarm_sound" android:layout_width="104dp"/>
+			<TextView style="@style/Ufg.Serif.Name" android:id="@+id/ufg_alarm_sound" android:layout_width="0dp" android:layout_weight="1" android:minHeight="48dp" android:gravity="center_vertical" android:singleLine="true" android:ellipsize="end" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"/>
+		</LinearLayout>
+		<View style="@style/Ufg.Rule"/>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="54dp">
+			<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_alarm_vibration" android:layout_width="104dp"/>
+			<com.nfcalarmclock.stayup.UfgTickBox android:id="@+id/ufg_alarm_vibrate" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="-13dp" android:contentDescription="@string/ufg_alarm_vibration" android:clickable="true" android:focusable="true"/>
+		</LinearLayout>
+		<View style="@style/Ufg.Rule"/>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="64dp">
+			<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_alarm_stay_up_for" android:layout_width="104dp"/>
+			<LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_alarm_less" android:text="−" android:textSize="18sp" android:minWidth="48dp" android:paddingStart="0dp" android:paddingEnd="0dp" android:contentDescription="@string/ufg_alarm_less"/>
+				<TextView style="@style/Ufg.Serif.Name" android:id="@+id/ufg_alarm_minutes" android:minWidth="84dp" android:gravity="center" tools:text="20 min"/>
+				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_alarm_more" android:text="+" android:textSize="18sp" android:minWidth="48dp" android:paddingStart="0dp" android:paddingEnd="0dp" android:contentDescription="@string/ufg_alarm_more"/>
+			</LinearLayout>
+		</LinearLayout>
+		<View style="@style/Ufg.Rule"/>
+		<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_alarm_note" android:text="@string/ufg_alarm_note" android:layout_marginTop="16dp"/>
+		<TextView style="@style/Ufg.Body" android:id="@+id/ufg_alarm_locked" android:text="@string/ufg_alarm_ringing" android:layout_width="match_parent" android:background="@drawable/ufg_sunk" android:padding="14dp" android:layout_marginTop="16dp" android:visibility="gone"/>
+		<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="24dp"/>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+			<TextView style="@style/Ufg.Key" android:id="@+id/ufg_alarm_delete" android:text="@string/ufg_alarm_delete"/>
+			<TextView style="@style/Ufg.Key.Go" android:id="@+id/ufg_alarm_save" android:text="@string/ufg_alarm_save" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="12dp"/>
+		</LinearLayout>
+	</LinearLayout>
+</ScrollView>

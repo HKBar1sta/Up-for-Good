@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good: a choice that is on is shown in the text colour, not in blue. GPL-3.0-or-later. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><corners android:radius="8dp" /><solid android:color="@color/ufg_text" /></shape>

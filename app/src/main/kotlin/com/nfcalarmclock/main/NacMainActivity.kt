@@ -778,7 +778,7 @@ class NacMainActivity
 				// Up for Good: open the two-codes screen and leave the selection alone
 				R.id.bottom_navigation_up_for_good ->
 				{
-					startActivity(Intent(this, com.nfcalarmclock.stayup.StayUpSetupActivity::class.java))
+					startActivity(Intent(this, com.nfcalarmclock.stayup.UfgMainActivity::class.java))
 					false
 				}
 

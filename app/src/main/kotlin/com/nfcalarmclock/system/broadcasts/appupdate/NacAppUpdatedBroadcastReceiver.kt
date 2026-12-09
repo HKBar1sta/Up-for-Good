@@ -48,8 +48,48 @@ class NacAppUpdatedBroadcastReceiver
 		val alarmDao = db.alarmDao()
 		val allAlarms = alarmDao.getAllAlarms()
 
-		// Reschedule all the alarms
-		NacScheduler.updateAll(context, allAlarms)
+		// Up for Good: switch off the options that have no screen any more before
+		// anything is scheduled, so that an alarm set to be skipped, or to be
+		// dismissed early, rings even if the app is not opened after the update
+		for (alarm in allAlarms)
+		{
+			try
+			{
+				// Nothing rings across an update, so every row is put right,
+				// also one that still says it is ringing
+				val normalised = com.nfcalarmclock.stayup.UfgAlarms.normalise(alarm)
+				val reset = com.nfcalarmclock.stayup.UfgAlarms.reset(alarm)
+
+				if (normalised || reset)
+				{
+					alarmDao.update(alarm)
+				}
+			}
+			catch (e: Exception)
+			{
+				NacLog.e("Up for Good: could not put alarm ${alarm.id} right after the update: $e")
+			}
+		}
+
+		sharedPreferences.shouldToggleAlarmsWithAirplaneMode = false
+
+		// Reschedule all the alarms. One alarm that cannot be scheduled must
+		// not keep the others, or the open window below, from being set
+		for (alarm in allAlarms)
+		{
+			try
+			{
+				NacScheduler.update(context, alarm)
+			}
+			catch (e: Exception)
+			{
+				NacLog.e("Up for Good: could not schedule alarm ${alarm.id} after the update: $e")
+			}
+		}
+
+		// Up for Good: an update cancels what was scheduled, so set the nudge and
+		// the second ring of an open stay-up window again
+		com.nfcalarmclock.stayup.StayUp.onBoot(context, allAlarms)
 
 		// Check if should fix any auto dismiss, auto snooze, or snooze duration values
 		// that are set to 0 in alarms.

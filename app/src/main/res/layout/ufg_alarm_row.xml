@@ -1,0 +1,16 @@
+<?xml version="1.0" ?>
+<!-- Up for Good: one alarm on the main screen. GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="70dp">
+		<TextView style="@style/Ufg.Serif" android:id="@+id/ufg_row_time" android:textSize="32sp" android:minWidth="104dp" tools:text="07:30"/>
+		<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1">
+			<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+				<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_row_days" android:textSize="12.5sp" android:letterSpacing="0.3" tools:text="MTWTFSS"/>
+				<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_row_next" android:text="@string/ufg_alarm_next" android:background="@drawable/ufg_pill" android:textColor="@color/ufg_onmark" android:textSize="12sp" android:textStyle="bold" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="1dp" android:layout_marginStart="10dp" android:visibility="gone"/>
+			</LinearLayout>
+			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_row_label" android:layout_marginTop="3dp" tools:text="Weekdays · stay up 20 min"/>
+		</LinearLayout>
+		<com.nfcalarmclock.stayup.UfgTickBox android:id="@+id/ufg_row_on" android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/ufg_alarm_on" android:layout_marginEnd="-13dp"/>
+	</LinearLayout>
+	<View style="@style/Ufg.Rule"/>
+</LinearLayout>

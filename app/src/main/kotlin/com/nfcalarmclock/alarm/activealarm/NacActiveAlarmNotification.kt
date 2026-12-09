@@ -175,8 +175,8 @@ class NacActiveAlarmNotification(
 			.setSound(null) as NacBaseNotificationBuilder)
 			.apply {
 				// Up for Good: no snooze or dismiss buttons while the two codes are in use
-				val usesStayUp = (com.nfcalarmclock.stayup.StayUp.gate(context)
-					!= com.nfcalarmclock.stayup.StayUpGate.NONE)
+				// (0.2.0: never, since the ringing screen is the only way to stop an alarm)
+				val usesStayUp = true
 
 				if (!usesStayUp)
 				{

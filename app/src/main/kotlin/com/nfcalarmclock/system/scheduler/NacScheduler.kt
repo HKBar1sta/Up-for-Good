@@ -1,5 +1,6 @@
 package com.nfcalarmclock.system.scheduler
 
+import com.nfcalarmclock.log.NacLog
 import android.app.AlarmManager
 import android.app.AlarmManager.AlarmClockInfo
 import android.app.PendingIntent
@@ -71,7 +72,11 @@ object NacScheduler
 		val pendingIntent = buildAddAlarmPendingIntent(context, alarm)
 
 		// Check if the next alarm should be skipped
-		if (alarm.shouldSkipNextAlarm)
+		// Up for Good: no alarm is skipped any more, and a phone that refuses
+		// exact alarms (Android 12 with the access taken away) must not crash
+		// the screen that saved the alarm. The main screen says what is missing
+		// and schedules again once access is back
+		if (false)
 		{
 			// Schedule the notification, but not as an alarm so it does not show up in
 			// the status bar tile
@@ -82,7 +87,14 @@ object NacScheduler
 		else
 		{
 			// Schedule the alarm clock
-			addToAlarmManager(context, cal, pendingIntent)
+			try
+			{
+				addToAlarmManager(context, cal, pendingIntent)
+			}
+			catch (e: SecurityException)
+			{
+				NacLog.e("Up for Good: not allowed to schedule alarm ${alarm.id}: $e")
+			}
 		}
 	}
 
@@ -191,7 +203,8 @@ object NacScheduler
 	): PendingIntent
 	{
 		// Create the intent
-		val intent = if (alarm.shouldSkipNextAlarm)
+		// Up for Good: never the skip intent
+		val intent = if (false)
 		{
 			NacActiveAlarmService.getSkipIntent(context, alarm)
 		}
@@ -257,7 +270,7 @@ object NacScheduler
 		val flags = PendingIntent.FLAG_IMMUTABLE
 
 		// Create the intent
-		val intent = Intent(context, NacMainActivity::class.java)
+		val intent = Intent(context, /* Up for Good: the new main screen */ com.nfcalarmclock.stayup.UfgMainActivity::class.java)
 
 		// Build the pending intent
 		return PendingIntent.getActivity(context, id, intent, flags)

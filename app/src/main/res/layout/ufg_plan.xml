@@ -1,0 +1,15 @@
+<?xml version="1.0" ?>
+<!-- Up for Good: the morning plan. GPL-3.0-or-later. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/ufg_ground" android:fillViewport="true" android:fitsSystemWindows="true">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="18dp" android:paddingBottom="24dp">
+		<TextView style="@style/Ufg.Back" android:id="@+id/ufg_plan_back" android:text="@string/ufg_back_home"/>
+		<TextView style="@style/Ufg.Serif.Headline" android:text="@string/ufg_plan" android:textSize="36sp"/>
+		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_plan_note" android:layout_marginTop="4dp" android:textSize="13.5sp"/>
+		<View style="@style/Ufg.Rule" android:layout_marginTop="14dp"/>
+		<TextView style="@style/Ufg.Body" android:id="@+id/ufg_plan_locked" android:text="@string/ufg_setup_locked" android:layout_width="match_parent" android:background="@drawable/ufg_sunk" android:padding="14dp" android:layout_marginTop="12dp" android:visibility="gone"/>
+		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_setup_wanted" android:layout_marginTop="22dp" android:labelFor="@+id/ufg_plan_wanted"/>
+		<EditText style="@style/Ufg.Field" android:id="@+id/ufg_plan_wanted" android:layout_marginTop="8dp" android:hint="@string/ufg_setup_wanted_hint" android:inputType="textCapSentences|textMultiLine" android:maxLength="120" android:importantForAutofill="no"/>
+		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_setup_first_step" android:layout_marginTop="22dp" android:labelFor="@+id/ufg_plan_first_step"/>
+		<EditText style="@style/Ufg.Field" android:id="@+id/ufg_plan_first_step" android:layout_marginTop="8dp" android:hint="@string/ufg_setup_first_step_hint" android:inputType="textCapSentences|textMultiLine" android:maxLength="120" android:importantForAutofill="no"/>
+	</LinearLayout>
+</ScrollView>

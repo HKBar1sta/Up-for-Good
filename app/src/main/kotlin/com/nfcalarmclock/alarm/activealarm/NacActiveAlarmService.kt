@@ -243,7 +243,7 @@ class NacActiveAlarmService
 		{
 			lifecycleScope.launch {
 				NacLog.i("Up for Good: dismissing the ring for a missed window")
-				StayUp.isRinging = false
+				StayUp.isRinging = false; StayUp.ringingAlarmId = 0
 				StayUp.isReRinging = false
 				StayUp.onAlarmDismissed(this@NacActiveAlarmService, alarm!!, wasMissed,
 					stayUpGate, stayUpOutcome)
@@ -295,7 +295,7 @@ class NacActiveAlarmService
 
 			// Up for Good: open the stay-up window. This alarm is no longer
 			// ringing, so the window's screen may show
-			StayUp.isRinging = false
+			StayUp.isRinging = false; StayUp.ringingAlarmId = 0
 			StayUp.onAlarmDismissed(this@NacActiveAlarmService, alarm!!, wasMissed,
 				stayUpGate, stayUpOutcome)
 
@@ -393,7 +393,7 @@ class NacActiveAlarmService
 		super.onDestroy()
 
 		NacLog.i("Destroying the active alarm service")
-		StayUp.isRinging = false
+		StayUp.isRinging = false; StayUp.ringingAlarmId = 0
 		StayUp.isReRinging = false
 
 		// Disable the activity alias so that tapping an NFC tag will not do anything
@@ -435,6 +435,10 @@ class NacActiveAlarmService
 
 		// Setup the service
 		setupActiveAlarmService(intent)
+
+		// Up for Good: no option that the screens no longer show may act on a
+		// ringing alarm: no NFC tag, no snooze, no dismissal by a volume key
+		alarm?.let { com.nfcalarmclock.stayup.UfgAlarms.normalise(it) }
 
 		// Up for Good: this is the alarm that rings when a stay-up window was
 		// missed, but the window has been closed since. Do not ring
@@ -599,6 +603,13 @@ class NacActiveAlarmService
 		// Set the intent action
 		intentAction = intent?.action ?: ""
 
+		// Up for Good: skipping an alarm was taken out. A skip that was scheduled
+		// by an earlier version rings
+		if (intentAction == ACTION_SKIP_SERVICE)
+		{
+			intentAction = ACTION_START_SERVICE
+		}
+
 		// Attempt to get the alarm from the intent
 		val intentAlarm = intent?.getAlarm()
 
@@ -611,7 +622,9 @@ class NacActiveAlarmService
 
 		// Airplane mode share preference is set
 		// Up for Good: the ring for a window that ran out is not skipped
-		if ((intentAlarm != null) && sharedPreferences.shouldToggleAlarmsWithAirplaneMode
+		// (0.2.0: the setting has no screen any more, so it is never applied)
+		@Suppress("SimplifyBooleanWithConstants", "KotlinConstantConditions")
+		if (false && (intentAlarm != null) && sharedPreferences.shouldToggleAlarmsWithAirplaneMode
 			&& (intent?.getBooleanExtra(StayUp.EXTRA_RERING, false) != true))
 		{
 			// Get the airplane mode state
@@ -758,6 +771,13 @@ class NacActiveAlarmService
 		// the other screens know that an alarm is ringing
 		StayUp.onAlarmStarting(this)
 		StayUp.isRinging = true
+		StayUp.ringingAlarmId = alarm!!.id
+
+		// Up for Good: an alarm whose sound cannot be read at least vibrates
+		if (!com.nfcalarmclock.stayup.UfgAlarms.hasSound(alarm!!))
+		{
+			alarm!!.shouldVibrate = true
+		}
 		StayUp.isReRinging = isStayUpReRingStart && StayUpStore(this).window.isOpen
 		isDismissing = false
 

@@ -1,0 +1,31 @@
+<?xml version="1.0" ?>
+<!-- Up for Good: making a code to print. GPL-3.0-or-later. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/ufg_ground" android:fillViewport="true" android:fitsSystemWindows="true">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="18dp" android:paddingBottom="24dp">
+		<TextView style="@style/Ufg.Back" android:id="@+id/ufg_make_back" android:text="@string/ufg_back_home"/>
+		<TextView style="@style/Ufg.Serif.Headline" android:id="@+id/ufg_make_title" android:textSize="36sp"/>
+		<LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal" android:layout_gravity="center_horizontal" android:background="@drawable/ufg_sheet" android:paddingStart="22dp" android:paddingEnd="22dp" android:paddingTop="20dp" android:paddingBottom="18dp" android:layout_marginTop="14dp">
+			<ImageView android:id="@+id/ufg_make_qr" android:layout_width="140dp" android:layout_height="140dp" android:importantForAccessibility="no"/>
+			<TextView style="@style/Ufg.Body" android:id="@+id/ufg_make_sheet_subtitle" android:textColor="@color/ufg_sheet_ink" android:textStyle="bold" android:textSize="12.5sp" android:gravity="center" android:layout_marginTop="10dp" android:maxWidth="170dp"/>
+			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_make_sheet_kind" android:textColor="@color/ufg_sheet_quiet" android:textSize="10sp" android:layout_marginTop="3dp"/>
+		</LinearLayout>
+		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_make_subtitle" android:layout_marginTop="22dp" android:labelFor="@+id/ufg_make_subtitle"/>
+		<EditText style="@style/Ufg.Field" android:id="@+id/ufg_make_subtitle" android:layout_marginTop="8dp" android:hint="@string/ufg_code_where_hint" android:inputType="textCapSentences" android:maxLength="60" android:singleLine="true" android:importantForAutofill="no"/>
+		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_make_size" android:layout_marginTop="18dp"/>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:background="@drawable/ufg_sunk" android:padding="3dp" android:layout_marginTop="8dp">
+			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_make_size_4" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:gravity="center" android:textSize="13.5sp" android:clickable="true" android:focusable="true"/>
+			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_make_size_7" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:gravity="center" android:textSize="13.5sp" android:clickable="true" android:focusable="true"/>
+			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_make_size_10" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:gravity="center" android:textSize="13.5sp" android:clickable="true" android:focusable="true"/>
+		</LinearLayout>
+		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_make_reads" android:layout_marginTop="18dp"/>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/ufg_sunk" android:padding="14dp" android:layout_marginTop="8dp">
+			<TextView style="@style/Ufg.Body" android:id="@+id/ufg_make_reads_1" android:textSize="14sp"/>
+			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_make_reads_2" android:layout_marginTop="2dp"/>
+		</LinearLayout>
+		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_make_note" android:layout_marginTop="16dp"/>
+		<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="24dp"/>
+		<TextView style="@style/Ufg.Key.Go" android:id="@+id/ufg_make_print" android:text="@string/ufg_make_print" android:layout_width="match_parent"/>
+		<TextView style="@style/Ufg.Key" android:id="@+id/ufg_make_pair" android:text="@string/ufg_make_pair" android:layout_width="match_parent" android:layout_marginTop="10dp"/>
+		<TextView style="@style/Ufg.Key.Quiet" android:id="@+id/ufg_make_new" android:text="@string/ufg_make_new" android:layout_marginTop="4dp"/>
+	</LinearLayout>
+</ScrollView>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good. GPL-3.0-or-later. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/ufg_onmark">
+	<item><shape><corners android:radius="8dp" /><solid android:color="@color/ufg_mark" /></shape></item>
+</ripple>

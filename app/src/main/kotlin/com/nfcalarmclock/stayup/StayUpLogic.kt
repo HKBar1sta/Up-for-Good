@@ -14,13 +14,18 @@ import java.security.MessageDigest
  * Codes are kept as SHA-256 hashes of the scanned text, never as the text.
  */
 data class StayUpConfig(
-	val enabled: Boolean = false,
 	val insideHash: String = "",
 	val outsideHash: String = "",
 	val backupHash: String = "",
 	val windowMinutes: Int = DEFAULT_WINDOW_MINUTES,
 	val wantedThing: String = "",
-	val firstStep: String = ""
+	val firstStep: String = "",
+	val insideLabel: String = "",
+	val outsideLabel: String = "",
+	val backupLabel: String = "",
+	val insideText: String = "",
+	val outsideText: String = "",
+	val backupText: String = ""
 )
 {
 
@@ -28,7 +33,39 @@ data class StayUpConfig(
 	 * The feature only works once an outside code is paired.
 	 */
 	val isActive: Boolean
-		get() = enabled && outsideHash.isNotEmpty()
+		get() = outsideHash.isNotEmpty()
+
+	/** The hash paired in a slot, or "" */
+	fun hash(slot: StayUpSlot): String = when (slot)
+	{
+		StayUpSlot.INSIDE -> insideHash
+		StayUpSlot.OUTSIDE -> outsideHash
+		StayUpSlot.BACKUP -> backupHash
+	}
+
+	/** The person's words for where a code is. */
+	fun label(slot: StayUpSlot): String = when (slot)
+	{
+		StayUpSlot.INSIDE -> insideLabel
+		StayUpSlot.OUTSIDE -> outsideLabel
+		StayUpSlot.BACKUP -> backupLabel
+	}
+
+	/** The text of a code made in the app, kept so it can be printed again; "" for any other code. */
+	fun text(slot: StayUpSlot): String = when (slot)
+	{
+		StayUpSlot.INSIDE -> insideText
+		StayUpSlot.OUTSIDE -> outsideText
+		StayUpSlot.BACKUP -> backupText
+	}
+
+	/** A copy with one slot changed. */
+	fun with(slot: StayUpSlot, hash: String, label: String, text: String): StayUpConfig = when (slot)
+	{
+		StayUpSlot.INSIDE -> copy(insideHash = hash, insideLabel = label, insideText = text)
+		StayUpSlot.OUTSIDE -> copy(outsideHash = hash, outsideLabel = label, outsideText = text)
+		StayUpSlot.BACKUP -> copy(backupHash = hash, backupLabel = label, backupText = text)
+	}
 
 	companion object
 	{
@@ -46,6 +83,16 @@ data class StayUpConfig(
  * @param deadline When the outside code is due (ms).
  * @param alarmId The alarm that started the window.
  */
+/**
+ * The three places a code can be paired.
+ */
+enum class StayUpSlot
+{
+	INSIDE,
+	OUTSIDE,
+	BACKUP
+}
+
 data class StayUpWindow(
 	val openedAt: Long = 0,
 	val deadline: Long = 0,
@@ -269,6 +316,101 @@ object StayUpLogic
 	fun clampMinutes(minutes: Int): Int
 	{
 		return minutes.coerceIn(StayUpConfig.MIN_WINDOW_MINUTES, StayUpConfig.MAX_WINDOW_MINUTES)
+	}
+
+	/** Letters and figures that are hard to mistake for one another. */
+	private const val TAG_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+	/** What every made code's last line starts with, in any language of the app. */
+	const val PAYLOAD_MARK = "Up for Good"
+
+	/**
+	 * A short tag, so that two codes with the same subtitle are still two codes.
+	 * It is not a secret.
+	 */
+	fun newTag(random: java.util.Random = java.security.SecureRandom()): String
+	{
+		return (1..4).map { TAG_ALPHABET[random.nextInt(TAG_ALPHABET.length)] }.joinToString("")
+	}
+
+	/**
+	 * One line, with the white space tidied.
+	 */
+	fun tidy(subtitle: String): String = subtitle.trim().replace(Regex("\\s+"), " ")
+
+	/**
+	 * The text a made code holds: the person's subtitle, then a line saying
+	 * what the code is, for example "Up for Good outside code 4F7K".
+	 */
+	fun payload(subtitle: String, kindLine: String): String = tidy(subtitle) + "\n" + kindLine.trim()
+
+	/**
+	 * The subtitle of a code made in the app, or null if the text is not one.
+	 */
+	fun subtitleOf(text: String): String?
+	{
+		val at = text.lastIndexOf('\n')
+
+		if ((at <= 0) || (madeFor(text) == null))
+		{
+			return null
+		}
+
+		val subtitle = text.substring(0, at)
+
+		// Exactly what payload() writes, and nothing that merely looks like it
+		return if (subtitle.isNotEmpty() && (subtitle == tidy(subtitle))) subtitle else null
+	}
+
+	/**
+	 * The line that says what a made code is, with its tag. It is part of the
+	 * code's format, so it is the same in every language.
+	 */
+	fun kindLine(slot: StayUpSlot, tag: String): String = PAYLOAD_MARK + " " + kindWord(slot) + " code " + tag
+
+	private fun kindWord(slot: StayUpSlot): String = when (slot)
+	{
+		StayUpSlot.INSIDE -> "inside"
+		StayUpSlot.OUTSIDE -> "outside"
+		StayUpSlot.BACKUP -> "backup"
+	}
+
+	/**
+	 * Which code a text was made as, or null if it is not a code made here.
+	 */
+	fun madeFor(text: String): StayUpSlot?
+	{
+		val line = text.substringAfterLast('\n', "")
+
+		return StayUpSlot.entries.firstOrNull { slot ->
+			val start = PAYLOAD_MARK + " " + kindWord(slot) + " code "
+
+			line.startsWith(start) && (line.length == start.length + 4)
+				&& line.substring(start.length).all { it in TAG_ALPHABET }
+		}
+	}
+
+	/**
+	 * The tag of a code made here, or an empty text.
+	 */
+	fun tagOf(text: String): String = if (madeFor(text) != null) text.takeLast(4) else ""
+
+	/**
+	 * The diary's entry for each day. A day with several entries shows the one
+	 * that got furthest, and of those the earliest.
+	 *
+	 * @param dayStarts The start of each day, in order; a day runs to the next start
+	 *                  (the last one for 24 hours).
+	 */
+	fun entryPerDay(entries: List<StayUpEntry>, dayStarts: List<Long>): List<StayUpEntry?>
+	{
+		return dayStarts.mapIndexed { i, start ->
+			val end = dayStarts.getOrNull(i + 1) ?: (start + 24 * 60 * 60 * 1000L)
+
+			entries.filter { it.closedAt >= start && it.closedAt < end }
+				.sortedWith(compareByDescending<StayUpEntry> { it.stamps }.thenBy { it.closedAt })
+				.firstOrNull()
+		}
 	}
 
 }

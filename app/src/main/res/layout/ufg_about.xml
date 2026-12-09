@@ -1,0 +1,19 @@
+<?xml version="1.0" ?>
+<!-- Up for Good: about, licence and credits. GPL-3.0-or-later. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/ufg_ground" android:fillViewport="true" android:fitsSystemWindows="true">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="18dp" android:paddingBottom="24dp">
+		<TextView style="@style/Ufg.Back" android:id="@+id/ufg_about_back" android:text="@string/ufg_back_home"/>
+		<TextView style="@style/Ufg.Serif.Headline" android:text="@string/ufg_nav" android:textSize="36sp"/>
+		<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_about_version" android:layout_marginTop="4dp" android:textSize="13.5sp"/>
+		<View style="@style/Ufg.Rule" android:layout_marginTop="14dp"/>
+		<TextView style="@style/Ufg.Body" android:text="@string/ufg_about_what" android:layout_marginTop="16dp"/>
+		<TextView style="@style/Ufg.Body" android:text="@string/ufg_about_licence" android:layout_marginTop="14dp"/>
+		<TextView style="@style/Ufg.Body" android:text="@string/ufg_about_fork" android:layout_marginTop="14dp"/>
+		<TextView style="@style/Ufg.Body" android:id="@+id/ufg_about_source" android:layout_marginTop="14dp" android:textIsSelectable="true"/>
+		<TextView style="@style/Ufg.Body" android:text="@string/ufg_about_parts" android:layout_marginTop="14dp"/>
+		<TextView style="@style/Ufg.Key" android:id="@+id/ufg_about_gpl" android:text="@string/ufg_about_gpl" android:layout_marginTop="20dp"/>
+		<TextView style="@style/Ufg.Key" android:id="@+id/ufg_about_apache" android:text="@string/ufg_about_apache" android:layout_marginTop="10dp"/>
+		<TextView style="@style/Ufg.Key" android:id="@+id/ufg_about_ofl_serif" android:text="@string/ufg_about_ofl_serif" android:layout_marginTop="10dp"/>
+		<TextView style="@style/Ufg.Key" android:id="@+id/ufg_about_ofl_sans" android:text="@string/ufg_about_ofl_sans" android:layout_marginTop="10dp"/>
+	</LinearLayout>
+</ScrollView>

@@ -1,0 +1,3 @@
+<?xml version="1.0" ?>
+<!-- Up for Good: a line on the main screen about something that needs doing. GPL-3.0-or-later. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" style="@style/Ufg.Body" android:id="@+id/ufg_notice_text" android:layout_width="match_parent" android:background="@drawable/ufg_sunk" android:padding="14dp" android:layout_marginTop="10dp" android:clickable="true" android:focusable="true"/>

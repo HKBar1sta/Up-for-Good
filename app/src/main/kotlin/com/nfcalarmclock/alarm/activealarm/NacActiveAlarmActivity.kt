@@ -379,15 +379,11 @@ class NacActiveAlarmActivity
 		// Super
 		super.onPause()
 
-		// Stop scanning for NFC
-		NacNfc.stop(this)
-
-		// Re-enable the activity alias
-		enableActivityAlias(this)
+		// Up for Good: NFC was taken out, so there is no scanning to stop and
+		// no alias to switch back on
 
 		// Unregister the broadcast receivers
 		unregisterMyReceiver(this, shutdownBroadcastReceiver)
-		unregisterMyReceiver(this, nfcAdapterStateChangedBroadcastReceiver)
 	}
 
 	/**
@@ -466,46 +462,11 @@ class NacActiveAlarmActivity
 			return
 		}
 
-		lifecycleScope.launch {
-
-			// Start NFC and run setup
-			startNfc()
-			layoutHandler.setup(this@NacActiveAlarmActivity)
-			setupNfcTags()
-
-			// NFC tag was scanned. This checks if multiple NFC tags needed to be scanned in
-			// sequence as well
-			if (wasNfcTagScanned())
-			{
-				handleNfcTagScanned()
-				return@launch
-			}
-
-			// Size of the NFC tags dismiss list changed during the scan check.
-			// Save the list to the alarm and update the database
-			if (nfcTagsNeededToDismissList!!.size != initialSizeOfNfcTagsNeededToDismiss)
-			{
-				NacLog.i("List size of NFC tags needed to dismiss changed. initialSize=$initialSizeOfNfcTagsNeededToDismiss")
-
-				// Get an up to date alarm to ensure that all the necessary flags and whatnot
-				// (such as isActive) are set on the alarm
-				val upToDateAlarm = alarmViewModel.findAlarm(alarm!!.id)
-				alarm = upToDateAlarm ?: alarm
-
-				// Save the list and update the database
-				alarm!!.currentNfcTagsNeededToDismiss = nfcTagsNeededToDismissList!!.toNfcIdString()
-				alarmViewModel.update(alarm!!)
-			}
-
-			// Setup NFC for the layout handler
-			setupLayoutHandlerNfc()
-
-		}
+		// Up for Good: NFC was taken out. Only the screen is set up
+		layoutHandler.setup(this@NacActiveAlarmActivity)
 
 		// Register the broadcast receivers
 		registerMyShutdownBroadcastReceiver(this, shutdownBroadcastReceiver)
-		registerMyReceiver(this, nfcAdapterStateChangedBroadcastReceiver,
-			IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED))
 	}
 
 	/**
@@ -610,42 +571,25 @@ class NacActiveAlarmActivity
 	 */
 	private fun setupAlarmScreen()
 	{
-		// Up for Good: the two codes are in use, so show their ringing screen
+		// Up for Good: there is one ringing screen. Without an inside code it
+		// asks for a typed sentence; it never offers snooze or a plain dismiss
 		val stayUpGate = StayUp.gate(this)
 
-		if (stayUpGate != StayUpGate.NONE)
-		{
-			setContentView(R.layout.ufg_ring)
+		// An alarm carried over from an earlier version never waits for an NFC tag
+		alarm?.shouldUseNfc = false
 
-			layoutHandler = StayUpRingLayoutHandler(this, alarm, onAlarmActionListener, stayUpGate,
-				onScan = { mode ->
-					stayUpScanLauncher.launch(StayUpScanActivity.intent(this, mode))
-				},
-				onNotToday = {
-					showNotTodayDialog(this) {
-						NacActiveAlarmService.dismissAlarmServiceWithCode(this, alarm,
-							outside = true, notToday = true)
-					}
-				})
-		}
-		// New alarm screen
-		else if (sharedPreferences.shouldUseNewAlarmScreen)
-		{
-			// Set the screen view
-			setContentView(R.layout.act_alarm_new)
+		setContentView(R.layout.ufg_ring)
 
-			// Set the layout handler
-			layoutHandler = NacSwipeLayoutHandler(this, alarm, onAlarmActionListener)
-		}
-		// Original alarm screen
-		else
-		{
-			// Set the screen view
-			setContentView(R.layout.act_alarm)
-
-			// Set the layout handler
-			layoutHandler = NacOriginalLayoutHandler(this, alarm, onAlarmActionListener)
-		}
+		layoutHandler = StayUpRingLayoutHandler(this, alarm, onAlarmActionListener, stayUpGate,
+			onScan = { mode ->
+				stayUpScanLauncher.launch(StayUpScanActivity.intent(this, mode))
+			},
+			onNotToday = {
+				showNotTodayDialog(this) {
+					NacActiveAlarmService.dismissAlarmServiceWithCode(this, alarm,
+						outside = true, notToday = true)
+				}
+			})
 	}
 
 	/**

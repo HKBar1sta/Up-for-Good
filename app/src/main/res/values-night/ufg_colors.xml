@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good: colours for the phone's dark setting. GPL-3.0-or-later. -->
+<resources>
+	<color name="ufg_ground">#1E2024</color>
+	<color name="ufg_raised">#282B30</color>
+	<color name="ufg_sunk">#17191C</color>
+	<color name="ufg_line">#3A3E45</color>
+	<color name="ufg_text">#ECEDEF</color>
+	<color name="ufg_quiet">#A4A9B3</color>
+	<color name="ufg_mark">#8FB0FF</color>
+	<color name="ufg_onmark">#10131A</color>
+	<color name="ufg_ctl">#747A85</color>
+	<color name="ufg_faint">#9297A1</color>
+	<bool name="ufg_light_bars">false</bool>
+</resources>

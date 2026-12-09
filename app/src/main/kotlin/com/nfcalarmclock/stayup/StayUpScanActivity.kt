@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -20,15 +19,17 @@ import androidx.core.content.ContextCompat
 import com.google.zxing.ResultPoint
 import com.journeyapps.barcodescanner.BarcodeCallback
 import com.journeyapps.barcodescanner.BarcodeResult
+import com.journeyapps.barcodescanner.CameraPreview
 import com.journeyapps.barcodescanner.DecoratedBarcodeView
 import com.nfcalarmclock.R
+import com.nfcalarmclock.log.NacLog
 
 /**
  * The camera screen that reads a QR code or barcode.
  *
- * It either hands back the hash of whatever it read (pairing), or only
- * finishes once it has read the code it was asked for (inside, outside).
- * The picture never leaves the camera preview and nothing is saved but a hash.
+ * It either hands back what it read (pairing), or only finishes once it has
+ * read the code it was asked for (inside, outside). The picture never leaves
+ * the camera preview.
  */
 class StayUpScanActivity
 	: AppCompatActivity()
@@ -38,6 +39,7 @@ class StayUpScanActivity
 	private lateinit var message: TextView
 	private lateinit var store: StayUpStore
 	private var mode: String = MODE_PAIR
+	private var expected: String = ""
 	private var isDone = false
 	private var isScanning = false
 
@@ -54,8 +56,8 @@ class StayUpScanActivity
 		}
 
 	/**
-	 * The camera is not allowed. A ringing alarm must still have a way to be
-	 * stopped: offer the typed sentence in place of the scan.
+	 * The camera is not allowed, or does not work. A ringing alarm must still
+	 * have a way to be stopped: offer the typed sentence in place of the scan.
 	 */
 	private fun onNoCamera()
 	{
@@ -63,7 +65,7 @@ class StayUpScanActivity
 
 		if ((mode == MODE_INSIDE) || (mode == MODE_OUTSIDE))
 		{
-			val button = findViewById<Button>(R.id.ufg_scan_type)
+			val button = findViewById<View>(R.id.ufg_scan_type)
 
 			button.visibility = View.VISIBLE
 			button.setOnClickListener {
@@ -82,7 +84,7 @@ class StayUpScanActivity
 
 			if (!isDone && text.isNotEmpty())
 			{
-				onCodeRead(StayUpLogic.hash(text))
+				onCodeRead(text)
 			}
 		}
 
@@ -112,6 +114,7 @@ class StayUpScanActivity
 
 		store = StayUpStore(this)
 		mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_PAIR
+		expected = intent.getStringExtra(EXTRA_EXPECT) ?: ""
 		scanner = findViewById(R.id.ufg_scanner)
 		message = findViewById(R.id.ufg_scan_message)
 
@@ -124,7 +127,27 @@ class StayUpScanActivity
 			else -> R.string.ufg_scan_hint_pair
 		})
 
-		findViewById<Button>(R.id.ufg_scan_cancel).setOnClickListener { finish() }
+		// A camera that will not start, though it is allowed, is treated like
+		// one that is not allowed
+		scanner.barcodeView.addStateListener(object : CameraPreview.StateListener
+		{
+			override fun previewSized() {}
+			override fun previewStarted() {}
+			override fun previewStopped() {}
+			override fun cameraClosed() {}
+
+			override fun cameraError(error: Exception?)
+			{
+				NacLog.w("Up for Good: the camera did not start: $error")
+
+				if (!isDone)
+				{
+					onNoCamera()
+				}
+			}
+		})
+
+		findViewById<View>(R.id.ufg_scan_cancel).setOnClickListener { finish() }
 
 		if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
 			== PackageManager.PERMISSION_GRANTED)
@@ -164,13 +187,25 @@ class StayUpScanActivity
 	/**
 	 * A code was read.
 	 */
-	private fun onCodeRead(hash: String)
+	private fun onCodeRead(text: String)
 	{
+		val hash = StayUpLogic.hash(text)
 		val config = store.config
 
 		when (mode)
 		{
-			MODE_PAIR -> finishWith(Intent().putExtra(EXTRA_HASH, hash))
+			MODE_PAIR ->
+			{
+				// Pairing a sheet that was just printed: it has to be that sheet
+				if (expected.isNotEmpty() && (text != expected))
+				{
+					message.setText(R.string.ufg_make_wrong_sheet)
+				}
+				else
+				{
+					finishWith(Intent().putExtra(EXTRA_HASH, hash).putExtra(EXTRA_TEXT, text))
+				}
+			}
 
 			MODE_INSIDE ->
 			{
@@ -220,15 +255,22 @@ class StayUpScanActivity
 	{
 		const val EXTRA_MODE = "mode"
 		const val EXTRA_HASH = "hash"
+		const val EXTRA_TEXT = "text"
+		const val EXTRA_EXPECT = "expect"
 		const val EXTRA_TYPED = "typed"
 		const val MODE_PAIR = "pair"
 		const val MODE_INSIDE = "inside"
 		const val MODE_OUTSIDE = "outside"
 		const val MODE_TEST = "test"
 
-		fun intent(context: Context, mode: String): Intent
+		/**
+		 * @param expect When pairing: the one text that will do, or "" for any code.
+		 */
+		fun intent(context: Context, mode: String, expect: String = ""): Intent
 		{
-			return Intent(context, StayUpScanActivity::class.java).putExtra(EXTRA_MODE, mode)
+			return Intent(context, StayUpScanActivity::class.java)
+				.putExtra(EXTRA_MODE, mode)
+				.putExtra(EXTRA_EXPECT, expect)
 		}
 	}
 

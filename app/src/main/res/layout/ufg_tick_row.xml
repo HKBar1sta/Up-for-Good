@@ -1,0 +1,12 @@
+<?xml version="1.0" ?>
+<!-- Up for Good: one of the morning's two codes, as a tick-box. GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="64dp">
+		<com.nfcalarmclock.stayup.UfgTickBox android:id="@+id/ufg_tick_box" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="-13dp" android:importantForAccessibility="no"/>
+		<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1" android:layout_marginStart="3dp">
+			<TextView style="@style/Ufg.Serif.Name" android:id="@+id/ufg_tick_name"/>
+			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_tick_where" android:layout_marginTop="2dp"/>
+		</LinearLayout>
+	</LinearLayout>
+	<View style="@style/Ufg.Rule"/>
+</LinearLayout>
