@@ -4,7 +4,7 @@
 
 ## What was changed
 
-**Version 0.1.0 (8 December 2026)** added a "stay-up window" on top of the alarm clock. **Version 0.2.0 (December 2026)** replaced every screen and took most inherited features out of reach. **Version 0.2.1 (December 2026)** added words that can be typed in place of a lost inside code. New code is in `app/src/main/kotlin/com/nfcalarmclock/stayup/` and the `ufg_*` resource files; edits to existing files are marked with "Up for Good:" comments.
+**Version 0.1.0 (8 December 2026)** added a "stay-up window" on top of the alarm clock. **Version 0.2.0 (December 2026)** replaced every screen and took most inherited features out of reach. **Version 0.2.1 (December 2026)** added words that can be typed in place of a lost inside code. **Version 0.2.2 (December 2026)** centred the printed code on its sheet, changed the print sizes to 7, 10 and 13 cm, and made trying a code out stop the camera and show its answer. New code is in `app/src/main/kotlin/com/nfcalarmclock/stayup/` and the `ufg_*` resource files; edits to existing files are marked with "Up for Good:" comments.
 
 * The alarm stops when an **inside code** (a QR code or barcode in your home) is scanned. There is no snooze. With no inside code paired, it stops when a sentence is typed. If the inside code is lost or cannot be scanned, a few words (different each time) can be typed in its place, but only once the alarm has rung for a set time (3 minutes unless changed, 1 to 10); the window still opens, and the diary notes that the alarm was stopped by typing. Unanswered, it stops by itself after about 15 minutes.
 * Once an outside code is paired, that opens a window, 20 minutes unless you change it for an alarm (5 to 120; an alarm from 0.1.0 keeps the length set there). An **outside code** (a QR code or barcode fixed to something outside your home), or a backup outside code, closes it.
@@ -17,7 +17,7 @@
 * The app follows the phone's light or dark setting. It bundles the typefaces [Instrument Serif](https://github.com/Instrument/instrument-serif) and [Jost](https://github.com/indestructible-type/Jost) (both SIL Open Font License 1.1; texts in `app/src/main/assets/licenses/`).
 * QR and barcode scanning, and the drawing of QR codes, use [zxing-android-embedded](https://github.com/journeyapps/zxing-android-embedded) and [ZXing](https://github.com/zxing/zxing) (both Apache-2.0). The app has no internet permission. A code you already had is stored only as a SHA-256 hash; a code in the format of those made in the app is stored with its text, so it can be printed again.
 
-Status: version 0.2.1, an early test build.
+Status: version 0.2.2, an early test build.
 
 The original project's description follows.
 

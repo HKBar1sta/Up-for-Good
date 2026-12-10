@@ -227,7 +227,8 @@ class UfgCodePrintAdapter(
 
 			open = page
 			draw(page.canvas, page.info.contentRect.width().toFloat(),
-				page.info.contentRect.height().toFloat(), matrix)
+				page.info.contentRect.height().toFloat(), matrix,
+				page.info.pageHeight.toFloat(), page.info.contentRect.top.toFloat())
 			document.finishPage(page)
 			open = null
 
@@ -264,10 +265,11 @@ class UfgCodePrintAdapter(
 	 * Draw the sheet. The canvas of a printed page starts at the corner of
 	 * the part of the paper that can be printed on.
 	 */
-	private fun draw(canvas: Canvas, width: Float, height: Float, matrix: BitMatrix)
+	private fun draw(canvas: Canvas, width: Float, height: Float, matrix: BitMatrix,
+		sheetHeight: Float, marginTop: Float)
 	{
 		val n = matrix.width
-		val top = 36f
+		val edge = 36f
 		val wanted = centimetres * 72f / 2.54f
 
 		// The words first, since the code has to leave room for them
@@ -287,8 +289,17 @@ class UfgCodePrintAdapter(
 		// beneath it for that edge, the subtitle and the small line. On small
 		// paper the code comes out smaller than asked for; the preview shows it
 		val quiet = QUIET_MODULES * (wanted / n)
-		val size = maxOf(36f, minOf(wanted, width - 2 * quiet, height - top - quiet - layout.height - 40f))
+		val size = maxOf(36f, minOf(wanted, width - 2 * quiet, height - edge - quiet - layout.height - 40f))
 		val module = size / n
+
+		// The code, the subtitle and the small line sit in the middle of the
+		// sheet as one block. The middle is that of the paper, which is not
+		// that of the part that can be printed on when a printer's top and
+		// bottom margins differ. The block is never nearer the top than the
+		// edge, and is kept on the page where it fits
+		val block = size + QUIET_MODULES * module + 6f + layout.height + 20f
+		val middle = (sheetHeight - block) / 2f - marginTop
+		val top = maxOf(edge, minOf(middle, height - block))
 		val left = (width - size) / 2f
 		val ink = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL; isAntiAlias = false }
 

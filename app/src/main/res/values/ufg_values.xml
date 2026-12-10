@@ -333,6 +333,7 @@
 	<string name="ufg_scan_test_outside">This is your outside code.</string>
 	<string name="ufg_scan_test_backup">This is your backup outside code.</string>
 	<string name="ufg_scan_test_none">This is not one of your codes.</string>
+	<string name="ufg_scan_test_again">Try another code</string>
 	<string name="ufg_scan_no_camera">The camera is not allowed. Allow it for this app in the phone\'s settings, then come back.</string>
 	<string name="ufg_scan_cancel">Back</string>
 	<string name="ufg_scan_type">Type a sentence instead</string>

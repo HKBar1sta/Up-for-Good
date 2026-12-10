@@ -42,6 +42,7 @@ class StayUpScanActivity
 	private var expected: String = ""
 	private var isDone = false
 	private var isScanning = false
+	private var ignoreUntil = 0L
 
 	private val permissionLauncher =
 		registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -108,7 +109,10 @@ class StayUpScanActivity
 		{
 			val text = result?.text ?: return
 
-			if (!isDone && text.isNotEmpty())
+			// A code read just before the camera was stopped can still arrive
+			// after it was started again: nothing counts for a moment
+			if (!isDone && isScanning && text.isNotEmpty()
+				&& (android.os.SystemClock.elapsedRealtime() >= ignoreUntil))
 			{
 				onCodeRead(text)
 			}
@@ -259,7 +263,7 @@ class StayUpScanActivity
 
 			else ->
 			{
-				message.setText(when
+				showTestAnswer(when
 				{
 					StayUpLogic.isInsideCode(config, hash) -> R.string.ufg_scan_test_inside
 					hash == config.outsideHash -> R.string.ufg_scan_test_outside
@@ -268,6 +272,48 @@ class StayUpScanActivity
 				})
 			}
 		}
+	}
+
+	/**
+	 * Trying a code out: the camera stops and the answer takes its place, so
+	 * that it is plain the code was read. A key starts the camera again.
+	 */
+	private fun showTestAnswer(answer: Int)
+	{
+		val again = findViewById<TextView>(R.id.ufg_scan_type)
+
+		isScanning = false
+		scanner.barcodeView.stopDecoding()
+		scanner.pause()
+		scanner.visibility = View.GONE
+		setMessageFills(true)
+		message.setText(answer)
+		message.announceForAccessibility(getString(answer))
+
+		again.setText(R.string.ufg_scan_test_again)
+		again.visibility = View.VISIBLE
+		again.setOnClickListener {
+			again.visibility = View.GONE
+			setMessageFills(false)
+			message.setText(R.string.ufg_scan_hint_test)
+			ignoreUntil = android.os.SystemClock.elapsedRealtime() + 800
+			startScanning()
+		}
+	}
+
+	/**
+	 * The message either sits above the camera, or takes the camera's place
+	 * in larger letters.
+	 */
+	private fun setMessageFills(fills: Boolean)
+	{
+		val params = message.layoutParams as android.widget.LinearLayout.LayoutParams
+
+		params.height = if (fills) 0 else android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+		params.weight = if (fills) 1f else 0f
+		message.layoutParams = params
+		message.gravity = if (fills) android.view.Gravity.CENTER else android.view.Gravity.CENTER_VERTICAL
+		message.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (fills) 26f else 17f)
 	}
 
 	private fun finishWith(data: Intent)

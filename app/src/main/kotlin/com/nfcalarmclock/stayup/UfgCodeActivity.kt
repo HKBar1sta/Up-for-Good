@@ -257,7 +257,7 @@ class UfgMakeCodeActivity
 	private lateinit var store: StayUpStore
 	private lateinit var slot: StayUpSlot
 	private var tag = ""
-	private var centimetres = 7
+	private var centimetres = 10
 
 	private val pairLauncher =
 		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -317,7 +317,7 @@ class UfgMakeCodeActivity
 			field.setText(store.config.label(slot))
 		}
 
-		centimetres = savedInstanceState?.getInt(STATE_SIZE) ?: 7
+		centimetres = savedInstanceState?.getInt(STATE_SIZE) ?: 10
 
 		field.addTextChangedListener(object : TextWatcher
 		{
@@ -439,9 +439,9 @@ class UfgMakeCodeActivity
 		private const val STATE_TEXT = "text"
 		private const val STATE_SIZE = "size"
 		private val SIZES = listOf(
-			R.id.ufg_make_size_4 to 4,
-			R.id.ufg_make_size_7 to 7,
-			R.id.ufg_make_size_10 to 10)
+			R.id.ufg_make_size_a to 7,
+			R.id.ufg_make_size_b to 10,
+			R.id.ufg_make_size_c to 13)
 
 		fun intent(context: Context, slot: StayUpSlot): Intent
 		{

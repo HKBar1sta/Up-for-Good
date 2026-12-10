@@ -31,8 +31,8 @@ android {
 		applicationId = "local.upforgood"
 		minSdk = 24
 		targetSdk = 36
-		versionCode = 3
-		versionName = "0.2.1"
+		versionCode = 4
+		versionName = "0.2.2"
 	}
 
 	// Configuration for signing the app on release builds. The keystore.properties file must exist
@@ -179,6 +179,8 @@ dependencies {
 	implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 	implementation("com.google.zxing:core:3.5.4")
 	testImplementation("junit:junit:4.13.2")
+	// Up for Good: drawing the screens on a computer, for tests only (never in the app)
+	testImplementation("org.robolectric:robolectric:4.18.1")
 	implementation("com.google.dagger:hilt-android:2.59.2")
 	ksp("com.google.dagger:hilt-android-compiler:2.59.2")
 
@@ -191,4 +193,13 @@ dependencies {
 	googleplayImplementation("com.google.android.play:review:2.0.2")
 	googleplayImplementation("com.google.android.play:review-ktx:2.0.2")
 
+}
+
+// Up for Good: the screen pictures are drawn on a simulated Android 16, which
+// needs Java 21. Kept modest: the computer this is built on is short of memory.
+android.testOptions.unitTests.isIncludeAndroidResources = true
+tasks.withType<Test>().configureEach {
+	javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+	maxHeapSize = "1536m"
+	systemProperty("ufg.screens.record", (project.findProperty("ufg.screens.record") ?: "false").toString())
 }
