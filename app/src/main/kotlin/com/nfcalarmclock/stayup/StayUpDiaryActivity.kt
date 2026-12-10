@@ -56,6 +56,9 @@ class StayUpDiaryActivity
 	override fun onResume()
 	{
 		super.onResume()
+
+		// A morning list whose time is up is written down and let go
+		StayUpStore(this).settleMorning()
 		show()
 	}
 
@@ -86,9 +89,15 @@ class StayUpDiaryActivity
 			start
 		}
 		val first = Date(starts[0])
-		val rows = StayUpLogic.entryPerDay(StayUpStore(this).entries(), starts).take(7)
+		val store = StayUpStore(this)
+		val rows = StayUpLogic.entryPerDay(store.entries(), starts).take(7)
 		val shown = rows.filterNotNull()
 		val dayFormat = SimpleDateFormat("EEE d", Locale.getDefault())
+
+		// The habits done each day: the lists that have ended, and the ticks
+		// of the one open now. Never what was not done
+		val habitLines = store.habitLines() + listOfNotNull(StayUpHabitLogic.lineOf(store.openMorning(now)))
+		val habits = StayUpHabitLogic.habitsPerDay(habitLines, starts).take(7)
 
 		findViewById<TextView>(R.id.ufg_diary_title).text =
 			getString(R.string.ufg_diary_count, shown.sumOf { it.scans }, shown.size * 2)
@@ -108,10 +117,16 @@ class StayUpDiaryActivity
 			val status = row.findViewById<TextView>(R.id.ufg_row_status)
 			val boxIn = row.findViewById<UfgTickBox>(R.id.ufg_row_in)
 			val boxOut = row.findViewById<UfgTickBox>(R.id.ufg_row_out)
+			val habitsView = row.findViewById<TextView>(R.id.ufg_row_habits)
+			// The dot stays with the name before it, so a wrapped line never
+			// starts with one
+			val done = habits[i].joinToString(" · ")
 
 			dayView.text = dayFormat.format(Date(starts[i]))
 			dayView.setTextColor(ContextCompat.getColor(this,
-				if ((entry == null) || isAhead) R.color.ufg_faint else R.color.ufg_text))
+				if (((entry == null) && done.isEmpty()) || isAhead) R.color.ufg_faint else R.color.ufg_text))
+			habitsView.text = done
+			habitsView.visibility = if (done.isEmpty()) View.GONE else View.VISIBLE
 
 			if (entry == null)
 			{
@@ -119,6 +134,7 @@ class StayUpDiaryActivity
 				status.visibility = View.GONE
 				boxIn.visibility = View.INVISIBLE
 				boxOut.visibility = View.INVISIBLE
+				row.contentDescription = listOf(dayView.text, done).filter { it.isNotEmpty() }.joinToString(", ")
 			}
 			else
 			{
@@ -136,13 +152,26 @@ class StayUpDiaryActivity
 				val note = listOf(outcomeNote, if (entry.typed) getString(R.string.ufg_outcome_typed) else "")
 					.filter { it.isNotEmpty() }.joinToString(" · ")
 
-				row.findViewById<TextView>(R.id.ufg_row_time).text = ufgTime(this, entry.closedAt)
+				// A morning on which nobody answered has no time of getting up:
+				// none is shown or read out
+				val unanswered = (entry.outcome == StayUpOutcome.ALARM_UNANSWERED)
+					|| (entry.outcome == StayUpOutcome.RANG_UNANSWERED)
+				val time = if (unanswered) "" else ufgTime(this, entry.closedAt)
+
+				row.findViewById<TextView>(R.id.ufg_row_time).apply {
+					text = time
+					visibility = if (unanswered) View.GONE else View.VISIBLE
+				}
 				status.text = note
 				status.visibility = if (note.isEmpty()) View.GONE else View.VISIBLE
 				boxIn.isChecked = entry.insideScanned
 				boxOut.isChecked = entry.outsideScanned
-				row.contentDescription = listOf(dayView.text, ufgTime(this, entry.closedAt), note,
-					getString(R.string.ufg_diary_count, entry.scans, 2)).filter { it.isNotEmpty() }.joinToString(", ")
+
+				// "codes scanned" is said, so that "1 of 2" is not heard as a
+				// count of habits
+				row.contentDescription = listOf(dayView.text, time, note,
+					getString(R.string.ufg_diary_count_spoken, entry.scans, 2), done)
+					.filter { it.isNotEmpty() }.joinToString(", ")
 			}
 
 			list.addView(row)

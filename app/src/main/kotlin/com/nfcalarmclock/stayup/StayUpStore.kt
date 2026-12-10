@@ -164,48 +164,349 @@ class StayUpStore(context: Context)
 		}
 
 	/**
+	 * Run a read-check-write as one step. StayUpStore objects are made afresh
+	 * by every caller, so the lock is one for the whole process.
+	 */
+	fun <T> withLock(block: () -> T): T = synchronized(LOCK) { block() }
+
+	/**
 	 * Add a line to the diary.
 	 */
-	@Synchronized
 	fun addEntry(entry: StayUpEntry)
 	{
-		try
+		synchronized(LOCK)
 		{
-			diaryFile.appendText(entry.toLine() + "\n")
-		}
-		catch (_: Exception)
-		{
-			// The diary must never be able to break the alarm
+			try
+			{
+				diaryFile.appendText(entry.toLine() + "\n")
+			}
+			catch (_: Exception)
+			{
+				// The diary must never be able to break the alarm
+			}
 		}
 	}
 
 	/**
 	 * The diary, newest first.
 	 */
-	@Synchronized
 	fun entries(): List<StayUpEntry>
 	{
-		return try
+		synchronized(LOCK)
 		{
-			if (!diaryFile.exists())
+			return try
+			{
+				if (!diaryFile.exists())
+				{
+					emptyList()
+				}
+				else
+				{
+					diaryFile.readLines().mapNotNull { StayUpEntry.fromLine(it) }.reversed()
+				}
+			}
+			catch (_: Exception)
 			{
 				emptyList()
 			}
-			else
-			{
-				diaryFile.readLines().mapNotNull { StayUpEntry.fromLine(it) }.reversed()
-			}
+		}
+	}
+
+	// ------------------------------------------------------------ habits
+	//
+	// Nothing here may throw: habit work runs on the path that stops an
+	// alarm and closes a window. A failure reads as "no habits", "no list".
+
+	/**
+	 * The morning habits, in order.
+	 */
+	val habits: List<Habit>
+		get() = try
+		{
+			StayUpHabitLogic.decodeHabits(prefs.getString(KEY_HABITS, ""))
 		}
 		catch (_: Exception)
 		{
 			emptyList()
 		}
+
+	/**
+	 * Change the habits as one step.
+	 *
+	 * @return null if the change was made, or why it was not.
+	 */
+	fun changeHabits(change: (List<Habit>) -> HabitResult): HabitRefusal?
+	{
+		synchronized(LOCK)
+		{
+			return try
+			{
+				val result = change(habits)
+
+				if (result.isOk)
+				{
+					prefs.edit().putString(KEY_HABITS, StayUpHabitLogic.encodeHabits(result.habits)).commit()
+				}
+
+				result.refusal
+			}
+			catch (_: Exception)
+			{
+				HabitRefusal.NOT_FOUND
+			}
+		}
 	}
+
+	/**
+	 * Add a habit with a new number of its own.
+	 *
+	 * @return null if it was added, or why not.
+	 */
+	fun addHabit(name: String): HabitRefusal?
+	{
+		synchronized(LOCK)
+		{
+			return try
+			{
+				val id = maxOf(prefs.getLong(KEY_HABIT_NEXT_ID, 1), (habits.maxOfOrNull { it.id } ?: 0) + 1)
+				val refusal = changeHabits { StayUpHabitLogic.add(it, name, id) }
+
+				if (refusal == null)
+				{
+					prefs.edit().putLong(KEY_HABIT_NEXT_ID, id + 1).commit()
+				}
+
+				refusal
+			}
+			catch (_: Exception)
+			{
+				HabitRefusal.NOT_FOUND
+			}
+		}
+	}
+
+	/**
+	 * Remove a habit, and the code made for it that was not paired yet.
+	 */
+	fun removeHabit(id: Long): HabitRefusal?
+	{
+		synchronized(LOCK)
+		{
+			val refusal = changeHabits { StayUpHabitLogic.remove(it, id) }
+
+			setHabitDraft(id, "")
+			return refusal
+		}
+	}
+
+	/**
+	 * A code made for a habit that may have been printed but is not paired
+	 * yet, or "".
+	 */
+	fun habitDraft(id: Long): String = try
+	{
+		text(KEY_DRAFT_HABIT + id)
+	}
+	catch (_: Exception)
+	{
+		""
+	}
+
+	fun setHabitDraft(id: Long, text: String)
+	{
+		try
+		{
+			if (text.isEmpty())
+			{
+				prefs.edit().remove(KEY_DRAFT_HABIT + id).commit()
+			}
+			else
+			{
+				prefs.edit().putString(KEY_DRAFT_HABIT + id, text).commit()
+			}
+		}
+		catch (_: Exception)
+		{
+		}
+	}
+
+	/**
+	 * How long the morning list stays after the window closed.
+	 */
+	var morningMinutes: Int
+		get() = try
+		{
+			StayUpHabitLogic.clampMorningMinutes(
+				prefs.getInt(KEY_MORNING_MINUTES, StayUpHabitLogic.DEFAULT_MORNING_MINUTES))
+		}
+		catch (_: Exception)
+		{
+			StayUpHabitLogic.DEFAULT_MORNING_MINUTES
+		}
+		set(value)
+		{
+			try
+			{
+				prefs.edit().putInt(KEY_MORNING_MINUTES, StayUpHabitLogic.clampMorningMinutes(value)).commit()
+			}
+			catch (_: Exception)
+			{
+			}
+		}
+
+	/**
+	 * The stored morning list, open or not yet settled, or null. While a list
+	 * is open its ticks are kept here and nowhere else.
+	 */
+	val morning: MorningList?
+		get() = try
+		{
+			StayUpHabitLogic.decodeMorning(prefs.getString(KEY_MORNING, ""))
+		}
+		catch (_: Exception)
+		{
+			null
+		}
+
+	/**
+	 * The stored list if it is open now, or null.
+	 */
+	fun openMorning(now: Long = System.currentTimeMillis()): MorningList?
+	{
+		return morning?.takeIf { StayUpHabitLogic.isOpen(it, now) }
+	}
+
+	/**
+	 * Change the stored list as one step. The change sees what is stored now
+	 * and returns the new list, or null to leave it as it is.
+	 *
+	 * @return The list as stored afterwards if it changed, or null.
+	 */
+	fun changeMorning(change: (MorningList?) -> MorningList?): MorningList?
+	{
+		synchronized(LOCK)
+		{
+			return try
+			{
+				val changed = change(morning) ?: return null
+
+				if (prefs.edit().putString(KEY_MORNING, StayUpHabitLogic.encodeMorning(changed)).commit())
+					changed else null
+			}
+			catch (_: Exception)
+			{
+				null
+			}
+		}
+	}
+
+	/**
+	 * A list that has ended (finished, or its time is up) is written to the
+	 * habits diary, if anything was ticked, and then let go.
+	 *
+	 * @param force Settle the stored list even if it is still open: a new
+	 *              list is about to take its place.
+	 */
+	fun settleMorning(now: Long = System.currentTimeMillis(), force: Boolean = false)
+	{
+		synchronized(LOCK)
+		{
+			try
+			{
+				val stored = prefs.getString(KEY_MORNING, "") ?: ""
+
+				if (stored.isEmpty())
+				{
+					return
+				}
+
+				val list = StayUpHabitLogic.decodeMorning(stored)
+
+				if ((list != null) && !force && !StayUpHabitLogic.hasEnded(list, now))
+				{
+					return
+				}
+
+				// Written first and let go second: if the app stops between the
+				// two, the next settle writes the same list again, and the
+				// reader keeps one line a list
+				StayUpHabitLogic.lineOf(list)?.let {
+					habitsFile.appendText(StayUpHabitLogic.encodeLine(it) + "\n")
+				}
+
+				prefs.edit().remove(KEY_MORNING).commit()
+			}
+			catch (_: Exception)
+			{
+			}
+		}
+	}
+
+	/**
+	 * The outside code closed the window: settle any earlier list, and store
+	 * this morning's, if any habit is chosen.
+	 *
+	 * @return Whether a list was stored.
+	 */
+	fun startMorning(now: Long): Boolean
+	{
+		synchronized(LOCK)
+		{
+			return try
+			{
+				settleMorning(now, force = true)
+
+				val list = StayUpHabitLogic.openMorning(habits, now, morningMinutes) ?: return false
+
+				prefs.edit().putString(KEY_MORNING, StayUpHabitLogic.encodeMorning(list)).commit()
+			}
+			catch (_: Exception)
+			{
+				false
+			}
+		}
+	}
+
+	/**
+	 * The habits diary: one line for each list that has ended with something
+	 * ticked, one line a list: the last one written, which holds every tick.
+	 */
+	fun habitLines(): List<HabitLine>
+	{
+		synchronized(LOCK)
+		{
+			return try
+			{
+				if (!habitsFile.exists())
+				{
+					emptyList()
+				}
+				else
+				{
+					habitsFile.readLines().mapNotNull { StayUpHabitLogic.decodeLine(it) }
+						.asReversed().distinctBy { it.openedAt }.asReversed()
+				}
+			}
+			catch (_: Exception)
+			{
+				emptyList()
+			}
+		}
+	}
+
+	private val habitsFile: File
+		get() = File(deviceContext.filesDir, HABITS_FILE)
 
 	companion object
 	{
 		private const val FILE = "up_for_good"
 		private const val DIARY_FILE = "up_for_good_diary.tsv"
+		private const val HABITS_FILE = "up_for_good_habits.tsv"
+		private const val KEY_HABITS = "habits"
+		private const val KEY_HABIT_NEXT_ID = "habit_next_id"
+		private const val KEY_MORNING_MINUTES = "morning_minutes"
+		private const val KEY_MORNING = "morning"
+		private const val KEY_DRAFT_HABIT = "draft_habit_"
 		private const val LABEL = "_label"
 		private const val TEXT = "_text"
 		private const val KEY_ALARM_MINUTES = "alarm_minutes_"

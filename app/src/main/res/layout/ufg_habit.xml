@@ -1,0 +1,33 @@
+<?xml version="1.0" ?>
+<!-- Up for Good: one morning habit. GPL-3.0-or-later. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/ufg_ground" android:fillViewport="true" android:fitsSystemWindows="true">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="18dp" android:paddingBottom="24dp">
+		<TextView style="@style/Ufg.Back" android:id="@+id/ufg_habit_back" android:text="@string/ufg_back_habits"/>
+		<TextView style="@style/Ufg.Serif.Headline" android:id="@+id/ufg_habit_title" android:textSize="36sp" tools:text="A walk outside"/>
+		<View style="@style/Ufg.Rule" android:layout_marginTop="14dp"/>
+		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_habit_name" android:layout_marginTop="16dp" android:labelFor="@+id/ufg_habit_name"/>
+		<EditText style="@style/Ufg.Field" android:id="@+id/ufg_habit_name" android:layout_marginTop="8dp" android:hint="@string/ufg_habit_name_hint" android:inputType="textCapSentences" android:maxLength="40" android:singleLine="true" android:importantForAutofill="no"/>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="12dp">
+			<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habit_up" android:text="@string/ufg_habit_move_up" android:layout_width="0dp" android:layout_weight="1" android:paddingStart="6dp" android:paddingEnd="6dp"/>
+			<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habit_down" android:text="@string/ufg_habit_move_down" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="12dp" android:paddingStart="6dp" android:paddingEnd="6dp"/>
+		</LinearLayout>
+		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_habit_how" android:layout_marginTop="26dp"/>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:background="@drawable/ufg_sunk" android:padding="3dp" android:layout_marginTop="8dp">
+			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_habit_by_hand" android:text="@string/ufg_habit_by_hand" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:gravity="center" android:textSize="13.5sp" android:clickable="true" android:focusable="true"/>
+			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_habit_by_code" android:text="@string/ufg_habit_by_code" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:gravity="center" android:textSize="13.5sp" android:clickable="true" android:focusable="true"/>
+		</LinearLayout>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/ufg_habit_code_section" android:visibility="gone">
+			<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="14dp" android:minHeight="40dp">
+				<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_habit_code_state" android:layout_width="0dp" android:layout_weight="1"/>
+				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habit_test" android:text="@string/ufg_code_test" android:minHeight="40dp" android:layout_marginStart="12dp"/>
+			</LinearLayout>
+			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_habit_change_label" android:text="@string/ufg_code_change" android:layout_marginTop="22dp"/>
+			<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="10dp">
+				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habit_scan" android:text="@string/ufg_code_scan_own" android:layout_width="0dp" android:layout_weight="1" android:paddingStart="6dp" android:paddingEnd="6dp"/>
+				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habit_make" android:text="@string/ufg_code_make" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="12dp" android:paddingStart="6dp" android:paddingEnd="6dp"/>
+			</LinearLayout>
+		</LinearLayout>
+		<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="24dp"/>
+		<TextView style="@style/Ufg.Key.Quiet" android:id="@+id/ufg_habit_remove" android:text="@string/ufg_habit_remove"/>
+	</LinearLayout>
+</ScrollView>

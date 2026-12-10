@@ -70,6 +70,12 @@ class UfgMainActivity
 	private val notificationPermission =
 		registerForActivityResult(ActivityResultContracts.RequestPermission()) { refreshNotices() }
 
+	/** This morning's list, as a card under the notices. */
+	private lateinit var morning: UfgMorningPart
+
+	private val habitScanLauncher =
+		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { morning.onScanResult(it) }
+
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
 		super.onCreate(savedInstanceState)
@@ -95,6 +101,13 @@ class UfgMainActivity
 		findViewById<View>(R.id.ufg_main_about).setOnClickListener {
 			startActivity(Intent(this, UfgAboutActivity::class.java))
 		}
+		findViewById<View>(R.id.ufg_main_habits).setOnClickListener {
+			startActivity(Intent(this, UfgHabitsActivity::class.java))
+		}
+
+		morning = UfgMorningPart(this, findViewById(R.id.ufg_main_morning),
+			scan = { habitScanLauncher.launch(it) },
+			changed = { showMorning() })
 
 		alarmViewModel.allAlarms.observe(this) { list ->
 			alarms = list.sortedWith(compareBy({ it.hour }, { it.minute }, { it.id }))
@@ -121,6 +134,42 @@ class UfgMainActivity
 		unregisterMyReceiver(this, shutdownReceiver)
 	}
 
+	override fun onPause()
+	{
+		super.onPause()
+		morning.stop()
+	}
+
+	/**
+	 * The habits chosen, by name, opening their page.
+	 */
+	private fun showHabits()
+	{
+		val names = store.habits.map { it.name }
+
+		val text = if (names.isEmpty()) getString(R.string.ufg_habits_none) else names.joinToString(" · ")
+
+		findViewById<TextView>(R.id.ufg_main_habits_names).text = text
+		findViewById<View>(R.id.ufg_main_habits).contentDescription = getString(R.string.ufg_habits) + ", " + text
+	}
+
+	/**
+	 * This morning's list, while it is open. Not while an alarm rings: its
+	 * own screen is the one in front then.
+	 */
+	private fun showMorning()
+	{
+		val card = findViewById<View>(R.id.ufg_main_morning)
+		val shown = !StayUp.isRinging && (morning.show() != null)
+
+		card.visibility = if (shown) View.VISIBLE else View.GONE
+
+		if (!shown)
+		{
+			morning.stop()
+		}
+	}
+
 	override fun onResume()
 	{
 		super.onResume()
@@ -128,6 +177,11 @@ class UfgMainActivity
 		showAlarms()
 		showCodes()
 		refreshNotices()
+
+		// A morning list whose time is up is written to the diary and let go
+		store.settleMorning()
+		showHabits()
+		showMorning()
 
 		lifecycleScope.launch {
 			// An alarm that is ringing belongs in front. A row that says it is
@@ -167,6 +221,7 @@ class UfgMainActivity
 			// again if it is still running
 			StayUp.onAppOpened(this@UfgMainActivity, findAlarm = { id -> alarmViewModel.findAlarm(id) })
 			refreshNotices()
+			showMorning()
 		}
 	}
 
@@ -255,6 +310,26 @@ class UfgMainActivity
 			box.setOnClickListener { toggle(alarm) }
 			row.setOnClickListener { startActivity(UfgAlarmActivity.intent(this, alarm.id)) }
 			list.addView(row)
+		}
+
+		alignTimes(list)
+	}
+
+	/**
+	 * Every row's time column is as wide as the widest time in the list, so
+	 * that the rows line up also when a time such as "10:30 AM" is wider
+	 * than the room set aside for it.
+	 */
+	private fun alignTimes(list: LinearLayout)
+	{
+		val density = resources.displayMetrics.density
+		val times = (0 until list.childCount).mapNotNull { list.getChildAt(it).findViewById<TextView>(R.id.ufg_row_time) }
+		val widest = times.maxOfOrNull { it.paint.measureText(it.text.toString()) } ?: return
+		val width = maxOf((104 * density).toInt(), Math.ceil(widest.toDouble()).toInt() + (14 * density).toInt())
+
+		for (time in times)
+		{
+			time.width = width
 		}
 	}
 

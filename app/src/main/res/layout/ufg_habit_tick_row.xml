@@ -1,0 +1,13 @@
+<?xml version="1.0" ?>
+<!-- Up for Good: one habit on this morning's list. GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="60dp">
+		<com.nfcalarmclock.stayup.UfgTickBox android:id="@+id/ufg_tick_box" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="-13dp" android:importantForAccessibility="no"/>
+		<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1" android:layout_marginStart="3dp" android:paddingTop="8dp" android:paddingBottom="8dp">
+			<TextView style="@style/Ufg.Serif.Name" android:id="@+id/ufg_tick_name" tools:text="A walk outside"/>
+			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_tick_where" android:layout_marginTop="2dp" android:visibility="gone"/>
+		</LinearLayout>
+		<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habit_scan" android:text="@string/ufg_habit_scan" android:minHeight="40dp" android:layout_marginStart="12dp" android:clickable="false" android:focusable="false" android:importantForAccessibility="no" android:visibility="gone"/>
+	</LinearLayout>
+	<View style="@style/Ufg.Rule" android:id="@+id/ufg_habit_rule"/>
+</LinearLayout>

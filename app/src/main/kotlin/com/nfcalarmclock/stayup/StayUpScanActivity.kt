@@ -154,6 +154,7 @@ class StayUpScanActivity
 			MODE_INSIDE -> R.string.ufg_scan_hint_inside
 			MODE_OUTSIDE -> R.string.ufg_scan_hint_outside
 			MODE_TEST -> R.string.ufg_scan_hint_test
+			MODE_HABIT -> R.string.ufg_scan_hint_habit
 			else -> R.string.ufg_scan_hint_pair
 		})
 
@@ -261,6 +262,24 @@ class StayUpScanActivity
 				}
 			}
 
+			// A habit's code: only the one asked for. The list and the habit
+			// it was asked for go back with it, to be checked again there
+			MODE_HABIT ->
+			{
+				if (expected.isNotEmpty() && (hash == expected))
+				{
+					finishWith(Intent()
+						.putExtra(EXTRA_HASH, hash)
+						.putExtra(EXTRA_HABIT, intent.getLongExtra(EXTRA_HABIT, 0))
+						.putExtra(EXTRA_LIST, intent.getLongExtra(EXTRA_LIST, 0)))
+				}
+				else
+				{
+					message.setText(R.string.ufg_scan_wrong_habit)
+				}
+			}
+
+			// Trying a code out tells what it is and changes nothing
 			else ->
 			{
 				showTestAnswer(when
@@ -268,6 +287,7 @@ class StayUpScanActivity
 					StayUpLogic.isInsideCode(config, hash) -> R.string.ufg_scan_test_inside
 					hash == config.outsideHash -> R.string.ufg_scan_test_outside
 					(hash == config.backupHash) && hash.isNotEmpty() -> R.string.ufg_scan_test_backup
+					store.habits.any { it.hash == hash } -> R.string.ufg_scan_test_habit
 					else -> R.string.ufg_scan_test_none
 				})
 			}
@@ -330,10 +350,13 @@ class StayUpScanActivity
 		const val EXTRA_TEXT = "text"
 		const val EXTRA_EXPECT = "expect"
 		const val EXTRA_TYPED = "typed"
+		const val EXTRA_HABIT = "habit"
+		const val EXTRA_LIST = "list"
 		const val MODE_PAIR = "pair"
 		const val MODE_INSIDE = "inside"
 		const val MODE_OUTSIDE = "outside"
 		const val MODE_TEST = "test"
+		const val MODE_HABIT = "habit"
 
 		/**
 		 * @param expect When pairing: the one text that will do, or "" for any code.
@@ -343,6 +366,19 @@ class StayUpScanActivity
 			return Intent(context, StayUpScanActivity::class.java)
 				.putExtra(EXTRA_MODE, mode)
 				.putExtra(EXTRA_EXPECT, expect)
+		}
+
+		/**
+		 * Scan a habit's code to tick it on this morning's list.
+		 *
+		 * @param hash The habit's code, as it is on the list.
+		 * @param openedAt The list the tick is for.
+		 */
+		fun habitIntent(context: Context, hash: String, habitId: Long, openedAt: Long): Intent
+		{
+			return intent(context, MODE_HABIT, hash)
+				.putExtra(EXTRA_HABIT, habitId)
+				.putExtra(EXTRA_LIST, openedAt)
 		}
 	}
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<!-- Up for Good: this morning's habits, the closing sentence and "Done"; on the morning screen and the main screen's card. GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:id="@+id/ufg_morning_part" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/ufg_morning_rows"/>
+	<TextView style="@style/Ufg.Body" android:id="@+id/ufg_morning_closing" android:text="@string/ufg_morning_closing" android:textSize="16sp" android:layout_marginTop="16dp" android:visibility="gone"/>
+	<TextView style="@style/Ufg.Key" android:id="@+id/ufg_morning_done" android:text="@string/ufg_morning_done" android:minWidth="96dp" android:layout_marginTop="12dp" android:layout_marginBottom="4dp" android:visibility="gone"/>
+</LinearLayout>

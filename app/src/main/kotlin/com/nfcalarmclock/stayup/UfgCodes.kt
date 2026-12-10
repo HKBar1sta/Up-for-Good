@@ -44,29 +44,48 @@ object UfgCodes
 	fun pair(context: Context, slot: StayUpSlot, hash: String, text: String): Int?
 	{
 		val store = StayUpStore(context)
-		val config = store.config
 
 		if (hash.isEmpty())
 		{
 			return R.string.ufg_scan_test_none
 		}
 
+		// The check and the write as one step, against the slots, the habits
+		// and the list that is open now
+		return store.withLock {
+			pairLocked(store, slot, hash, text)
+		}
+	}
+
+	private fun pairLocked(store: StayUpStore, slot: StayUpSlot, hash: String, text: String): Int?
+	{
+		val config = store.config
+
 		if (store.window.isOpen || StayUp.isRinging)
 		{
 			return R.string.ufg_setup_locked
 		}
 
-		// Each code has to be a different one
-		if (StayUpSlot.entries.any { (it != slot) && (config.hash(it) == hash) })
+		// Each code has to be a different one: also from a habit's code, and
+		// from one on a morning list that is still stored. A list whose time
+		// is up is settled first, so that it is gone for good: going by the
+		// clock alone, a list could count as closed now and be open again
+		// once the phone's time is set back
+		store.settleMorning()
+
+		if (StayUpHabitLogic.codeClash(config, store.habits, store.morning, hash, exceptSlot = slot))
 		{
 			return R.string.ufg_setup_same_code
 		}
 
 		val subtitle = StayUpLogic.subtitleOf(text)
 
-		// A sheet made as one code is not taken as another: printing it again
-		// from here would give a different code
-		if ((subtitle != null) && (StayUpLogic.madeFor(text) != slot))
+		// A sheet made as one code is not taken as another, nor one made for
+		// a habit: printing it again from here would give a different code.
+		// Its last line decides, also when it has no subtitle
+		val made = StayUpLogic.madeKind(text)
+
+		if ((made != null) && (made != StayUpLogic.kindOf(slot)))
 		{
 			return R.string.ufg_code_wrong_kind
 		}
@@ -85,12 +104,78 @@ object UfgCodes
 			store.insidePairedAt = System.currentTimeMillis()
 		}
 
-		if (store.draft(slot) == text)
-		{
-			store.setDraft(slot, "")
-		}
+		// The code that is paired now is the one the make screen carries on
+		// with, not a sheet made earlier and never paired
+		store.setDraft(slot, "")
 
 		return null
+	}
+
+	/**
+	 * Pair what was scanned as a habit's code. As for a slot: a code made
+	 * here keeps its text, any other only its hash.
+	 *
+	 * Not locked while a window is open or an alarm rings: nothing rides on a
+	 * habit, and an open list works from its own copy.
+	 *
+	 * @return null if it was paired, or the message saying why not.
+	 */
+	fun pairHabit(context: Context, habitId: Long, hash: String, text: String): Int?
+	{
+		val store = StayUpStore(context)
+
+		if (hash.isEmpty())
+		{
+			return R.string.ufg_scan_test_none
+		}
+
+		return store.withLock {
+			val habits = store.habits
+			val subtitle = StayUpLogic.subtitleOf(text)
+			val made = StayUpLogic.madeKind(text)
+
+			// As for a slot: a list whose time is up is settled first, and
+			// any list still stored counts
+			store.settleMorning()
+
+			when
+			{
+				habits.none { it.id == habitId } -> R.string.ufg_habit_gone
+
+				StayUpHabitLogic.codeClash(store.config, habits, store.morning, hash,
+					exceptHabitId = habitId) -> R.string.ufg_setup_same_code
+
+				// A sheet made for a slot is not taken for a habit
+				(made != null) && (made != StayUpMadeKind.HABIT) ->
+					R.string.ufg_code_wrong_kind
+
+				else ->
+				{
+					val refusal = store.changeHabits {
+						StayUpHabitLogic.setCode(it, habitId, hash, if (subtitle != null) text else "")
+					}
+
+					if (refusal != null)
+					{
+						R.string.ufg_habit_gone
+					}
+					else
+					{
+						store.setHabitDraft(habitId, "")
+
+						null
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Let a habit's code go: from the next list on, it is ticked by hand.
+	 */
+	fun removeHabitCode(context: Context, habitId: Long): Boolean
+	{
+		return StayUpStore(context).changeHabits { StayUpHabitLogic.setCode(it, habitId, "", "") } == null
 	}
 
 	/**
@@ -100,13 +185,17 @@ object UfgCodes
 	{
 		val store = StayUpStore(context)
 
-		if ((slot == StayUpSlot.OUTSIDE) || store.window.isOpen || StayUp.isRinging)
-		{
-			return false
+		return store.withLock {
+			if ((slot == StayUpSlot.OUTSIDE) || store.window.isOpen || StayUp.isRinging)
+			{
+				false
+			}
+			else
+			{
+				store.config = store.config.with(slot, "", "", "")
+				true
+			}
 		}
-
-		store.config = store.config.with(slot, "", "", "")
-		return true
 	}
 
 	/**

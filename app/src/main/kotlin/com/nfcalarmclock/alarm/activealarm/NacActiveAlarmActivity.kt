@@ -186,15 +186,33 @@ class NacActiveAlarmActivity
 		}
 
 	/**
+	 * Up for Good 0.3.0: the scanner mode this screen last asked for, or null.
+	 */
+	private var stayUpScanMode: String? = null
+
+	/**
 	 * Up for Good: the code scanner. When it comes back with the right code,
 	 * the alarm is dismissed through the service, which opens or closes the
 	 * stay-up window.
 	 */
 	private val stayUpScanLauncher =
 		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-			if (result.resultCode == RESULT_OK)
+			val mode = result.data?.getStringExtra(StayUpScanActivity.EXTRA_MODE)
+
+			// Up for Good 0.3.0: only a result of the kind this screen asked for
+			// counts. If the screen was made again since, what the alarm asks
+			// for now stands in for what was asked
+			val asked = stayUpScanMode ?: when (StayUp.gate(this))
 			{
-				val mode = result.data?.getStringExtra(StayUpScanActivity.EXTRA_MODE)
+				StayUpGate.INSIDE -> StayUpScanActivity.MODE_INSIDE
+				StayUpGate.OUTSIDE -> StayUpScanActivity.MODE_OUTSIDE
+				else -> null
+			}
+
+			stayUpScanMode = null
+
+			if ((result.resultCode == RESULT_OK) && (mode != null) && (mode == asked))
+			{
 				val typed = (result.data?.getBooleanExtra(StayUpScanActivity.EXTRA_TYPED, false) == true)
 				val outside = (mode == StayUpScanActivity.MODE_OUTSIDE)
 
@@ -583,6 +601,7 @@ class NacActiveAlarmActivity
 
 		layoutHandler = StayUpRingLayoutHandler(this, alarm, onAlarmActionListener, stayUpGate,
 			onScan = { mode ->
+				stayUpScanMode = mode
 				stayUpScanLauncher.launch(StayUpScanActivity.intent(this, mode))
 			},
 			onTyped = {

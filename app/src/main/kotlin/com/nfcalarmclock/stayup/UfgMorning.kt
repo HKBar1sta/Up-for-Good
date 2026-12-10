@@ -1,0 +1,271 @@
+/*
+ * Up for Good: the morning list, on its own screen and as a card on the main
+ * screen.
+ * Added in 2026 to a fork of NFC Alarm Clock. GPL-3.0-or-later.
+ */
+package com.nfcalarmclock.stayup
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.LayoutInflater
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.result.ActivityResult
+import androidx.appcompat.app.AppCompatActivity
+import com.nfcalarmclock.R
+import com.nfcalarmclock.log.NacLog
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * The rows of this morning's list, the closing sentence and "Done". The same
+ * on the morning screen and on the main screen's card.
+ *
+ * It holds nothing of its own: every draw reads the stored list afresh, and
+ * every tick, untick and scan names the list and the habit it is for and is
+ * checked again against what is stored.
+ *
+ * @param root The view holding ufg_morning_part.
+ * @param scan Starts the scanner for a habit's code, with the screen's own
+ *             launcher.
+ * @param changed Called after anything changed, or when the list's time ran
+ *                out while the screen was in front: the screen redraws.
+ */
+class UfgMorningPart(
+	private val activity: AppCompatActivity,
+	private val root: View,
+	private val scan: (Intent) -> Unit,
+	private val changed: () -> Unit)
+{
+
+	private val store = StayUpStore(activity)
+	private val handler = Handler(Looper.getMainLooper())
+	private val timeUp = Runnable { changed() }
+
+	/**
+	 * Draw the list that is open now.
+	 *
+	 * @return The list drawn, or null if none is open (nothing is drawn).
+	 */
+	fun show(now: Long = System.currentTimeMillis()): MorningList?
+	{
+		handler.removeCallbacks(timeUp)
+
+		val list = store.openMorning(now) ?: return null
+		val holder = root.findViewById<LinearLayout>(R.id.ufg_morning_rows)
+		val inflater = LayoutInflater.from(activity)
+		val done = StayUpHabitLogic.allDone(list)
+
+		holder.removeAllViews()
+
+		list.items.forEachIndexed { i, item ->
+			val row = inflater.inflate(R.layout.ufg_habit_tick_row, holder, false)
+
+			drawRow(row, item, list.openedAt)
+			row.findViewById<View>(R.id.ufg_habit_rule).visibility =
+				if (i == list.items.size - 1) View.GONE else View.VISIBLE
+			holder.addView(row)
+		}
+
+		root.findViewById<View>(R.id.ufg_morning_closing).visibility = if (done) View.VISIBLE else View.GONE
+		root.findViewById<View>(R.id.ufg_morning_done).apply {
+			visibility = if (done) View.VISIBLE else View.GONE
+			setOnClickListener { finishList(list.openedAt) }
+		}
+
+		// Redraw when the time is up, while the screen is in front. Nothing is
+		// scheduled with the system
+		handler.postDelayed(timeUp, (list.closesAt - now + 500).coerceIn(1_000L, 7 * 60 * 60_000L))
+
+		return list
+	}
+
+	/**
+	 * The screen has gone to the back.
+	 */
+	fun stop()
+	{
+		handler.removeCallbacks(timeUp)
+	}
+
+	/**
+	 * One habit: a tick-box, and for a habit with a code a "Scan" key until
+	 * its code has been scanned. A tick, by hand or by code, is undone by a
+	 * tap.
+	 */
+	private fun drawRow(row: View, item: MorningItem, openedAt: Long)
+	{
+		val needsScan = item.hash.isNotEmpty() && !item.isDone
+		val key = row.findViewById<TextView>(R.id.ufg_habit_scan)
+
+		showTickRow(row, item.isDone, item.name, "")
+		key.visibility = if (needsScan) View.VISIBLE else View.GONE
+
+		if (needsScan)
+		{
+			row.contentDescription = activity.getString(R.string.ufg_habit_scan_named, item.name)
+			row.accessibilityDelegate = null
+			row.setOnClickListener {
+				scan(StayUpScanActivity.habitIntent(activity, item.hash, item.habitId, openedAt))
+			}
+			return
+		}
+
+		// Read out as the tick-box it looks like
+		row.contentDescription = item.name
+		row.accessibilityDelegate = object : View.AccessibilityDelegate()
+		{
+			override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo)
+			{
+				super.onInitializeAccessibilityNodeInfo(host, info)
+				info.className = android.widget.CheckBox::class.java.name
+				info.isCheckable = true
+				info.isChecked = item.isDone
+			}
+		}
+		row.setOnClickListener {
+			val now = System.currentTimeMillis()
+
+			store.changeMorning { stored ->
+				if (item.isDone) StayUpHabitLogic.untick(stored, openedAt, item.habitId, now)
+				else StayUpHabitLogic.tick(stored, openedAt, item.habitId, now)
+			}
+			changed()
+		}
+	}
+
+	/**
+	 * A scan for a habit came back. It ticks only the habit and the list it
+	 * was started for, and only if that list is still the one open.
+	 */
+	fun onScanResult(result: ActivityResult)
+	{
+		val data = result.data
+
+		if ((result.resultCode == AppCompatActivity.RESULT_OK) && (data != null)
+			&& (data.getStringExtra(StayUpScanActivity.EXTRA_MODE) == StayUpScanActivity.MODE_HABIT))
+		{
+			val hash = data.getStringExtra(StayUpScanActivity.EXTRA_HASH) ?: ""
+			val habitId = data.getLongExtra(StayUpScanActivity.EXTRA_HABIT, 0)
+			val openedAt = data.getLongExtra(StayUpScanActivity.EXTRA_LIST, 0)
+			val now = System.currentTimeMillis()
+
+			if (hash.isNotEmpty())
+			{
+				store.changeMorning { StayUpHabitLogic.tick(it, openedAt, habitId, now, hash) }
+			}
+		}
+
+		changed()
+	}
+
+	/**
+	 * "Done": the list is finished and written to the diary.
+	 */
+	private fun finishList(openedAt: Long)
+	{
+		val now = System.currentTimeMillis()
+
+		store.changeMorning { StayUpHabitLogic.finish(it, openedAt, now) }
+		store.settleMorning(now)
+		changed()
+	}
+
+}
+
+/**
+ * This morning's list, shown once the outside code has closed the window.
+ * It can be left at once: the list stays on the main screen until its time
+ * is up.
+ */
+class UfgMorningActivity
+	: AppCompatActivity()
+{
+
+	private lateinit var part: UfgMorningPart
+
+	private val scanLauncher =
+		registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
+			part.onScanResult(it)
+		}
+
+	override fun onCreate(savedInstanceState: Bundle?)
+	{
+		super.onCreate(savedInstanceState)
+
+		// The window was most likely closed over the lock screen
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1)
+		{
+			setShowWhenLocked(true)
+		}
+		else
+		{
+			@Suppress("deprecation")
+			window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+		}
+
+		setContentView(R.layout.ufg_morning)
+
+		part = UfgMorningPart(this, findViewById(R.id.ufg_morning_part),
+			scan = { intent ->
+				try
+				{
+					scanLauncher.launch(intent)
+				}
+				catch (e: Exception)
+				{
+					NacLog.w("Up for Good: could not start the scanner: $e")
+				}
+			},
+			changed = { refresh() })
+
+		findViewById<View>(R.id.ufg_morning_later).setOnClickListener { finish() }
+	}
+
+	override fun onResume()
+	{
+		super.onResume()
+		refresh()
+	}
+
+	override fun onPause()
+	{
+		super.onPause()
+		part.stop()
+	}
+
+	/**
+	 * Redraw from what is stored. With no list open there is nothing to show.
+	 */
+	private fun refresh()
+	{
+		val now = System.currentTimeMillis()
+
+		findViewById<TextView>(R.id.ufg_morning_date).text =
+			SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(now))
+
+		if (part.show(now) == null)
+		{
+			StayUpStore(this).settleMorning(now)
+			finish()
+		}
+	}
+
+	companion object
+	{
+		fun intent(context: Context): Intent
+		{
+			return Intent(context, UfgMorningActivity::class.java)
+				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+		}
+	}
+
+}

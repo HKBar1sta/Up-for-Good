@@ -1,0 +1,12 @@
+<?xml version="1.0" ?>
+<!-- Up for Good: this morning's habits, after the outside code. GPL-3.0-or-later. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/ufg_ground" android:fillViewport="true" android:fitsSystemWindows="true">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="18dp" android:paddingBottom="24dp">
+		<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_morning_date" android:layout_marginTop="14dp" android:textSize="13.5sp" tools:text="Thu 10 Dec"/>
+		<TextView style="@style/Ufg.Serif.Headline" android:text="@string/ufg_this_morning" android:layout_marginTop="6dp"/>
+		<View style="@style/Ufg.Rule" android:layout_marginTop="14dp"/>
+		<include layout="@layout/ufg_morning_part"/>
+		<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="24dp"/>
+		<TextView style="@style/Ufg.Key.Quiet" android:id="@+id/ufg_morning_later" android:text="@string/ufg_morning_later" android:layout_gravity="center_horizontal" android:paddingStart="12dp"/>
+	</LinearLayout>
+</ScrollView>

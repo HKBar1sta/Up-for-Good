@@ -340,6 +340,11 @@ fun showSentenceDialog(
 	val input = EditText(activity).apply {
 		inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
 		hint = if (showAsHint) sentence else activity.getString(R.string.ufg_type_field)
+
+		// A long sentence as the hint wraps instead of being cut off. The
+		// field stays one line to the keyboard: Enter adds no new line
+		setHorizontallyScrolling(false)
+		maxLines = 4
 	}
 	val holder = FrameLayout(activity).apply {
 		setPadding(pad, pad / 2, pad, 0)

@@ -91,6 +91,19 @@
 			android:theme="@style/Theme.UpForGood"
 			android:exported="false"
 			/>
+		<!-- Up for Good 0.3.0: the morning habits -->
+		<activity
+			android:name=".stayup.UfgHabitsActivity"
+			android:theme="@style/Theme.UpForGood"
+			android:exported="false"
+			android:windowSoftInputMode="adjustResize"
+			/>
+		<activity
+			android:name=".stayup.UfgHabitActivity"
+			android:theme="@style/Theme.UpForGood"
+			android:exported="false"
+			android:windowSoftInputMode="adjustResize"
+			/>
 
 		<!-- Alarm activity -->
 		<activity
@@ -113,6 +126,14 @@
 			/>
 		<activity
 			android:name=".stayup.StayUpWindowActivity"
+			android:theme="@style/Theme.UpForGood"
+			android:directBootAware="true"
+			android:exported="false"
+			/>
+		<!-- Up for Good 0.3.0: this morning's habits, shown after the outside
+		     code, over the lock screen like the window -->
+		<activity
+			android:name=".stayup.UfgMorningActivity"
 			android:theme="@style/Theme.UpForGood"
 			android:directBootAware="true"
 			android:exported="false"

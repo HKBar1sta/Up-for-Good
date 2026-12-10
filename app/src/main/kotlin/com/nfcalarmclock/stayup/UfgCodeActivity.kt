@@ -25,6 +25,7 @@ import com.nfcalarmclock.R
 import com.nfcalarmclock.log.NacLog
 
 private const val EXTRA_SLOT = "slot"
+private const val EXTRA_HABIT = "habit"
 
 private fun slotOf(intent: Intent): StayUpSlot
 {
@@ -52,8 +53,9 @@ class UfgCodeActivity
 		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
 			val hash = result.data?.getStringExtra(StayUpScanActivity.EXTRA_HASH) ?: ""
 			val text = result.data?.getStringExtra(StayUpScanActivity.EXTRA_TEXT) ?: ""
+			val mode = result.data?.getStringExtra(StayUpScanActivity.EXTRA_MODE)
 
-			if ((result.resultCode == RESULT_OK) && hash.isNotEmpty())
+			if ((result.resultCode == RESULT_OK) && hash.isNotEmpty() && (mode == StayUpScanActivity.MODE_PAIR))
 			{
 				// What is typed in the field belongs to the code that was there before
 				val problem = UfgCodes.pair(this, slot, hash, text)
@@ -255,7 +257,10 @@ class UfgMakeCodeActivity
 {
 
 	private lateinit var store: StayUpStore
-	private lateinit var slot: StayUpSlot
+
+	/** What the code is made for: a slot, or (habitId > 0) a habit. Never both. */
+	private var slot: StayUpSlot? = null
+	private var habitId: Long = 0
 	private var tag = ""
 	private var centimetres = 10
 
@@ -263,14 +268,21 @@ class UfgMakeCodeActivity
 		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
 			val hash = result.data?.getStringExtra(StayUpScanActivity.EXTRA_HASH) ?: ""
 			val text = result.data?.getStringExtra(StayUpScanActivity.EXTRA_TEXT) ?: ""
+			val mode = result.data?.getStringExtra(StayUpScanActivity.EXTRA_MODE)
+			val slot = slot
 
-			if ((result.resultCode == RESULT_OK) && hash.isNotEmpty())
+			if ((result.resultCode == RESULT_OK) && hash.isNotEmpty() && (mode == StayUpScanActivity.MODE_PAIR))
 			{
-				val problem = UfgCodes.pair(this, slot, hash, text)
+				val problem = when
+				{
+					habitId > 0 -> UfgCodes.pairHabit(this, habitId, hash, text)
+					slot != null -> UfgCodes.pair(this, slot, hash, text)
+					else -> R.string.ufg_habit_gone
+				}
 
 				toast(problem ?: R.string.ufg_code_paired_now)
 
-				if (problem == null)
+				if ((problem == null) || (problem == R.string.ufg_habit_gone))
 				{
 					finish()
 				}
@@ -282,7 +294,21 @@ class UfgMakeCodeActivity
 		super.onCreate(savedInstanceState)
 		setContentView(R.layout.ufg_make)
 		store = StayUpStore(this)
-		slot = slotOf(intent)
+
+		// The target is always named. A habit that is gone closes the screen;
+		// it is never taken for a slot
+		habitId = intent.getLongExtra(EXTRA_HABIT, 0)
+
+		val habit = if (habitId > 0) store.habits.firstOrNull { it.id == habitId } else null
+
+		slot = if (habitId > 0) null
+			else StayUpSlot.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_SLOT) }
+
+		if ((habit == null) && (slot == null))
+		{
+			finish()
+			return
+		}
 
 		val field = findViewById<EditText>(R.id.ufg_make_subtitle)
 
@@ -292,19 +318,22 @@ class UfgMakeCodeActivity
 			StayUpSlot.INSIDE -> R.string.ufg_make_inside
 			StayUpSlot.OUTSIDE -> R.string.ufg_make_outside
 			StayUpSlot.BACKUP -> R.string.ufg_make_backup
+			null -> R.string.ufg_make_habit
 		})
 		findViewById<TextView>(R.id.ufg_make_sheet_kind).setText(when (slot)
 		{
 			StayUpSlot.INSIDE -> R.string.ufg_sheet_inside
 			StayUpSlot.OUTSIDE -> R.string.ufg_sheet_outside
 			StayUpSlot.BACKUP -> R.string.ufg_sheet_backup
+			null -> R.string.ufg_sheet_habit
 		})
 
 		// Carry on with the code that was made last, or with the paired one,
 		// so that printing again gives the same code
-		val known = savedInstanceState?.getString(STATE_TEXT)
-			?: store.draft(slot).ifEmpty { store.config.text(slot) }
-		val knownSubtitle = if (StayUpLogic.madeFor(known) == slot) StayUpLogic.subtitleOf(known) else null
+		val known = savedInstanceState?.getString(STATE_TEXT) ?: draft().ifEmpty {
+			habit?.text ?: store.config.text(slot!!)
+		}
+		val knownSubtitle = if (StayUpLogic.madeKind(known) == kind()) StayUpLogic.subtitleOf(known) else null
 
 		if (knownSubtitle != null)
 		{
@@ -313,8 +342,9 @@ class UfgMakeCodeActivity
 		}
 		else
 		{
+			// A habit's sheet carries the habit's name at first
 			tag = StayUpLogic.newTag()
-			field.setText(store.config.label(slot))
+			field.setText(habit?.name ?: store.config.label(slot!!))
 		}
 
 		centimetres = savedInstanceState?.getInt(STATE_SIZE) ?: 10
@@ -343,13 +373,14 @@ class UfgMakeCodeActivity
 			{
 				toast(R.string.ufg_make_need_subtitle)
 			}
-			else if (store.window.isOpen || StayUp.isRinging)
+			// A habit's code is not locked: nothing rides on it
+			else if ((slot != null) && (store.window.isOpen || StayUp.isRinging))
 			{
 				toast(R.string.ufg_setup_locked)
 			}
 			else
 			{
-				store.setDraft(slot, text())
+				setDraft(text())
 				pairLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_PAIR, text()))
 			}
 		}
@@ -364,8 +395,12 @@ class UfgMakeCodeActivity
 	override fun onSaveInstanceState(outState: Bundle)
 	{
 		super.onSaveInstanceState(outState)
-		outState.putString(STATE_TEXT, text())
-		outState.putInt(STATE_SIZE, centimetres)
+
+		if ((slot != null) || (habitId > 0))
+		{
+			outState.putString(STATE_TEXT, text())
+			outState.putInt(STATE_SIZE, centimetres)
+		}
 	}
 
 	private fun subtitle(): String
@@ -373,8 +408,28 @@ class UfgMakeCodeActivity
 		return StayUpLogic.tidy(findViewById<EditText>(R.id.ufg_make_subtitle).text.toString())
 	}
 
+	/** What kind of code is made here. */
+	private fun kind(): StayUpMadeKind = slot?.let { StayUpLogic.kindOf(it) } ?: StayUpMadeKind.HABIT
+
+	/** The code made here earlier and not paired yet, kept per slot or per habit. */
+	private fun draft(): String = slot?.let { store.draft(it) } ?: store.habitDraft(habitId)
+
+	private fun setDraft(text: String)
+	{
+		val slot = slot
+
+		if (slot != null)
+		{
+			store.setDraft(slot, text)
+		}
+		else if (store.habits.any { it.id == habitId })
+		{
+			store.setHabitDraft(habitId, text)
+		}
+	}
+
 	/** The line that says what the code is, with its tag. */
-	private fun kindLine(): String = StayUpLogic.kindLine(slot, tag)
+	private fun kindLine(): String = StayUpLogic.kindLine(kind(), tag)
 
 	/** What the code holds. */
 	private fun text(): String = StayUpLogic.payload(subtitle(), kindLine())
@@ -411,7 +466,7 @@ class UfgMakeCodeActivity
 
 		// From here on this is the code on paper: keep it, so that the sheet
 		// can still be paired, or printed again, after the app has been closed
-		store.setDraft(slot, text())
+		setDraft(text())
 
 		try
 		{
@@ -446,6 +501,12 @@ class UfgMakeCodeActivity
 		fun intent(context: Context, slot: StayUpSlot): Intent
 		{
 			return Intent(context, UfgMakeCodeActivity::class.java).putExtra(EXTRA_SLOT, slot.name)
+		}
+
+		/** Make a code for one habit. */
+		fun habitIntent(context: Context, habitId: Long): Intent
+		{
+			return Intent(context, UfgMakeCodeActivity::class.java).putExtra(EXTRA_HABIT, habitId)
 		}
 	}
 

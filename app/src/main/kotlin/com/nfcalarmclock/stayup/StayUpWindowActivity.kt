@@ -39,27 +39,54 @@ class StayUpWindowActivity
 		}
 	}
 
+	/**
+	 * The window the scanner was started for. A result that comes back after
+	 * that window has gone, or another has opened, closes nothing.
+	 */
+	private var scanFor: Long = 0
+
 	private val scanLauncher =
 		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-			if ((result.resultCode == RESULT_OK) && !StayUp.isRinging)
+			val mode = result.data?.getStringExtra(StayUpScanActivity.EXTRA_MODE)
+			val target = scanFor
+
+			scanFor = 0
+
+			if ((result.resultCode == RESULT_OK) && (mode == StayUpScanActivity.MODE_OUTSIDE)
+				&& (target != 0L) && !StayUp.isRinging)
 			{
 				val typed = (result.data?.getBooleanExtra(StayUpScanActivity.EXTRA_TYPED, false) == true)
 
-				StayUp.closeWindow(this,
-					if (typed) StayUpOutcome.NOT_TODAY else StayUpOutcome.SCANNED_OUTSIDE)
-
-				// The diary cannot open before the phone's first unlock after a restart
-				try
-				{
-					startActivity(Intent(this, StayUpDiaryActivity::class.java))
-				}
-				catch (_: Exception)
-				{
-				}
-
-				finish()
+				close(if (typed) StayUpOutcome.NOT_TODAY else StayUpOutcome.SCANNED_OUTSIDE, target)
 			}
 		}
+
+	/**
+	 * Close the window this screen was showing, then show the morning list
+	 * if one was stored, or else the diary.
+	 */
+	private fun close(outcome: StayUpOutcome, openedAt: Long)
+	{
+		val closed = StayUp.closeWindow(this, outcome, openedAt = openedAt)
+
+		if (closed == StayUpClosed.NO_WINDOW)
+		{
+			refresh()
+			return
+		}
+
+		// The diary cannot open before the phone's first unlock after a restart
+		try
+		{
+			startActivity(if (closed == StayUpClosed.LIST_STORED) UfgMorningActivity.intent(this)
+				else Intent(this, StayUpDiaryActivity::class.java))
+		}
+		catch (_: Exception)
+		{
+		}
+
+		finish()
+	}
 
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
@@ -78,20 +105,30 @@ class StayUpWindowActivity
 
 		setContentView(R.layout.ufg_window)
 		store = StayUpStore(this)
+		scanFor = savedInstanceState?.getLong(STATE_SCAN_FOR) ?: 0
 
 		findViewById<View>(R.id.ufg_window_scan).setOnClickListener {
+			scanFor = store.window.openedAt
 			scanLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_OUTSIDE))
 		}
 
 		findViewById<View>(R.id.ufg_window_not_today).setOnClickListener {
+			val target = store.window.openedAt
+
 			showNotTodayDialog(this) {
-				if (!StayUp.isRinging)
+				if (!StayUp.isRinging && (target != 0L))
 				{
-					StayUp.closeWindow(this, StayUpOutcome.NOT_TODAY)
+					StayUp.closeWindow(this, StayUpOutcome.NOT_TODAY, openedAt = target)
 				}
 				finish()
 			}
 		}
+	}
+
+	override fun onSaveInstanceState(outState: Bundle)
+	{
+		super.onSaveInstanceState(outState)
+		outState.putLong(STATE_SCAN_FOR, scanFor)
 	}
 
 	override fun onResume()
@@ -162,6 +199,8 @@ class StayUpWindowActivity
 
 	companion object
 	{
+		private const val STATE_SCAN_FOR = "scan_for"
+
 		fun intent(context: Context): Intent
 		{
 			return Intent(context, StayUpWindowActivity::class.java)

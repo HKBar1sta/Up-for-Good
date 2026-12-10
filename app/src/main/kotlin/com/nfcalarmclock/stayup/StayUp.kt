@@ -125,8 +125,11 @@ object StayUp
 
 		val alarm = findAlarm(window.alarmId)
 
-		// The window may have been closed while the alarm was looked up
-		if (!store.window.isOpen || isRinging)
+		// The window may have been closed while the alarm was looked up, or
+		// another one opened: set nothing again for a window that is gone
+		val after = store.window
+
+		if (!after.isOpen || (after.openedAt != window.openedAt) || isRinging)
 		{
 			return
 		}
@@ -187,7 +190,10 @@ object StayUp
 					else -> outcome ?: StayUpOutcome.SCANNED_OUTSIDE
 				}
 
-				closeWindow(context, result, now)
+				if (closeWindow(context, result, now) == StayUpClosed.LIST_STORED)
+				{
+					showMorning(context)
+				}
 			}
 
 			// First ring of the morning
@@ -249,29 +255,81 @@ object StayUp
 
 	/**
 	 * Close the window, write the diary line and cancel what was scheduled.
+	 * When the outside code closed it, this morning's list of habits is
+	 * stored (if any habit is chosen). The stored list is what counts;
+	 * showing it is up to the caller.
+	 *
+	 * @param openedAt The window this is meant for, or 0 for whichever is
+	 *                 open. A result that comes back after another window has
+	 *                 opened closes nothing.
 	 */
 	fun closeWindow(
 		context: Context,
 		outcome: StayUpOutcome,
-		now: Long = System.currentTimeMillis())
+		now: Long = System.currentTimeMillis(),
+		openedAt: Long = 0): StayUpClosed
 	{
 		val store = StayUpStore(context)
-		val window = store.window
 
-		if (!window.isOpen)
-		{
-			return
-		}
+		// One step, so that two callers cannot both close the same window
+		val window = store.withLock {
+			val open = store.window
 
-		NacLog.i("Up for Good: closing the stay-up window. outcome=$outcome")
+			if (!open.isOpen || ((openedAt != 0L) && (open.openedAt != openedAt)))
+			{
+				null
+			}
+			else
+			{
+				store.window = StayUpWindow()
+				store.addEntry(StayUpEntry(open.openedAt, now, outcome, typed = open.typed))
+				open
+			}
+		} ?: return StayUpClosed.NO_WINDOW
 
-		store.window = StayUpWindow()
-		store.addEntry(StayUpEntry(window.openedAt, now, outcome, typed = window.typed))
+		NacLog.i("Up for Good: closed the stay-up window. outcome=$outcome")
+
 		cancelSchedule(context)
 
 		val manager = NotificationManagerCompat.from(context)
 		manager.cancel(NOTIFICATION_WINDOW)
 		manager.cancel(NOTIFICATION_NUDGE)
+
+		// The morning's habits. Nothing here may keep an alarm from stopping
+		if (StayUpHabitLogic.opensList(outcome))
+		{
+			try
+			{
+				if (store.startMorning(now))
+				{
+					NacLog.i("Up for Good: the morning list is open. window=${window.openedAt}")
+					return StayUpClosed.LIST_STORED
+				}
+			}
+			catch (e: Exception)
+			{
+				NacLog.w("Up for Good: could not open the morning list: $e")
+			}
+		}
+
+		return StayUpClosed.CLOSED
+	}
+
+	/**
+	 * Show the morning list from the alarm service, after the ring for a
+	 * window that ran out. Android may refuse without a word if the ringing
+	 * screen has already gone: the card on the main screen is there for that.
+	 */
+	private fun showMorning(context: Context)
+	{
+		try
+		{
+			context.startActivity(UfgMorningActivity.intent(context))
+		}
+		catch (e: Exception)
+		{
+			NacLog.w("Up for Good: could not show the morning list: $e")
+		}
 	}
 
 	/**
@@ -473,6 +531,21 @@ object StayUp
 			})
 	}
 
+}
+
+/**
+ * What closing the window did.
+ */
+enum class StayUpClosed
+{
+	/** No window was open, or not the one named. */
+	NO_WINDOW,
+
+	/** The window was closed, and no morning list was stored. */
+	CLOSED,
+
+	/** The window was closed, and this morning's list was stored. */
+	LIST_STORED
 }
 
 /**

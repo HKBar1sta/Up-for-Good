@@ -70,6 +70,10 @@
 		<item name="android:layout_width">wrap_content</item>
 		<item name="android:layout_height">wrap_content</item>
 		<item name="android:fontFamily">@font/instrument_serif</item>
+		<!-- Up for Good 0.3.0: the theme's own fontFamily (without "android:")
+		     is read by AppCompat for every text and came first, so the serif
+		     never drew on a phone. Naming it here as well puts it back. -->
+		<item name="fontFamily">@font/instrument_serif</item>
 		<item name="android:textColor">@color/ufg_text</item>
 		<item name="android:fontFeatureSettings">lnum, tnum</item>
 		<item name="android:includeFontPadding">false</item>
@@ -338,6 +342,63 @@
 	<string name="ufg_scan_cancel">Back</string>
 	<string name="ufg_scan_type">Type a sentence instead</string>
 	<string name="ufg_scan_type_message">The camera cannot be used, so the code cannot be scanned. Type this sentence instead:\n\n%1$s\n\nIn place of the outside code, the diary will say \"Not today\".</string>
+
+	<!-- Morning habits (0.3.0). Plain names, and no sentence that says a habit
+	     is good for anything -->
+	<string-array name="ufg_habit_suggestions">
+		<item>A glass of water</item>
+		<item>A walk outside</item>
+		<item>Daylight</item>
+		<item>Some movement</item>
+		<item>Breakfast</item>
+		<item>A line of plan for the day</item>
+	</string-array>
+	<string name="ufg_habits">Morning habits</string>
+	<string name="ufg_habits_none">None chosen yet</string>
+	<string name="ufg_habits_none_yet">None chosen yet.</string>
+	<string name="ufg_habits_note">When the outside code closes the window, this list opens. Each one is ticked by hand, or by scanning a code of its own.</string>
+	<string name="ufg_habits_add">+ Habit</string>
+	<string name="ufg_habits_add_title">Add a habit</string>
+	<string name="ufg_habit_something_else">Something else</string>
+	<string name="ufg_habit_name">Name</string>
+	<string name="ufg_habit_name_hint">A short name</string>
+	<string name="ufg_habit_add_confirm">Add</string>
+	<string name="ufg_habits_full">There can be eight at most. Remove one to add another.</string>
+	<string name="ufg_habit_empty">A habit needs a name.</string>
+	<string name="ufg_habit_too_long">A name can be 40 characters at most.</string>
+	<string name="ufg_habit_same">Another habit already has that name.</string>
+	<string name="ufg_habit_gone">This habit has been removed.</string>
+	<string name="ufg_habits_stays">The list stays for</string>
+	<string name="ufg_habits_stays_does">Counted from the outside code. Then it goes quietly, with no reminder.</string>
+	<string name="ufg_habits_less">Half an hour less</string>
+	<string name="ufg_habits_more">Half an hour more</string>
+	<string name="ufg_hours">%1$d h</string>
+	<string name="ufg_hours_minutes">%1$d h %2$d min</string>
+	<string name="ufg_habit_by_hand_short">Ticked by hand</string>
+	<string name="ufg_habit_by_code_short">Ticked by its code</string>
+	<string name="ufg_back_habits">‹  Morning habits</string>
+	<string name="ufg_habit_move_up">Move up</string>
+	<string name="ufg_habit_move_down">Move down</string>
+	<string name="ufg_habit_how">How it is ticked</string>
+	<string name="ufg_habit_by_hand">Tick by hand</string>
+	<string name="ufg_habit_by_code">Scan a code</string>
+	<string name="ufg_habit_code_none">No code paired yet. Until one is, it is ticked by hand.</string>
+	<string name="ufg_habit_code_remove">Tick by hand</string>
+	<string name="ufg_habit_code_remove_ask">Tick this habit by hand from now on? The printed code itself stays as it is and can be paired again.</string>
+	<string name="ufg_habit_remove">Remove this habit</string>
+	<string name="ufg_habit_remove_ask">Remove this habit? A list that is open now stays as it is.</string>
+	<string name="ufg_this_morning">This morning</string>
+	<string name="ufg_morning_later">Later</string>
+	<string name="ufg_morning_done">Done</string>
+	<string name="ufg_morning_closing">That is the morning. Have a good day.</string>
+	<string name="ufg_habit_scan">Scan</string>
+	<string name="ufg_habit_scan_named">%1$s, scan its code</string>
+	<string name="ufg_scan_hint_habit">Point the camera at the habit\'s code.</string>
+	<string name="ufg_scan_wrong_habit">That is a different code.</string>
+	<string name="ufg_scan_test_habit">This is the code for a habit.</string>
+	<string name="ufg_make_habit">Make a habit code</string>
+	<string name="ufg_sheet_habit">Up for Good · habit code</string>
+	<string name="ufg_diary_count_spoken">%1$d of %2$d codes scanned</string>
 
 	<!-- Notifications -->
 	<string name="ufg_channel_window">Stay-up window</string>

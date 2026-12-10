@@ -52,6 +52,12 @@ class StayUpRingLayoutHandler(
 		show(R.id.ufg_ring_step_label, R.id.ufg_ring_step,
 			if (isAgain) activity.getString(R.string.ufg_ring_again_step) else config.firstStep)
 
+		// At the second ring the sentence is not a first step: it stands alone
+		if (isAgain)
+		{
+			text(R.id.ufg_ring_step_label).visibility = View.GONE
+		}
+
 		// The morning's two codes
 		val inside = activity.findViewById<View>(R.id.ufg_ring_inside)
 		val outside = activity.findViewById<View>(R.id.ufg_ring_outside)

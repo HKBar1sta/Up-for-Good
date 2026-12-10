@@ -93,6 +93,18 @@ enum class StayUpSlot
 	BACKUP
 }
 
+/**
+ * What a code made in the app was made as: one of the three slots, or a
+ * morning habit.
+ */
+enum class StayUpMadeKind
+{
+	INSIDE,
+	OUTSIDE,
+	BACKUP,
+	HABIT
+}
+
 data class StayUpWindow(
 	val openedAt: Long = 0,
 	val deadline: Long = 0,
@@ -437,7 +449,7 @@ object StayUpLogic
 	{
 		val at = text.lastIndexOf('\n')
 
-		if ((at <= 0) || (madeFor(text) == null))
+		if ((at <= 0) || (madeKind(text) == null))
 		{
 			return null
 		}
@@ -452,24 +464,37 @@ object StayUpLogic
 	 * The line that says what a made code is, with its tag. It is part of the
 	 * code's format, so it is the same in every language.
 	 */
-	fun kindLine(slot: StayUpSlot, tag: String): String = PAYLOAD_MARK + " " + kindWord(slot) + " code " + tag
+	fun kindLine(slot: StayUpSlot, tag: String): String = kindLine(kindOf(slot), tag)
 
-	private fun kindWord(slot: StayUpSlot): String = when (slot)
+	fun kindLine(kind: StayUpMadeKind, tag: String): String = PAYLOAD_MARK + " " + kindWord(kind) + " code " + tag
+
+	private fun kindWord(kind: StayUpMadeKind): String = when (kind)
 	{
-		StayUpSlot.INSIDE -> "inside"
-		StayUpSlot.OUTSIDE -> "outside"
-		StayUpSlot.BACKUP -> "backup"
+		StayUpMadeKind.INSIDE -> "inside"
+		StayUpMadeKind.OUTSIDE -> "outside"
+		StayUpMadeKind.BACKUP -> "backup"
+		StayUpMadeKind.HABIT -> "habit"
+	}
+
+	/** The kind of made code that belongs in a slot. */
+	fun kindOf(slot: StayUpSlot): StayUpMadeKind = when (slot)
+	{
+		StayUpSlot.INSIDE -> StayUpMadeKind.INSIDE
+		StayUpSlot.OUTSIDE -> StayUpMadeKind.OUTSIDE
+		StayUpSlot.BACKUP -> StayUpMadeKind.BACKUP
 	}
 
 	/**
-	 * Which code a text was made as, or null if it is not a code made here.
+	 * What a text was made as, or null if it is not a code made here. This is
+	 * the one place that reads a made code's last line: pairing, the make
+	 * screen, drafts and trying a code out all go through it.
 	 */
-	fun madeFor(text: String): StayUpSlot?
+	fun madeKind(text: String): StayUpMadeKind?
 	{
 		val line = text.substringAfterLast('\n', "")
 
-		return StayUpSlot.entries.firstOrNull { slot ->
-			val start = PAYLOAD_MARK + " " + kindWord(slot) + " code "
+		return StayUpMadeKind.entries.firstOrNull { kind ->
+			val start = PAYLOAD_MARK + " " + kindWord(kind) + " code "
 
 			line.startsWith(start) && (line.length == start.length + 4)
 				&& line.substring(start.length).all { it in TAG_ALPHABET }
@@ -477,9 +502,21 @@ object StayUpLogic
 	}
 
 	/**
+	 * Which slot a text was made for, or null if it is not a code made here
+	 * or was made for a habit.
+	 */
+	fun madeFor(text: String): StayUpSlot? = when (madeKind(text))
+	{
+		StayUpMadeKind.INSIDE -> StayUpSlot.INSIDE
+		StayUpMadeKind.OUTSIDE -> StayUpSlot.OUTSIDE
+		StayUpMadeKind.BACKUP -> StayUpSlot.BACKUP
+		StayUpMadeKind.HABIT, null -> null
+	}
+
+	/**
 	 * The tag of a code made here, or an empty text.
 	 */
-	fun tagOf(text: String): String = if (madeFor(text) != null) text.takeLast(4) else ""
+	fun tagOf(text: String): String = if (madeKind(text) != null) text.takeLast(4) else ""
 
 	/**
 	 * The diary's entry for each day. A day with several entries shows the one

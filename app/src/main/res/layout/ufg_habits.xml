@@ -1,0 +1,22 @@
+<?xml version="1.0" ?>
+<!-- Up for Good: the morning habits. GPL-3.0-or-later. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/ufg_ground" android:fillViewport="true" android:fitsSystemWindows="true">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="18dp" android:paddingBottom="24dp">
+		<TextView style="@style/Ufg.Back" android:id="@+id/ufg_habits_back" android:text="@string/ufg_back_home"/>
+		<TextView style="@style/Ufg.Serif.Headline" android:text="@string/ufg_habits" android:textSize="36sp"/>
+		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_habits_note" android:layout_marginTop="4dp" android:textSize="13.5sp"/>
+		<View style="@style/Ufg.Rule" android:layout_marginTop="14dp"/>
+		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/ufg_habits_list"/>
+		<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_habits_none" android:text="@string/ufg_habits_none_yet" android:textSize="15sp" android:layout_marginTop="12dp" android:visibility="gone"/>
+		<TextView style="@style/Ufg.Key.Quiet" android:id="@+id/ufg_habits_add" android:text="@string/ufg_habits_add" android:background="@drawable/ufg_key_dashed" android:paddingStart="18dp" android:paddingEnd="18dp" android:minHeight="48dp" android:layout_marginTop="12dp"/>
+		<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="24dp"/>
+		<View style="@style/Ufg.Rule" android:layout_marginTop="18dp"/>
+		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_habits_stays" android:layout_marginTop="14dp"/>
+		<TextView style="@style/Ufg.Body" android:text="@string/ufg_habits_stays_does" android:layout_marginTop="6dp"/>
+		<LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
+			<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habits_less" android:text="−" android:textSize="18sp" android:minWidth="48dp" android:paddingStart="0dp" android:paddingEnd="0dp" android:contentDescription="@string/ufg_habits_less"/>
+			<TextView style="@style/Ufg.Serif.Name" android:id="@+id/ufg_habits_minutes" android:minWidth="104dp" android:gravity="center" tools:text="2 h"/>
+			<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habits_more" android:text="+" android:textSize="18sp" android:minWidth="48dp" android:paddingStart="0dp" android:paddingEnd="0dp" android:contentDescription="@string/ufg_habits_more"/>
+		</LinearLayout>
+	</LinearLayout>
+</ScrollView>
