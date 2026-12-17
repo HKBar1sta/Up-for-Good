@@ -1,33 +1,97 @@
-<?xml version="1.0" ?>
-<!-- Up for Good: one morning habit. GPL-3.0-or-later. -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/ufg_ground" android:fillViewport="true" android:fitsSystemWindows="true">
-	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="18dp" android:paddingBottom="24dp">
-		<TextView style="@style/Ufg.Back" android:id="@+id/ufg_habit_back" android:text="@string/ufg_back_habits"/>
-		<TextView style="@style/Ufg.Serif.Headline" android:id="@+id/ufg_habit_title" android:textSize="36sp" tools:text="A walk outside"/>
-		<View style="@style/Ufg.Rule" android:layout_marginTop="14dp"/>
-		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_habit_name" android:layout_marginTop="16dp" android:labelFor="@+id/ufg_habit_name"/>
-		<EditText style="@style/Ufg.Field" android:id="@+id/ufg_habit_name" android:layout_marginTop="8dp" android:hint="@string/ufg_habit_name_hint" android:inputType="textCapSentences" android:maxLength="40" android:singleLine="true" android:importantForAutofill="no"/>
-		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="12dp">
-			<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habit_up" android:text="@string/ufg_habit_move_up" android:layout_width="0dp" android:layout_weight="1" android:paddingStart="6dp" android:paddingEnd="6dp"/>
-			<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habit_down" android:text="@string/ufg_habit_move_down" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="12dp" android:paddingStart="6dp" android:paddingEnd="6dp"/>
-		</LinearLayout>
-		<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_habit_how" android:layout_marginTop="26dp"/>
-		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:background="@drawable/ufg_sunk" android:padding="3dp" android:layout_marginTop="8dp">
-			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_habit_by_hand" android:text="@string/ufg_habit_by_hand" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:gravity="center" android:textSize="13.5sp" android:clickable="true" android:focusable="true"/>
-			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_habit_by_code" android:text="@string/ufg_habit_by_code" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:gravity="center" android:textSize="13.5sp" android:clickable="true" android:focusable="true"/>
-		</LinearLayout>
-		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/ufg_habit_code_section" android:visibility="gone">
-			<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="14dp" android:minHeight="40dp">
-				<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_habit_code_state" android:layout_width="0dp" android:layout_weight="1"/>
-				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habit_test" android:text="@string/ufg_code_test" android:minHeight="40dp" android:layout_marginStart="12dp"/>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: one habit (design/mockups/habit.html): a room with no door, lit from a
+     doorway off screen. On panes of glass, its name and its place in the list, and how it is
+     ticked, with its code's sheet when it has one. "Remove this habit" (and "Test it" with a code)
+     at the page's foot. GPL-3.0-or-later. -->
+<com.nfcalarmclock.stayup.UfgRoomLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:id="@+id/ufg_habit_root"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	app:ufgRoomKind="side">
+
+	<ScrollView
+		android:id="@+id/ufg_habit_scroll"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent"
+		android:fillViewport="true"
+		android:overScrollMode="never">
+
+		<com.nfcalarmclock.stayup.UfgColumnLayout
+			android:id="@+id/ufg_habit_column"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_gravity="center_horizontal"
+			android:orientation="vertical"
+			android:clipChildren="false"
+			android:paddingStart="@dimen/ufg_margin"
+			android:paddingEnd="@dimen/ufg_margin"
+			android:paddingTop="@dimen/ufg_s8"
+			android:paddingBottom="@dimen/ufg_s32">
+
+			<TextView style="@style/Ufg.T.Back" android:id="@+id/ufg_habit_back" android:text="@string/ufg_back_habits" />
+			<TextView style="@style/Ufg.T.Title" android:id="@+id/ufg_habit_title" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s8"
+				android:accessibilityHeading="true" tools:ignore="UnusedAttribute" tools:text="A glass of water" />
+
+			<com.nfcalarmclock.stayup.UfgPaneLayout style="@style/Ufg.Pane" android:layout_marginTop="@dimen/ufg_s24">
+				<TextView style="@style/Ufg.T.Label" android:labelFor="@id/ufg_habit_name" android:text="@string/ufg_habit_name" />
+				<EditText style="@style/Ufg.T.Field" android:id="@+id/ufg_habit_name"
+					android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
+					android:inputType="textCapSentences" android:imeOptions="actionDone" android:maxLines="1"
+					android:maxLength="40" android:importantForAutofill="no" />
+				<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+					android:layout_marginTop="@dimen/ufg_s12" android:orientation="horizontal">
+					<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_habit_up" android:layout_width="0dp"
+						android:layout_height="wrap_content" android:layout_weight="1"
+						android:layout_marginEnd="@dimen/ufg_s8" android:text="@string/ufg_habit_move_up" />
+					<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_habit_down" android:layout_width="0dp"
+						android:layout_height="wrap_content" android:layout_weight="1"
+						android:text="@string/ufg_habit_move_down" />
+				</LinearLayout>
+			</com.nfcalarmclock.stayup.UfgPaneLayout>
+
+			<TextView style="@style/Ufg.T.InFront" android:id="@+id/ufg_habit_problem"
+				android:layout_marginTop="@dimen/ufg_s16" android:accessibilityLiveRegion="polite"
+				android:visibility="gone" />
+
+			<com.nfcalarmclock.stayup.UfgPaneLayout style="@style/Ufg.Pane" android:layout_marginTop="@dimen/ufg_s16"
+				android:clipChildren="false">
+				<TextView style="@style/Ufg.T.Label" android:text="@string/ufg_habit_how" />
+				<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+					android:layout_marginTop="@dimen/ufg_s4" android:orientation="horizontal">
+					<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_habit_by_hand" android:layout_width="0dp"
+						android:layout_height="wrap_content" android:layout_weight="1"
+						android:layout_marginEnd="@dimen/ufg_s12" android:text="@string/ufg_habit_by_hand" />
+					<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_habit_by_code" android:layout_width="0dp"
+						android:layout_height="wrap_content" android:layout_weight="1"
+						android:text="@string/ufg_habit_by_code" />
+				</LinearLayout>
+				<include layout="@layout/ufg_sheet_row" android:id="@+id/ufg_habit_sheet"
+					android:layout_width="match_parent" android:layout_height="wrap_content"
+					android:layout_marginTop="@dimen/ufg_s16" android:visibility="gone" />
+			</com.nfcalarmclock.stayup.UfgPaneLayout>
+
+			<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+				android:minHeight="@dimen/ufg_s24" />
+
+			<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:orientation="horizontal" android:gravity="center_vertical">
+				<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_habit_remove"
+					android:layout_width="wrap_content" android:layout_height="wrap_content"
+					android:layout_marginStart="-12dp" android:gravity="center_vertical|start"
+					android:text="@string/ufg_habit_remove" />
+				<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_habit_test" android:layout_width="0dp"
+					android:layout_height="wrap_content" android:layout_weight="1"
+					android:layout_marginStart="@dimen/ufg_s12" android:minHeight="@dimen/ufg_key_height"
+					android:textSize="16sp" android:text="@string/ufg_code_test" android:visibility="gone" />
 			</LinearLayout>
-			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_habit_change_label" android:text="@string/ufg_code_change" android:layout_marginTop="22dp"/>
-			<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="10dp">
-				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habit_scan" android:text="@string/ufg_code_scan_own" android:layout_width="0dp" android:layout_weight="1" android:paddingStart="6dp" android:paddingEnd="6dp"/>
-				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_habit_make" android:text="@string/ufg_code_make" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="12dp" android:paddingStart="6dp" android:paddingEnd="6dp"/>
-			</LinearLayout>
-		</LinearLayout>
-		<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="24dp"/>
-		<TextView style="@style/Ufg.Key.Quiet" android:id="@+id/ufg_habit_remove" android:text="@string/ufg_habit_remove"/>
-	</LinearLayout>
-</ScrollView>
+
+			<!-- Its code just unpaired, with "Undo": at the page's foot, a pane's width (habit.html) -->
+			<include layout="@layout/ufg_undo_line" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:layout_marginStart="-16dp"
+				android:layout_marginEnd="-16dp" android:layout_marginTop="@dimen/ufg_s8" />
+		</com.nfcalarmclock.stayup.UfgColumnLayout>
+	</ScrollView>
+</com.nfcalarmclock.stayup.UfgRoomLayout>

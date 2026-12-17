@@ -1,12 +1,26 @@
-<?xml version="1.0" ?>
-<!-- Up for Good: one habit on the morning habits page. GPL-3.0-or-later. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
-	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="64dp">
-		<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1" android:paddingTop="8dp" android:paddingBottom="8dp">
-			<TextView style="@style/Ufg.Serif.Name" android:id="@+id/ufg_habit_row_name" tools:text="A glass of water"/>
-			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_habit_row_how" android:layout_marginTop="2dp" tools:text="Ticked by hand"/>
-		</LinearLayout>
-		<TextView style="@style/Ufg.Quiet" android:text="›" android:textSize="20sp" android:layout_marginStart="12dp" android:importantForAccessibility="no"/>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: one habit on the morning habits page (design/mockups/habits.html): its
+     name, how it is ticked, and the small mark of a row that opens a page. It lies on the wall,
+     out of the daylight, so its second line is in the unlit tone. GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:minHeight="@dimen/ufg_row"
+	android:orientation="horizontal"
+	android:gravity="center_vertical"
+	android:background="?attr/selectableItemBackground"
+	android:clickable="true"
+	android:focusable="true">
+	<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+		android:orientation="vertical">
+		<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_habit_row_name"
+			android:layout_width="match_parent" android:layout_height="wrap_content" tools:text="A glass of water" />
+		<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_habit_row_how"
+			android:layout_width="match_parent" android:layout_height="wrap_content"
+			android:textColor="@color/ufg_unlit" tools:text="Ticked by hand" />
 	</LinearLayout>
-	<View style="@style/Ufg.Rule"/>
+	<ImageView android:id="@+id/ufg_habit_row_mark" android:layout_width="wrap_content"
+		android:layout_height="wrap_content" android:layout_marginStart="@dimen/ufg_s16"
+		android:layout_marginEnd="@dimen/ufg_s4" android:importantForAccessibility="no" />
 </LinearLayout>

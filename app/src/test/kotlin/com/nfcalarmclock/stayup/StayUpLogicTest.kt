@@ -325,4 +325,87 @@ class StayUpLogicTest
 		assertEquals(2, diary[3].scans)
 	}
 
+	@Test
+	fun aDeliveryForTheOpenWindowIsAccepted()
+	{
+		assertTrue(StayUpLogic.deliveryIsFor(open, open.openedAt))
+	}
+
+	@Test
+	fun aDeliveryForAnotherWindowIsRefused()
+	{
+		assertFalse(StayUpLogic.deliveryIsFor(open, open.openedAt - 60_000))
+	}
+
+	@Test
+	fun aDeliveryWithNoWindowOpenIsRefused()
+	{
+		assertFalse(StayUpLogic.deliveryIsFor(StayUpWindow(), open.openedAt))
+	}
+
+	@Test
+	fun aDeliveryWithoutAnIdentityIsRefusedWhileAWindowIsOpen()
+	{
+		assertFalse(StayUpLogic.deliveryIsFor(open, 0L))
+	}
+
+	@Test
+	fun aDeliveryWithoutAnIdentityIsRefusedWithNoWindowOpen()
+	{
+		assertFalse(StayUpLogic.deliveryIsFor(StayUpWindow(), 0L))
+	}
+
+	// ------------------------------------------------ undo, a slot's code (0.4.0)
+
+	private val removedInside = StayUpSlotCode(inside, "Bathroom mirror", "")
+	private val emptyInside = full.copy(insideHash = "")
+
+	@Test
+	fun aRemovedCodeGoesBackIntoItsEmptySlot()
+	{
+		assertNull(StayUpLogic.slotRestoreRefusal(emptyInside, emptyList(), null, StayUpSlot.INSIDE, inside,
+			locked = false))
+	}
+
+	@Test
+	fun aRemovedCodeDoesNotGoBackWhileLocked()
+	{
+		assertEquals(StayUpUndoRefusal.LOCKED, StayUpLogic.slotRestoreRefusal(emptyInside, emptyList(), null,
+			StayUpSlot.INSIDE, removedInside.hash, locked = true))
+	}
+
+	@Test
+	fun aRemovedCodeDoesNotGoBackOnceItsSlotHoldsACodeAgain()
+	{
+		val again = emptyInside.copy(insideHash = StayUpLogic.hash("another"))
+
+		assertEquals(StayUpUndoRefusal.SLOT_TAKEN, StayUpLogic.slotRestoreRefusal(again, emptyList(), null,
+			StayUpSlot.INSIDE, removedInside.hash, locked = false))
+
+		// Also when it is the same code, paired again by scanning it
+		assertEquals(StayUpUndoRefusal.SLOT_TAKEN, StayUpLogic.slotRestoreRefusal(full, emptyList(), null,
+			StayUpSlot.INSIDE, removedInside.hash, locked = false))
+	}
+
+	@Test
+	fun aRemovedCodeDoesNotGoBackOnceItIsInUseElsewhere()
+	{
+		val habit = Habit(1, "A walk outside", hash = inside)
+		val stored = MorningList(openedAt = 1_000L, closesAt = 2_000L, items = listOf(MorningItem(1, "A walk outside",
+			hash = inside)))
+
+		// In another slot
+		assertEquals(StayUpUndoRefusal.CODE_IN_USE, StayUpLogic.slotRestoreRefusal(emptyInside.copy(backupHash = inside),
+			emptyList(), null, StayUpSlot.INSIDE, inside, locked = false))
+
+		// On a habit
+		assertEquals(StayUpUndoRefusal.CODE_IN_USE, StayUpLogic.slotRestoreRefusal(emptyInside, listOf(habit), null,
+			StayUpSlot.INSIDE, inside, locked = false))
+
+		// On the stored morning list, though the habit has let it go (and
+		// whether or not that list's time is up)
+		assertEquals(StayUpUndoRefusal.CODE_IN_USE, StayUpLogic.slotRestoreRefusal(emptyInside,
+			listOf(habit.copy(hash = "")), stored, StayUpSlot.INSIDE, inside, locked = false))
+	}
+
 }

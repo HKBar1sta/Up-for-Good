@@ -40,6 +40,7 @@ import com.nfcalarmclock.stayup.StayUpGate
 import com.nfcalarmclock.stayup.StayUpRingLayoutHandler
 import com.nfcalarmclock.stayup.StayUpScanActivity
 import com.nfcalarmclock.stayup.showNotTodayDialog
+import com.nfcalarmclock.stayup.ufgEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.nfcalarmclock.system.NacBundle
 import com.nfcalarmclock.system.addAlarm
@@ -191,6 +192,13 @@ class NacActiveAlarmActivity
 	private var stayUpScanMode: String? = null
 
 	/**
+	 * Up for Good 0.4.0: the second ring the scanner was started for
+	 * (StayUp.reRingWindow at that moment), or 0. Sent with the result, so that
+	 * an old result cannot stop a newer ring.
+	 */
+	private var stayUpScanFor: Long = 0
+
+	/**
 	 * Up for Good: the code scanner. When it comes back with the right code,
 	 * the alarm is dismissed through the service, which opens or closes the
 	 * stay-up window.
@@ -209,7 +217,10 @@ class NacActiveAlarmActivity
 				else -> null
 			}
 
+			val scanFor = stayUpScanFor
+
 			stayUpScanMode = null
+			stayUpScanFor = 0
 
 			if ((result.resultCode == RESULT_OK) && (mode != null) && (mode == asked))
 			{
@@ -219,7 +230,8 @@ class NacActiveAlarmActivity
 				// Typing the sentence in place of the outside code is "not today"
 				// in place of the inside code it stops the alarm and is noted
 				NacActiveAlarmService.dismissAlarmServiceWithCode(this, alarm,
-					outside = outside, notToday = outside && typed, typed = typed && !outside)
+					outside = outside, notToday = outside && typed, window = scanFor,
+					typed = typed && !outside)
 			}
 		}
 
@@ -345,6 +357,10 @@ class NacActiveAlarmActivity
 
 		// Set the alarm from the bundle
 		setAlarm(savedInstanceState)
+
+		// Up for Good 0.4.0: the scan under way, if the screen was made again
+		stayUpScanMode = savedInstanceState?.getString(STATE_STAY_UP_SCAN_MODE)
+		stayUpScanFor = savedInstanceState?.getLong(STATE_STAY_UP_SCAN_FOR) ?: 0
 
 		// Setup
 		requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -501,6 +517,11 @@ class NacActiveAlarmActivity
 		{
 			outState.putParcelable(NacBundle.ALARM_PARCEL_NAME, alarm)
 		}
+
+		// Up for Good 0.4.0: a scan under way answers for the ring it was
+		// started for, even if this screen is made again meanwhile
+		outState.putString(STATE_STAY_UP_SCAN_MODE, stayUpScanMode)
+		outState.putLong(STATE_STAY_UP_SCAN_FOR, stayUpScanFor)
 	}
 
 
@@ -597,21 +618,28 @@ class NacActiveAlarmActivity
 		// An alarm carried over from an earlier version never waits for an NFC tag
 		alarm?.shouldUseNfc = false
 
+		// Up for Good 0.4.0: the room runs on behind transparent bars. After
+		// requestWindowFeature, which must come before the content is set
+		ufgEdgeToEdge(this)
 		setContentView(R.layout.ufg_ring)
 
 		layoutHandler = StayUpRingLayoutHandler(this, alarm, onAlarmActionListener, stayUpGate,
 			onScan = { mode ->
 				stayUpScanMode = mode
+				stayUpScanFor = StayUp.reRingWindow
 				stayUpScanLauncher.launch(StayUpScanActivity.intent(this, mode))
 			},
 			onTyped = {
 				NacActiveAlarmService.dismissAlarmServiceWithCode(this, alarm,
-					outside = false, notToday = false, typed = true)
+					outside = false, notToday = false, window = StayUp.reRingWindow, typed = true)
 			},
 			onNotToday = {
+				// Up for Good 0.4.0: the ring "not today" was opened for
+				val notTodayFor = StayUp.reRingWindow
+
 				showNotTodayDialog(this) {
 					NacActiveAlarmService.dismissAlarmServiceWithCode(this, alarm,
-						outside = true, notToday = true)
+						outside = true, notToday = true, window = notTodayFor)
 				}
 			})
 	}
@@ -793,6 +821,13 @@ class NacActiveAlarmActivity
 		 * Stop the activity action.
 		 */
 		private const val ACTION_STOP_ACTIVITY = "com.nfcalarmclock.ACTION_STOP_ALARM_ACTIVITY"
+
+		/**
+		 * Up for Good 0.4.0: keys of the scanner's mode and the ring it was
+		 * started for, kept when the screen is made again.
+		 */
+		private const val STATE_STAY_UP_SCAN_MODE = "stay_up_scan_mode"
+		private const val STATE_STAY_UP_SCAN_FOR = "stay_up_scan_for"
 
 		/**
 		 * Create an intent that will be used to start the Alarm activity.

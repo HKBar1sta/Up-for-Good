@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: ids the light's views look for, and a tag. GPL-3.0-or-later. -->
+<resources>
+	<item name="ufg_door" type="id" />
+	<item name="ufg_door_leaf" type="id" />
+	<item name="ufg_door_open" type="id" />
+	<item name="ufg_tag_padding" type="id" />
+	<!-- Outside: the view whose top is the ground line -->
+	<item name="ufg_ground" type="id" />
+</resources>

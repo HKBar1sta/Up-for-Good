@@ -1,19 +1,72 @@
-<?xml version="1.0" ?>
-<!-- Up for Good: about, licence and credits. GPL-3.0-or-later. -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/ufg_ground" android:fillViewport="true" android:fitsSystemWindows="true">
-	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="18dp" android:paddingBottom="24dp">
-		<TextView style="@style/Ufg.Back" android:id="@+id/ufg_about_back" android:text="@string/ufg_back_home"/>
-		<TextView style="@style/Ufg.Serif.Headline" android:text="@string/ufg_nav" android:textSize="36sp"/>
-		<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_about_version" android:layout_marginTop="4dp" android:textSize="13.5sp"/>
-		<View style="@style/Ufg.Rule" android:layout_marginTop="14dp"/>
-		<TextView style="@style/Ufg.Body" android:text="@string/ufg_about_what" android:layout_marginTop="16dp"/>
-		<TextView style="@style/Ufg.Body" android:text="@string/ufg_about_licence" android:layout_marginTop="14dp"/>
-		<TextView style="@style/Ufg.Body" android:text="@string/ufg_about_fork" android:layout_marginTop="14dp"/>
-		<TextView style="@style/Ufg.Body" android:id="@+id/ufg_about_source" android:layout_marginTop="14dp" android:textIsSelectable="true"/>
-		<TextView style="@style/Ufg.Body" android:text="@string/ufg_about_parts" android:layout_marginTop="14dp"/>
-		<TextView style="@style/Ufg.Key" android:id="@+id/ufg_about_gpl" android:text="@string/ufg_about_gpl" android:layout_marginTop="20dp"/>
-		<TextView style="@style/Ufg.Key" android:id="@+id/ufg_about_apache" android:text="@string/ufg_about_apache" android:layout_marginTop="10dp"/>
-		<TextView style="@style/Ufg.Key" android:id="@+id/ufg_about_ofl_serif" android:text="@string/ufg_about_ofl_serif" android:layout_marginTop="10dp"/>
-		<TextView style="@style/Ufg.Key" android:id="@+id/ufg_about_ofl_sans" android:text="@string/ufg_about_ofl_sans" android:layout_marginTop="10dp"/>
-	</LinearLayout>
-</ScrollView>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: About (design/mockups/diary.html, "about"): a room with no door, lit from a
+     doorway off screen; the paragraphs lie on the wall, with no pane. The licences packed into the
+     app are rows that open, each with the small mark. GPL-3.0-or-later. -->
+<com.nfcalarmclock.stayup.UfgRoomLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:id="@+id/ufg_about_root"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	app:ufgRoomKind="side">
+
+	<ScrollView
+		android:id="@+id/ufg_about_scroll"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent"
+		android:fillViewport="true"
+		android:overScrollMode="never">
+
+		<com.nfcalarmclock.stayup.UfgColumnLayout
+			android:id="@+id/ufg_about_column"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_gravity="center_horizontal"
+			android:orientation="vertical"
+			android:paddingStart="@dimen/ufg_margin"
+			android:paddingEnd="@dimen/ufg_margin"
+			android:paddingTop="@dimen/ufg_s8"
+			android:paddingBottom="@dimen/ufg_s32">
+
+			<TextView style="@style/Ufg.T.Back" android:id="@+id/ufg_about_back" android:text="@string/ufg_back_home" />
+			<TextView style="@style/Ufg.T.Title" android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:layout_marginTop="@dimen/ufg_s8" android:text="@string/ufg_nav"
+				android:accessibilityHeading="true" tools:ignore="UnusedAttribute" />
+			<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_about_version" android:layout_width="wrap_content"
+				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4" tools:text="Version 0.4.0" />
+			<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:layout_marginTop="@dimen/ufg_s16" android:text="@string/ufg_about_what" />
+
+			<!-- Run 3 puts "Show the guide again" here, with the first-run guide -->
+
+			<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:layout_marginTop="@dimen/ufg_s24" android:text="@string/ufg_about_licence" />
+			<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:layout_marginTop="@dimen/ufg_s16" android:text="@string/ufg_about_fork" />
+			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_about_source" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s16" android:textIsSelectable="true" />
+			<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:layout_marginTop="@dimen/ufg_s16" android:text="@string/ufg_about_parts" />
+
+			<LinearLayout android:id="@+id/ufg_about_licences" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s8" android:orientation="vertical">
+				<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_about_gpl" android:layout_width="match_parent"
+					android:layout_height="wrap_content" android:minHeight="@dimen/ufg_tap" android:gravity="center_vertical"
+					android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
+					android:drawablePadding="@dimen/ufg_s16" android:text="@string/ufg_about_gpl" />
+				<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_about_apache" android:layout_width="match_parent"
+					android:layout_height="wrap_content" android:minHeight="@dimen/ufg_tap" android:gravity="center_vertical"
+					android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
+					android:drawablePadding="@dimen/ufg_s16" android:text="@string/ufg_about_apache" />
+				<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_about_ofl_serif" android:layout_width="match_parent"
+					android:layout_height="wrap_content" android:minHeight="@dimen/ufg_tap" android:gravity="center_vertical"
+					android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
+					android:drawablePadding="@dimen/ufg_s16" android:text="@string/ufg_about_ofl_serif" />
+				<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_about_ofl_sans" android:layout_width="match_parent"
+					android:layout_height="wrap_content" android:minHeight="@dimen/ufg_tap" android:gravity="center_vertical"
+					android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
+					android:drawablePadding="@dimen/ufg_s16" android:text="@string/ufg_about_ofl_sans" />
+			</LinearLayout>
+		</com.nfcalarmclock.stayup.UfgColumnLayout>
+	</ScrollView>
+</com.nfcalarmclock.stayup.UfgRoomLayout>

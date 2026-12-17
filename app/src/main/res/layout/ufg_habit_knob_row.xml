@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: one habit on this morning's list, outside or in the open doorway
+     on the main screen: its plain ring, its name, and for a habit with its own code the
+     line that says how it is ticked and "Scan". GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:minHeight="@dimen/ufg_row_tight"
+	android:orientation="horizontal"
+	android:gravity="center_vertical"
+	android:background="?attr/selectableItemBackground"
+	android:clickable="true"
+	android:focusable="true">
+	<com.nfcalarmclock.stayup.UfgKnobView android:id="@+id/ufg_knob"
+		android:layout_width="@dimen/ufg_knob" android:layout_height="@dimen/ufg_knob"
+		android:importantForAccessibility="no" />
+	<LinearLayout android:id="@+id/ufg_habit_words" android:layout_width="0dp"
+		android:layout_height="wrap_content" android:layout_weight="1"
+		android:layout_marginStart="@dimen/ufg_s16" android:orientation="vertical">
+		<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_knob_name"
+			android:layout_width="match_parent" />
+		<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_knob_where"
+			android:layout_width="match_parent" android:textColor="@color/ufg_quiet_out"
+			android:visibility="gone" />
+	</LinearLayout>
+	<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_habit_scan"
+		android:layout_width="wrap_content" android:layout_height="wrap_content"
+		android:layout_marginStart="@dimen/ufg_s16" android:background="@drawable/ufg_pill_key_out"
+		android:text="@string/ufg_habit_scan" android:clickable="false" android:focusable="false"
+		android:importantForAccessibility="no" android:visibility="gone" />
+</LinearLayout>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: this morning's list in the open doorway on the main screen, in
+     the outside tones; the same ids as ufg_morning, for UfgMorningPart. GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	android:id="@+id/ufg_main_morning"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:layout_marginTop="@dimen/ufg_s24"
+	android:orientation="vertical">
+	<LinearLayout android:id="@+id/ufg_morning_rows" android:layout_width="match_parent"
+		android:layout_height="wrap_content" android:orientation="vertical" />
+	<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_morning_closing"
+		android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s12"
+		android:text="@string/ufg_morning_closing" android:visibility="gone" />
+	<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_morning_done"
+		android:layout_width="wrap_content" android:layout_height="wrap_content"
+		android:layout_marginTop="@dimen/ufg_s12" android:layout_marginBottom="@dimen/ufg_s8"
+		android:minWidth="96dp" android:background="@drawable/ufg_pill_key_out"
+		android:text="@string/ufg_morning_done" android:visibility="gone" />
+</LinearLayout>

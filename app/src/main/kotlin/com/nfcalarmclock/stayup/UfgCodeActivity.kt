@@ -18,9 +18,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import com.nfcalarmclock.R
 import com.nfcalarmclock.log.NacLog
 
@@ -34,10 +33,13 @@ private fun slotOf(intent: Intent): StayUpSlot
 }
 
 /**
- * One code: where it is, a test, and the two ways to change it.
+ * One code: where it is, its printed sheet, a test, and the two ways to
+ * change it (design/mockups/codes.html).
  *
  * Nothing here can be changed while a window is open or an alarm is ringing:
- * the outside code cannot be swapped for a nearer one at 7:35.
+ * the outside code cannot be swapped for a nearer one at 7:35. The page shows
+ * so before anything is tried: every control that cannot be used is drawn
+ * unavailable, and the reason stands in front at the foot.
  */
 class UfgCodeActivity
 	: AppCompatActivity()
@@ -45,9 +47,21 @@ class UfgCodeActivity
 
 	private lateinit var store: StayUpStore
 	private lateinit var slot: StayUpSlot
+	private lateinit var room: UfgRoomLayout
 
 	/** The code the description field was last filled for. */
 	private var shownHash = ""
+
+	/** A pairing refused, said on the page until the next try. */
+	private var problem = 0
+
+	/**
+	 * The line at the foot, over the keys: "Paired.", or a code just removed
+	 * with "Undo". Each stands a few seconds, with no countdown. What was
+	 * removed is kept by the line's key alone: if the page goes, the removal
+	 * stands.
+	 */
+	private lateinit var line: UfgUndoLine
 
 	private val pairLauncher =
 		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -58,14 +72,25 @@ class UfgCodeActivity
 			if ((result.resultCode == RESULT_OK) && hash.isNotEmpty() && (mode == StayUpScanActivity.MODE_PAIR))
 			{
 				// What is typed in the field belongs to the code that was there before
-				val problem = UfgCodes.pair(this, slot, hash, text)
+				val refused = UfgCodes.pair(this, slot, hash, text)
 
 				findViewById<EditText>(R.id.ufg_code_where_field).setText(store.config.label(slot))
 				shownHash = store.config.hash(slot)
-				toast(problem ?: R.string.ufg_code_paired_now)
+				problem = refused ?: 0
+				showPaired(refused == null)
 			}
 
 			refresh()
+		}
+
+	/** Back from making a code: paired there, so say so here. */
+	private val makeLauncher =
+		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+			if ((result.resultCode == RESULT_OK)
+				&& (result.data?.getBooleanExtra(UfgMakeCodeActivity.EXTRA_PAIRED, false) == true))
+			{
+				showPaired(true)
+			}
 		}
 
 	private val testLauncher =
@@ -74,12 +99,17 @@ class UfgCodeActivity
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
 		super.onCreate(savedInstanceState)
+		ufgEdgeToEdge(this)
 		setContentView(R.layout.ufg_code)
 		store = StayUpStore(this)
 		slot = slotOf(intent)
+		room = findViewById(R.id.ufg_code_root)
+		line = UfgUndoLine(findViewById(R.id.ufg_undo_line))
 
-		findViewById<View>(R.id.ufg_code_back).setOnClickListener { finish() }
+		ufgSidePage(room, findViewById(R.id.ufg_code_column), findViewById(R.id.ufg_code_bar), withKeyboard = true)
+		ufgBackKey(this, R.id.ufg_code_back)
 		findViewById<TextView>(R.id.ufg_code_title).setText(UfgMainActivity.slotName(slot))
+		findViewById<UfgPlaceView>(R.id.ufg_code_place).isOutside = (slot != StayUpSlot.INSIDE)
 		findViewById<TextView>(R.id.ufg_code_does).setText(when (slot)
 		{
 			StayUpSlot.INSIDE -> R.string.ufg_code_inside_does
@@ -88,43 +118,56 @@ class UfgCodeActivity
 		})
 		findViewById<EditText>(R.id.ufg_code_where_field).setText(store.config.label(slot))
 		shownHash = savedInstanceState?.getString(STATE_HASH) ?: store.config.hash(slot)
+		problem = savedInstanceState?.getInt(STATE_PROBLEM) ?: 0
 
 		findViewById<View>(R.id.ufg_code_test).setOnClickListener {
 			testLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_TEST))
 		}
-		findViewById<View>(R.id.ufg_code_scan).setOnClickListener {
-			if (isLocked())
-			{
-				toast(R.string.ufg_setup_locked)
-			}
-			else
-			{
+
+		// The two ways to change it stand in three places, by state: beside the
+		// sheet, under a code the person had, and at the foot when none is paired
+		val sheet = findViewById<View>(R.id.ufg_code_sheet)
+		val unpaired = findViewById<View>(R.id.ufg_code_unpaired)
+
+		for (key in listOf(sheet.findViewById(R.id.ufg_sheet_scan), findViewById(R.id.ufg_code_had_scan),
+			findViewById<View>(R.id.ufg_code_first_scan)))
+		{
+			key.setOnClickListener { scanOwn() }
+		}
+
+		for (key in listOf(sheet.findViewById(R.id.ufg_sheet_make), findViewById(R.id.ufg_code_had_make),
+			findViewById<View>(R.id.ufg_code_first_make)))
+		{
+			key.setOnClickListener {
 				saveLabel()
-				pairLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_PAIR))
+				clearProblem()
+				makeLauncher.launch(UfgMakeCodeActivity.intent(this, slot))
 			}
 		}
-		findViewById<View>(R.id.ufg_code_make).setOnClickListener {
-			saveLabel()
-			startActivity(UfgMakeCodeActivity.intent(this, slot))
+
+		unpaired.findViewById<View>(R.id.ufg_sheet_scan).visibility = View.GONE
+		unpaired.findViewById<View>(R.id.ufg_sheet_make).visibility = View.GONE
+		unpaired.findViewById<View>(R.id.ufg_sheet_paper).visibility = View.GONE
+		unpaired.findViewById<View>(R.id.ufg_sheet_kind).visibility = View.GONE
+		unpaired.findViewById<TextView>(R.id.ufg_sheet_none).apply {
+			setText(R.string.ufg_code_not_paired)
+			visibility = View.VISIBLE
 		}
+		unpaired.findViewById<TextView>(R.id.ufg_sheet_says).apply {
+			setText(R.string.ufg_code_unpaired_note)
+			visibility = View.VISIBLE
+		}
+
 		findViewById<View>(R.id.ufg_code_wait_less).setOnClickListener { changeWait(-1) }
 		findViewById<View>(R.id.ufg_code_wait_more).setOnClickListener { changeWait(1) }
-		findViewById<View>(R.id.ufg_code_remove).setOnClickListener {
-			AlertDialog.Builder(this)
-				.setMessage(R.string.ufg_code_remove_ask)
-				.setPositiveButton(R.string.ufg_code_remove) { _, _ ->
-					if (!UfgCodes.remove(this, slot))
-					{
-						toast(R.string.ufg_setup_locked)
-					}
-
-					findViewById<EditText>(R.id.ufg_code_where_field).setText("")
-					shownHash = store.config.hash(slot)
-					refresh()
-				}
-				.setNegativeButton(R.string.ufg_not_today_back, null)
-				.show()
+		findViewById<View>(R.id.ufg_code_backup_row).setOnClickListener {
+			startActivity(intent(this, StayUpSlot.BACKUP))
 		}
+		findViewById<ImageView>(R.id.ufg_code_backup_mark).setImageDrawable(
+			UfgMarkDrawable(this, ufgColor(this, R.color.ufg_ctl)))
+		findViewById<UfgPlaceView>(R.id.ufg_code_backup_place).isOutside = true
+
+		findViewById<View>(R.id.ufg_code_remove).setOnClickListener { removeCode() }
 	}
 
 	override fun onResume()
@@ -151,13 +194,108 @@ class UfgCodeActivity
 		saveLabel()
 	}
 
+	override fun onStop()
+	{
+		super.onStop()
+
+		// The page is left: an offer of "Undo" ends, and the removal stands
+		line.hide()
+	}
+
+	override fun onDestroy()
+	{
+		line.hide()
+		super.onDestroy()
+	}
+
 	override fun onSaveInstanceState(outState: Bundle)
 	{
 		super.onSaveInstanceState(outState)
 		outState.putString(STATE_HASH, shownHash)
+		outState.putInt(STATE_PROBLEM, problem)
 	}
 
 	private fun isLocked(): Boolean = store.window.isOpen || StayUp.isRinging
+
+	/** Pair a code the person already has, or a sheet printed earlier. */
+	private fun scanOwn()
+	{
+		if (isLocked())
+		{
+			refresh()
+			return
+		}
+
+		saveLabel()
+		clearProblem()
+		pairLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_PAIR))
+	}
+
+	private fun clearProblem()
+	{
+		problem = 0
+		refresh()
+	}
+
+	/** "Paired." at the foot, over the keys; it goes by itself. */
+	private fun showPaired(show: Boolean)
+	{
+		if (show)
+		{
+			// The page has its panes again: the line takes a pane's width
+			line.asPane(true)
+			line.show(R.string.ufg_code_paired_now, forMs = PAIRED_SHOWS_MS)
+		}
+		else
+		{
+			line.hide()
+		}
+	}
+
+	/**
+	 * "Remove this code" acts at once, and the line at the foot offers
+	 * "Undo" for a few seconds. Refused, as before, while the page is locked.
+	 */
+	private fun removeCode()
+	{
+		// What is typed for where it is goes with it, and comes back with it
+		saveLabel()
+
+		val removed = UfgCodes.remove(this, slot)
+
+		if (removed == null)
+		{
+			toast(R.string.ufg_setup_locked)
+			refresh()
+			return
+		}
+
+		findViewById<EditText>(R.id.ufg_code_where_field).setText("")
+		shownHash = store.config.hash(slot)
+		problem = 0
+
+		// The page has no pane now: the line takes the main screen's width
+		line.asPane(false)
+		line.show(if (slot == StayUpSlot.BACKUP) R.string.ufg_code_removed_backup else R.string.ufg_code_removed_inside,
+			undo = { restoreCode(removed) })
+		refresh()
+	}
+
+	/** "Undo": the same code back in its place, if nothing has taken it. */
+	private fun restoreCode(removed: StayUpSlotCode)
+	{
+		val refusal = UfgCodes.restore(this, slot, removed)
+
+		problem = refusal?.let { undoRefusalText(it) } ?: 0
+
+		if (refusal == null)
+		{
+			findViewById<EditText>(R.id.ufg_code_where_field).setText(removed.label)
+			shownHash = store.config.hash(slot)
+		}
+
+		refresh()
+	}
 
 	/**
 	 * How long the alarm rings before typing may stand in for this code.
@@ -165,13 +303,11 @@ class UfgCodeActivity
 	 */
 	private fun changeWait(by: Int)
 	{
-		if (isLocked())
+		if (!isLocked())
 		{
-			toast(R.string.ufg_setup_locked)
-			return
+			store.typingWaitMinutes = store.typingWaitMinutes + by
 		}
 
-		store.typingWaitMinutes = store.typingWaitMinutes + by
 		refresh()
 	}
 
@@ -194,38 +330,100 @@ class UfgCodeActivity
 	{
 		val config = store.config
 		val paired = config.hash(slot).isNotEmpty()
+		val made = config.text(slot).isNotEmpty()
 		val locked = isLocked()
+		val sheet = findViewById<View>(R.id.ufg_code_sheet)
+		val wait = store.typingWaitMinutes
 
-		findViewById<View>(R.id.ufg_code_locked).visibility = if (locked) View.VISIBLE else View.GONE
-		findViewById<View>(R.id.ufg_code_paired_section).visibility = if (paired) View.VISIBLE else View.GONE
+		findViewById<TextView>(R.id.ufg_code_problem).apply {
+			if (problem != 0) setText(problem)
+			visibility = if (problem != 0) View.VISIBLE else View.GONE
+		}
+
+		// Paired: where it is, and its sheet or why there is none
+		findViewById<View>(R.id.ufg_code_where_pane).visibility = if (paired) View.VISIBLE else View.GONE
+		findViewById<View>(R.id.ufg_code_unpaired).visibility = if (paired) View.GONE else View.VISIBLE
 		findViewById<View>(R.id.ufg_code_where_field).isEnabled = !locked
-		findViewById<TextView>(R.id.ufg_code_kind).setText(
-			if (config.text(slot).isNotEmpty()) R.string.ufg_code_kind_made else R.string.ufg_code_kind_other)
-		findViewById<TextView>(R.id.ufg_code_change_label).setText(
-			if (paired) R.string.ufg_code_change else R.string.ufg_code_set)
-		findViewById<View>(R.id.ufg_code_remove).visibility =
-			if (paired && !locked && (slot != StayUpSlot.OUTSIDE)) View.VISIBLE else View.GONE
+		sheet.visibility = if (paired && made) View.VISIBLE else View.GONE
+		findViewById<View>(R.id.ufg_code_had).visibility = if (paired && !made) View.VISIBLE else View.GONE
 
-		findViewById<View>(R.id.ufg_code_wait_section).visibility =
+		if (paired && made)
+		{
+			val text = config.text(slot)
+
+			sheet.findViewById<ImageView>(R.id.ufg_sheet_qr).setImageBitmap(
+				UfgCodes.bitmap(text, resources.getDimensionPixelSize(R.dimen.ufg_sheet_qr_small)))
+			sheet.findViewById<TextView>(R.id.ufg_sheet_name).text =
+				StayUpLogic.subtitleOf(text) ?: config.label(slot)
+			sheet.findViewById<TextView>(R.id.ufg_sheet_kind).setText(R.string.ufg_code_kind_made)
+		}
+
+		for (id in listOf(R.id.ufg_code_had_scan, R.id.ufg_code_had_make, R.id.ufg_code_first_scan,
+			R.id.ufg_code_first_make))
+		{
+			findViewById<View>(id).isEnabled = !locked
+		}
+
+		sheet.findViewById<View>(R.id.ufg_sheet_scan).isEnabled = !locked
+		sheet.findViewById<View>(R.id.ufg_sheet_make).isEnabled = !locked
+
+		// The wait before typing, for a paired inside code; an end that goes no further is unavailable
+		findViewById<View>(R.id.ufg_code_wait_pane).visibility =
 			if ((slot == StayUpSlot.INSIDE) && paired) View.VISIBLE else View.GONE
-		findViewById<TextView>(R.id.ufg_code_wait).text =
-			getString(R.string.ufg_alarm_minutes, store.typingWaitMinutes)
+		findViewById<TextView>(R.id.ufg_code_wait).apply {
+			text = getString(R.string.ufg_alarm_minutes, wait)
+			setTextColor(ufgColor(context, if (locked) R.color.ufg_quiet else R.color.ufg_ink))
+		}
+		findViewById<TextView>(R.id.ufg_code_wait_label).setTextColor(
+			ufgColor(this, if (locked) R.color.ufg_quiet else R.color.ufg_ink))
+		findViewById<View>(R.id.ufg_code_wait_less).isEnabled =
+			!locked && (StayUpLogic.clampTypingWait(wait - 1) != wait)
+		findViewById<View>(R.id.ufg_code_wait_more).isEnabled =
+			!locked && (StayUpLogic.clampTypingWait(wait + 1) != wait)
 
 		// The backup code hangs off the outside code
-		val backup = findViewById<View>(R.id.ufg_code_backup_section)
+		val backup = findViewById<View>(R.id.ufg_code_backup_row)
 
 		if ((slot == StayUpSlot.OUTSIDE) && paired)
 		{
-			val holder = findViewById<LinearLayout>(R.id.ufg_code_backup_holder)
+			val where = config.label(StayUpSlot.BACKUP)
+			val words = when
+			{
+				config.backupHash.isEmpty() -> getString(R.string.ufg_code_not_paired)
+				where.isNotBlank() -> where
+				else -> getString(R.string.ufg_code_no_place)
+			}
 
-			holder.removeAllViews()
-			holder.addView(UfgMainActivity.codeRow(this, holder, config, StayUpSlot.BACKUP))
+			findViewById<TextView>(R.id.ufg_code_backup_where).text = words
+			backup.contentDescription = getString(R.string.ufg_code_backup) + ", " + words
 			backup.visibility = View.VISIBLE
 		}
 		else
 		{
 			backup.visibility = View.GONE
 		}
+
+		// The keys at the foot: with none paired, the two ways to pair; else the
+		// test, and removing (the outside code can be replaced, not removed)
+		findViewById<View>(R.id.ufg_code_acts).visibility = if (paired) View.VISIBLE else View.GONE
+		findViewById<View>(R.id.ufg_code_first_scan).visibility = if (paired) View.GONE else View.VISIBLE
+		findViewById<View>(R.id.ufg_code_first_make).visibility = if (paired) View.GONE else View.VISIBLE
+
+		val canRemove = slot != StayUpSlot.OUTSIDE
+		val test = findViewById<TextView>(R.id.ufg_code_test)
+
+		findViewById<TextView>(R.id.ufg_code_remove).apply {
+			visibility = if (canRemove) View.VISIBLE else View.GONE
+			isEnabled = !locked
+			typeface = ResourcesCompat.getFont(context, if (locked) R.font.ufg_sans else R.font.ufg_sans_medium)
+		}
+		test.layoutParams = (test.layoutParams as LinearLayout.LayoutParams).apply {
+			width = if (canRemove) LinearLayout.LayoutParams.WRAP_CONTENT else 0
+			weight = if (canRemove) 0f else 1f
+		}
+
+		findViewById<View>(R.id.ufg_code_locked).visibility = if (locked) View.VISIBLE else View.GONE
+		ufgBarFront(room, findViewById(R.id.ufg_code_bar), locked, footDp = 32)
 	}
 
 	private fun toast(message: Int)
@@ -236,6 +434,10 @@ class UfgCodeActivity
 	companion object
 	{
 		private const val STATE_HASH = "shown_hash"
+		private const val STATE_PROBLEM = "problem"
+
+		/** How long "Paired." stands at the foot. */
+		private const val PAIRED_SHOWS_MS = 4000L
 
 		fun intent(context: Context, slot: StayUpSlot): Intent
 		{
@@ -264,6 +466,9 @@ class UfgMakeCodeActivity
 	private var tag = ""
 	private var centimetres = 10
 
+	/** A sheet scanned to pair was refused: said on the page until the next try. */
+	private var problem = 0
+
 	private val pairLauncher =
 		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
 			val hash = result.data?.getStringExtra(StayUpScanActivity.EXTRA_HASH) ?: ""
@@ -271,20 +476,37 @@ class UfgMakeCodeActivity
 			val mode = result.data?.getStringExtra(StayUpScanActivity.EXTRA_MODE)
 			val slot = slot
 
-			if ((result.resultCode == RESULT_OK) && hash.isNotEmpty() && (mode == StayUpScanActivity.MODE_PAIR))
+			if ((result.resultCode == RESULT_OK) && (mode == StayUpScanActivity.MODE_PAIR)
+				&& (result.data?.getBooleanExtra(StayUpScanActivity.EXTRA_WRONG, false) == true))
 			{
-				val problem = when
+				// Another sheet than the one on this page: nothing changes
+				problem = R.string.ufg_make_wrong_sheet
+				show()
+			}
+			else if ((result.resultCode == RESULT_OK) && hash.isNotEmpty() && (mode == StayUpScanActivity.MODE_PAIR))
+			{
+				val refused = when
 				{
 					habitId > 0 -> UfgCodes.pairHabit(this, habitId, hash, text)
 					slot != null -> UfgCodes.pair(this, slot, hash, text)
 					else -> R.string.ufg_habit_gone
 				}
 
-				toast(problem ?: R.string.ufg_code_paired_now)
-
-				if ((problem == null) || (problem == R.string.ufg_habit_gone))
+				// Paired: the page this was opened from says so
+				if (refused == null)
 				{
+					setResult(RESULT_OK, Intent().putExtra(EXTRA_PAIRED, true))
 					finish()
+				}
+				else if (refused == R.string.ufg_habit_gone)
+				{
+					toast(refused)
+					finish()
+				}
+				else
+				{
+					problem = refused
+					show()
 				}
 			}
 		}
@@ -292,6 +514,7 @@ class UfgMakeCodeActivity
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
 		super.onCreate(savedInstanceState)
+		ufgEdgeToEdge(this)
 		setContentView(R.layout.ufg_make)
 		store = StayUpStore(this)
 
@@ -312,7 +535,15 @@ class UfgMakeCodeActivity
 
 		val field = findViewById<EditText>(R.id.ufg_make_subtitle)
 
-		findViewById<View>(R.id.ufg_make_back).setOnClickListener { finish() }
+		ufgSidePage(findViewById(R.id.ufg_make_root), findViewById(R.id.ufg_make_column),
+			findViewById(R.id.ufg_make_bar), withKeyboard = true)
+
+		// The back key names the page it returns to
+		val place = slot
+
+		findViewById<TextView>(R.id.ufg_make_back).text =
+			if (place == null) habit?.name ?: "" else getString(UfgMainActivity.slotName(place))
+		ufgBackKey(this, R.id.ufg_make_back)
 		findViewById<TextView>(R.id.ufg_make_title).setText(when (slot)
 		{
 			StayUpSlot.INSIDE -> R.string.ufg_make_inside
@@ -348,6 +579,7 @@ class UfgMakeCodeActivity
 		}
 
 		centimetres = savedInstanceState?.getInt(STATE_SIZE) ?: 10
+		problem = savedInstanceState?.getInt(STATE_PROBLEM) ?: 0
 
 		field.addTextChangedListener(object : TextWatcher
 		{
@@ -367,23 +599,6 @@ class UfgMakeCodeActivity
 			}
 		}
 
-		findViewById<View>(R.id.ufg_make_print).setOnClickListener { print() }
-		findViewById<View>(R.id.ufg_make_pair).setOnClickListener {
-			if (subtitle().isEmpty())
-			{
-				toast(R.string.ufg_make_need_subtitle)
-			}
-			// A habit's code is not locked: nothing rides on it
-			else if ((slot != null) && (store.window.isOpen || StayUp.isRinging))
-			{
-				toast(R.string.ufg_setup_locked)
-			}
-			else
-			{
-				setDraft(text())
-				pairLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_PAIR, text()))
-			}
-		}
 		findViewById<View>(R.id.ufg_make_new).setOnClickListener {
 			tag = StayUpLogic.newTag()
 			show()
@@ -400,6 +615,7 @@ class UfgMakeCodeActivity
 		{
 			outState.putString(STATE_TEXT, text())
 			outState.putInt(STATE_SIZE, centimetres)
+			outState.putInt(STATE_PROBLEM, problem)
 		}
 	}
 
@@ -434,25 +650,64 @@ class UfgMakeCodeActivity
 	/** What the code holds. */
 	private fun text(): String = StayUpLogic.payload(subtitle(), kindLine())
 
+	/** Start the scan that pairs the printed sheet. */
+	private fun scanSheet()
+	{
+		if (subtitle().isEmpty())
+		{
+			toast(R.string.ufg_make_need_subtitle)
+		}
+		// A habit's code is not locked: nothing rides on it
+		else if ((slot != null) && (store.window.isOpen || StayUp.isRinging))
+		{
+			toast(R.string.ufg_setup_locked)
+		}
+		else
+		{
+			problem = 0
+			setDraft(text())
+			show()
+			pairLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_PAIR, text()))
+		}
+	}
+
 	private fun show()
 	{
-		val pixels = (140 * resources.displayMetrics.density).toInt()
+		val text = text()
+		val printed = UfgMakeLogic.printed(draft(), text)
+		val first = findViewById<TextView>(R.id.ufg_make_first)
+		val second = findViewById<TextView>(R.id.ufg_make_second)
 
-		findViewById<ImageView>(R.id.ufg_make_qr).setImageBitmap(UfgCodes.bitmap(text(), pixels))
+		findViewById<ImageView>(R.id.ufg_make_qr).setImageBitmap(
+			UfgCodes.bitmap(text, resources.getDimensionPixelSize(R.dimen.ufg_sheet_qr_large)))
 		findViewById<TextView>(R.id.ufg_make_sheet_subtitle).text = subtitle()
 		findViewById<TextView>(R.id.ufg_make_reads_1).text = subtitle()
 		findViewById<TextView>(R.id.ufg_make_reads_2).text = kindLine()
+		findViewById<TextView>(R.id.ufg_make_problem).apply {
+			if (problem != 0) setText(problem)
+			visibility = if (problem != 0) View.VISIBLE else View.GONE
+		}
 
 		for ((id, size) in SIZES)
 		{
-			val on = (size == centimetres)
+			ufgChoose(findViewById(id), size == centimetres)
+		}
 
-			findViewById<TextView>(id).apply {
-				setBackgroundResource(if (on) R.drawable.ufg_seg_on else 0)
-				setTextColor(ContextCompat.getColor(context, if (on) R.color.ufg_text else R.color.ufg_quiet))
-				paint.isFakeBoldText = on
-				isSelected = on
-			}
+		// Once this code has gone to the print screen, scanning its sheet is
+		// the next step, and printing again the other
+		if (printed)
+		{
+			first.setText(R.string.ufg_make_print_again)
+			first.setOnClickListener { print() }
+			second.setText(R.string.ufg_make_pair)
+			second.setOnClickListener { scanSheet() }
+		}
+		else
+		{
+			first.setText(R.string.ufg_make_pair)
+			first.setOnClickListener { scanSheet() }
+			second.setText(R.string.ufg_make_print)
+			second.setOnClickListener { print() }
 		}
 	}
 
@@ -465,8 +720,11 @@ class UfgMakeCodeActivity
 		}
 
 		// From here on this is the code on paper: keep it, so that the sheet
-		// can still be paired, or printed again, after the app has been closed
+		// can still be paired, or printed again, after the app has been closed;
+		// and "Print again" stands, whatever the print screen does
 		setDraft(text())
+		problem = 0
+		show()
 
 		try
 		{
@@ -493,6 +751,10 @@ class UfgMakeCodeActivity
 	{
 		private const val STATE_TEXT = "text"
 		private const val STATE_SIZE = "size"
+		private const val STATE_PROBLEM = "problem"
+
+		/** In the result: the code made here was paired. */
+		const val EXTRA_PAIRED = "paired"
 		private val SIZES = listOf(
 			R.id.ufg_make_size_a to 7,
 			R.id.ufg_make_size_b to 10,
@@ -509,5 +771,17 @@ class UfgMakeCodeActivity
 			return Intent(context, UfgMakeCodeActivity::class.java).putExtra(EXTRA_HABIT, habitId)
 		}
 	}
+
+}
+
+/** The making page's rules, kept apart so that they can be tested. */
+object UfgMakeLogic
+{
+
+	/**
+	 * The code on the page has gone to the print screen: it is the draft kept
+	 * when printing (or when its sheet was scanned), unchanged since.
+	 */
+	fun printed(draft: String, text: String): Boolean = draft.isNotEmpty() && (draft == text)
 
 }

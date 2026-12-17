@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: adding a habit, on a sheet in front of the habits page
+     (design/mockups/habits.html, "dialog-add-habit"): the suggestions not chosen yet and
+     "Something else", each a row that opens; "Go back" changes nothing. GPL-3.0-or-later. -->
+<com.nfcalarmclock.stayup.UfgColumnLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:layout_gravity="center_horizontal"
+	android:orientation="vertical"
+	android:paddingStart="@dimen/ufg_margin"
+	android:paddingEnd="@dimen/ufg_margin"
+	android:paddingTop="@dimen/ufg_s24"
+	android:paddingBottom="@dimen/ufg_s16">
+	<TextView style="@style/Ufg.T.Name" android:layout_width="match_parent" android:layout_height="wrap_content"
+		android:text="@string/ufg_habits_add_title" android:accessibilityHeading="true"
+		tools:ignore="UnusedAttribute" />
+	<LinearLayout android:id="@+id/ufg_habit_add_list" android:layout_width="match_parent"
+		android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s8"
+		android:orientation="vertical" />
+	<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_habit_add_back"
+		android:layout_width="wrap_content" android:layout_height="wrap_content"
+		android:layout_gravity="end" android:layout_marginTop="@dimen/ufg_s16"
+		android:text="@string/ufg_not_today_back" />
+</com.nfcalarmclock.stayup.UfgColumnLayout>

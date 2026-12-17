@@ -3,150 +3,366 @@
      Added in 2026 to a fork of NFC Alarm Clock. GPL-3.0-or-later. -->
 <resources xmlns:tools="http://schemas.android.com/tools">
 
-	<color name="ufg_ground">#FBFAF7</color>
-	<color name="ufg_raised">#FFFFFF</color>
-	<color name="ufg_sunk">#F1EFEA</color>
-	<color name="ufg_line">#DEDBD3</color>
-	<color name="ufg_text">#16181D</color>
-	<color name="ufg_quiet">#5A5F6B</color>
-	<color name="ufg_mark">#1F4FBF</color>
-	<color name="ufg_onmark">#FFFFFF</color>
-	<color name="ufg_ctl">#80848E</color>
-	<!-- The faintest colour that words may have: 4.5 to 1 on every ground.
-	     ufg_ctl and ufg_line are for drawn lines and boxes only -->
-	<color name="ufg_faint">#696D77</color>
+	<!-- 0.4.0, "Inside, outside", drawn as "dim room, bright morning": the colour
+	     table of design/DESIGN.md, section 3, under the design's own names. Each has
+	     a night value in values-night/ufg_colors.xml. Two of the design's names,
+	     "ground" and "line", were already in use for another job (the old page
+	     ground and the old hairline), so they are ufg_out_ground and ufg_floor_line
+	     here. -->
+	<!-- The room -->
+	<color name="ufg_far">#8F86B5</color>
+	<color name="ufg_wall">#ADA4D0</color>
+	<color name="ufg_near">#D9E0F6</color>
+	<color name="ufg_floor_hi">#CBC4E7</color>
+	<color name="ufg_floor">#B6ABD9</color>
+	<color name="ufg_page_hi">#B7AFD8</color>
+	<color name="ufg_door_hi">#978AC2</color>
+	<color name="ufg_door_lo">#BFC0E6</color>
+	<color name="ufg_edge">#E4E7F8</color>
+	<!-- The daylight -->
+	<color name="ufg_sun">#F7FBFF</color>
+	<color name="ufg_day">#C2E1FA</color>
+	<!-- Outside -->
+	<color name="ufg_sky_hi">#84BEE6</color>
+	<color name="ufg_sky_lo">#A9D4F1</color>
+	<color name="ufg_out_ground">#EEF5FC</color>
+	<color name="ufg_out_ground_lo">#DCE9F5</color>
+	<!-- Shadow, line, glass -->
+	<color name="ufg_shade">#572E2254</color>
+	<color name="ufg_pane_shade">#422E2254</color>
+	<color name="ufg_pull">#2A2340</color>
+	<color name="ufg_floor_line">#9E1D1830</color>
+	<color name="ufg_glass">#29F8F6FF</color>
+	<color name="ufg_glass_lit">#4DF0F8FF</color>
+	<color name="ufg_glass_dense">#E6CEC8E7</color>
+	<color name="ufg_glass_edge">#FAFFFFFF</color>
+	<color name="ufg_glass_dim">#24FFFFFF</color>
+	<color name="ufg_raised">#E9E5F4</color>
+	<color name="ufg_scrim">#75241C40</color>
+	<!-- Text and controls -->
+	<color name="ufg_ink">#1D1830</color>
+	<color name="ufg_quiet">#433C5E</color>
+	<color name="ufg_quiet_out">#2C4057</color>
+	<!-- Quiet text out of the light: ink in light, where quiet would fall under 4.5:1 there -->
+	<color name="ufg_unlit">#1D1830</color>
+	<color name="ufg_hint">#433C5E</color>
+	<!-- The place marks: in light both deep, to hold 3:1 on the lilac wall -->
+	<color name="ufg_place_in">#2A2340</color>
+	<color name="ufg_place_out">#1E5890</color>
+	<color name="ufg_ctl">#4E4770</color>
+	<color name="ufg_ctl_out">#475E76</color>
+	<color name="ufg_key">#36323F</color>
+	<color name="ufg_key_text">#F1EDF7</color>
+	<color name="ufg_paper">#FFFFFF</color>
+	<!-- The same in both themes: under the camera's own picture while it starts; the
+	     corners to aim by, pale on that dark; the softer band inside a pane's lit
+	     edge (drawn in light only), white at 22% -->
+	<color name="ufg_camera_ground">#121016</color>
+	<color name="ufg_aim">#F1EDF7</color>
+	<color name="ufg_pane_inner_light">#38FFFFFF</color>
+	<!-- The system bars' icons: dark on the room's and the morning's grounds in light -->
+	<bool name="ufg_room_light_bars">true</bool>
+
 	<!-- The launcher icon keeps its own ground -->
 	<color name="ufg_indigo">#1E2547</color>
-	<color name="ufg_sheet">#FFFFFF</color>
-	<color name="ufg_sheet_ink">#16181D</color>
-	<color name="ufg_sheet_quiet">#5A5F6B</color>
-	<bool name="ufg_light_bars">true</bool>
+	<!-- The words on a printed sheet as drawn on screen: paper is pale in both themes -->
+	<color name="ufg_paper_ink">#1D1830</color>
+	<color name="ufg_paper_quiet">#3B3550</color>
 
-	<!-- The look: fine even lines, one blue for now and for the one main action,
-	     Instrument Serif for times and names, Jost for labels and keys -->
+	<!-- The look: a dim room and the daylight outside; Instrument Serif for times
+	     and names, Jost for labels and keys. Every screen draws its own room, edge
+	     to edge; the window's own ground, seen only before a screen is drawn, is
+	     the wall. -->
 	<style name="Theme.UpForGood" parent="Theme.Material3.DayNight.NoActionBar">
-		<item name="android:windowBackground">@color/ufg_ground</item>
-		<item name="android:colorBackground">@color/ufg_ground</item>
-		<item name="android:statusBarColor">@color/ufg_ground</item>
-		<item name="android:navigationBarColor">@color/ufg_ground</item>
-		<item name="android:windowLightStatusBar">@bool/ufg_light_bars</item>
-		<item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/ufg_light_bars</item>
-		<item name="colorPrimary">@color/ufg_mark</item>
-		<item name="colorOnPrimary">@color/ufg_onmark</item>
-		<item name="colorSecondary">@color/ufg_mark</item>
-		<item name="colorSurface">@color/ufg_ground</item>
-		<item name="colorOnSurface">@color/ufg_text</item>
+		<item name="android:windowBackground">@color/ufg_wall</item>
+		<item name="android:colorBackground">@color/ufg_wall</item>
+		<item name="android:statusBarColor">@color/ufg_wall</item>
+		<item name="android:navigationBarColor">@color/ufg_wall</item>
+		<item name="android:windowLightStatusBar">@bool/ufg_room_light_bars</item>
+		<item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/ufg_room_light_bars</item>
+		<item name="colorPrimary">@color/ufg_key</item>
+		<item name="colorOnPrimary">@color/ufg_key_text</item>
+		<item name="colorSecondary">@color/ufg_key</item>
+		<item name="colorSurface">@color/ufg_wall</item>
+		<item name="colorOnSurface">@color/ufg_ink</item>
 		<item name="colorSurfaceContainerHigh">@color/ufg_raised</item>
+		<item name="colorSurfaceContainerLow">@color/ufg_raised</item>
 		<item name="colorOnSurfaceVariant">@color/ufg_quiet</item>
 		<item name="colorOutline">@color/ufg_ctl</item>
-		<item name="android:textColorPrimary">@color/ufg_text</item>
+		<item name="android:textColorPrimary">@color/ufg_ink</item>
 		<item name="android:textColorSecondary">@color/ufg_quiet</item>
-		<item name="android:textColorHint">@color/ufg_faint</item>
+		<item name="android:textColorHint">@color/ufg_hint</item>
+		<item name="bottomSheetDialogTheme">@style/ThemeOverlay.UpForGood.Sheet</item>
 		<item name="android:fontFamily">@font/ufg_sans</item>
 		<item name="fontFamily">@font/ufg_sans</item>
 	</style>
 
+	<!-- A sheet in front of the room: the raised tone, square, flat (DESIGN.md, section 2) -->
+	<style name="ThemeOverlay.UpForGood.Sheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+		<item name="bottomSheetStyle">@style/Widget.UpForGood.Sheet</item>
+		<item name="android:backgroundDimAmount">0.46</item>
+	</style>
+
+	<style name="Widget.UpForGood.Sheet" parent="Widget.Material3.BottomSheet.Modal">
+		<item name="backgroundTint">@color/ufg_raised</item>
+		<item name="shapeAppearance">@style/ShapeAppearance.UpForGood.Square</item>
+		<item name="shapeAppearanceOverlay">@style/ShapeAppearance.UpForGood.Square</item>
+		<item name="elevation">0dp</item>
+	</style>
+
+	<style name="ShapeAppearance.UpForGood.Square" parent="">
+		<item name="cornerFamily">rounded</item>
+		<item name="cornerSize">0dp</item>
+	</style>
+
 	<style name="Ufg" parent="" />
 
-	<style name="Ufg.Quiet">
+	<!-- 0.4.0: the eight sizes of design/DESIGN.md, section 4, size and line
+	     height in sp. Each names its typeface twice: the theme's own fontFamily
+	     is read by AppCompat first (0.3.0's serif fix). -->
+	<style name="Ufg.T">
 		<item name="android:layout_width">wrap_content</item>
 		<item name="android:layout_height">wrap_content</item>
 		<item name="android:fontFamily">@font/ufg_sans</item>
-		<item name="android:textSize">13sp</item>
+		<item name="fontFamily">@font/ufg_sans</item>
+		<item name="android:textColor">@color/ufg_ink</item>
+		<item name="android:includeFontPadding">false</item>
+	</style>
+
+	<!-- 12: labels, at 500 with 0.03 em tracking -->
+	<style name="Ufg.T.Label">
+		<item name="android:fontFamily">@font/ufg_sans_medium</item>
+		<item name="fontFamily">@font/ufg_sans_medium</item>
+		<item name="android:textSize">12sp</item>
+		<item name="android:lineHeight" tools:targetApi="28">16sp</item>
+		<item name="lineHeight">16sp</item>
+		<item name="android:letterSpacing">0.03</item>
 		<item name="android:textColor">@color/ufg_quiet</item>
-		<item name="android:fontFeatureSettings">tnum</item>
 	</style>
 
-	<style name="Ufg.Body">
-		<item name="android:layout_width">wrap_content</item>
+	<!-- 12: notes, at 400 -->
+	<style name="Ufg.T.Note">
+		<item name="android:textSize">12sp</item>
+		<item name="android:lineHeight" tools:targetApi="28">18sp</item>
+		<item name="lineHeight">18sp</item>
+		<item name="android:textColor">@color/ufg_quiet</item>
+		<item name="android:breakStrategy" tools:targetApi="23">balanced</item>
+	</style>
+
+	<!-- 14: second rank, in quiet -->
+	<style name="Ufg.T.Sec">
+		<item name="android:textSize">14sp</item>
+		<item name="android:lineHeight" tools:targetApi="28">20sp</item>
+		<item name="lineHeight">20sp</item>
+		<item name="android:textColor">@color/ufg_quiet</item>
+	</style>
+
+	<!-- 16: body -->
+	<style name="Ufg.T.Body">
+		<item name="android:textSize">16sp</item>
+		<item name="android:lineHeight" tools:targetApi="28">24sp</item>
+		<item name="lineHeight">24sp</item>
+	</style>
+
+	<!-- 18: a line that matters -->
+	<style name="Ufg.T.Lead">
+		<item name="android:textSize">18sp</item>
+		<item name="android:lineHeight" tools:targetApi="28">28sp</item>
+		<item name="lineHeight">28sp</item>
+	</style>
+
+	<!-- 24, serif: names -->
+	<style name="Ufg.T.Name">
+		<item name="android:fontFamily">@font/instrument_serif</item>
+		<item name="fontFamily">@font/instrument_serif</item>
+		<item name="android:fontFeatureSettings">lnum</item>
+		<item name="android:textSize">24sp</item>
+		<item name="android:lineHeight" tools:targetApi="28">28sp</item>
+		<item name="lineHeight">28sp</item>
+	</style>
+
+	<!-- 24, serif: a sentence set in the serif is prose, so its lines stand 32 apart -->
+	<style name="Ufg.T.Name.Says">
+		<item name="android:lineHeight" tools:targetApi="28">32sp</item>
+		<item name="lineHeight">32sp</item>
+		<item name="android:breakStrategy" tools:targetApi="23">balanced</item>
+	</style>
+
+	<!-- 36, serif: page titles; the times of the alarm list -->
+	<style name="Ufg.T.Title">
+		<item name="android:fontFamily">@font/instrument_serif</item>
+		<item name="fontFamily">@font/instrument_serif</item>
+		<item name="android:fontFeatureSettings">lnum</item>
+		<item name="android:textSize">36sp</item>
+	</style>
+
+	<!-- 56, serif: a time on a smaller door; "This morning" outside -->
+	<style name="Ufg.T.Door" parent="Ufg.T.Title">
+		<item name="android:textSize">56sp</item>
+	</style>
+
+	<!-- 96, serif: the time on the door -->
+	<style name="Ufg.T.Time" parent="Ufg.T.Title">
+		<item name="android:textSize">96sp</item>
+	</style>
+
+	<!-- The main key: the key tone, fully round, flat; dashed and quiet while unavailable -->
+	<style name="Ufg.T.MainKey">
+		<item name="android:layout_width">match_parent</item>
+		<item name="android:fontFamily">@font/ufg_sans_medium</item>
+		<item name="fontFamily">@font/ufg_sans_medium</item>
+		<item name="android:textSize">16sp</item>
+		<item name="android:lineHeight" tools:targetApi="28">24sp</item>
+		<item name="lineHeight">24sp</item>
+		<item name="android:textColor">@color/ufg_key_text_state</item>
+		<item name="android:background">@drawable/ufg_main_key</item>
+		<item name="android:minHeight">@dimen/ufg_key_height</item>
+		<item name="android:gravity">center</item>
+		<item name="android:paddingStart">24dp</item>
+		<item name="android:paddingEnd">24dp</item>
+		<item name="android:paddingTop">8dp</item>
+		<item name="android:paddingBottom">8dp</item>
+		<item name="android:breakStrategy" tools:targetApi="23">balanced</item>
+		<item name="android:clickable">true</item>
+		<item name="android:focusable">true</item>
+	</style>
+
+	<!-- A second key: outlined -->
+	<style name="Ufg.T.Pill">
+		<item name="android:fontFamily">@font/ufg_sans_medium</item>
+		<item name="fontFamily">@font/ufg_sans_medium</item>
+		<item name="android:textSize">14sp</item>
+		<item name="android:lineHeight" tools:targetApi="28">20sp</item>
+		<item name="lineHeight">20sp</item>
+		<item name="android:letterSpacing">0.01</item>
+		<item name="android:textColor">@color/ufg_control_text</item>
+		<item name="android:background">@drawable/ufg_pill_key</item>
+		<item name="android:minHeight">@dimen/ufg_tap</item>
+		<item name="android:minWidth">@dimen/ufg_tap</item>
+		<item name="android:gravity">center</item>
+		<item name="android:paddingStart">16dp</item>
+		<item name="android:paddingEnd">16dp</item>
+		<item name="android:paddingTop">4dp</item>
+		<item name="android:paddingBottom">4dp</item>
+		<item name="android:clickable">true</item>
+		<item name="android:focusable">true</item>
+	</style>
+
+	<!-- A text key: no outline; still 48 dp tall -->
+	<style name="Ufg.T.TextKey">
+		<item name="android:fontFamily">@font/ufg_sans_medium</item>
+		<item name="fontFamily">@font/ufg_sans_medium</item>
+		<item name="android:textSize">14sp</item>
+		<item name="android:lineHeight" tools:targetApi="28">20sp</item>
+		<item name="lineHeight">20sp</item>
+		<item name="android:letterSpacing">0.01</item>
+		<item name="android:minHeight">@dimen/ufg_tap</item>
+		<item name="android:minWidth">@dimen/ufg_tap</item>
+		<item name="android:gravity">center</item>
+		<item name="android:paddingStart">12dp</item>
+		<item name="android:paddingEnd">12dp</item>
+		<item name="android:textColor">@color/ufg_control_text</item>
+		<item name="android:background">?attr/selectableItemBackground</item>
+		<item name="android:clickable">true</item>
+		<item name="android:focusable">true</item>
+	</style>
+
+	<!-- A field to type in: touched, so round -->
+	<style name="Ufg.T.Field">
+		<item name="android:layout_width">match_parent</item>
+		<item name="android:textSize">16sp</item>
+		<item name="android:lineHeight" tools:targetApi="28">24sp</item>
+		<item name="lineHeight">24sp</item>
+		<item name="android:minHeight">@dimen/ufg_field_height</item>
+		<item name="android:paddingStart">20dp</item>
+		<item name="android:paddingEnd">20dp</item>
+		<item name="android:paddingTop">14dp</item>
+		<item name="android:paddingBottom">14dp</item>
+		<item name="android:textColorHint">@color/ufg_hint</item>
+		<item name="android:background">@drawable/ufg_text_field</item>
+	</style>
+
+	<!-- A round key, for one step up or down: drawn 40 in an area of 48 -->
+	<style name="Ufg.T.Round">
+		<item name="android:layout_width">@dimen/ufg_round_area</item>
+		<item name="android:layout_height">@dimen/ufg_round_area</item>
+		<item name="android:textSize">20sp</item>
+		<item name="android:gravity">center</item>
+		<item name="android:textColor">@color/ufg_control_text</item>
+		<item name="android:background">@drawable/ufg_round_key</item>
+		<item name="android:clickable">true</item>
+		<item name="android:focusable">true</item>
+	</style>
+
+	<!-- One day of an alarm: drawn 40 in its 48 -->
+	<style name="Ufg.T.Day">
+		<item name="android:layout_width">@dimen/ufg_day_area</item>
+		<item name="android:layout_height">@dimen/ufg_day_area</item>
+		<item name="android:fontFamily">@font/ufg_sans_medium</item>
+		<item name="fontFamily">@font/ufg_sans_medium</item>
+		<item name="android:textSize">12sp</item>
+		<item name="android:gravity">center</item>
+		<item name="android:textColor">@color/ufg_day_key_text</item>
+		<item name="android:background">@drawable/ufg_day_key</item>
+		<item name="android:clickable">true</item>
+		<item name="android:focusable">true</item>
+	</style>
+
+	<!-- The back key at the top of a page: its mark points left (set in code) -->
+	<style name="Ufg.T.Back">
+		<item name="android:fontFamily">@font/ufg_sans_medium</item>
+		<item name="fontFamily">@font/ufg_sans_medium</item>
+		<item name="android:textSize">14sp</item>
+		<item name="android:lineHeight" tools:targetApi="28">20sp</item>
+		<item name="lineHeight">20sp</item>
+		<item name="android:letterSpacing">0.01</item>
+		<item name="android:textColor">@color/ufg_quiet</item>
+		<item name="android:minHeight">@dimen/ufg_tap</item>
+		<item name="android:gravity">center_vertical</item>
+		<item name="android:layout_marginStart">-4dp</item>
+		<item name="android:paddingStart">4dp</item>
+		<item name="android:paddingEnd">12dp</item>
+		<item name="android:background">?attr/selectableItemBackground</item>
+		<item name="android:clickable">true</item>
+		<item name="android:focusable">true</item>
+	</style>
+
+	<!-- A pane of glass: 16 dp past the text column on each side, its content on the margin -->
+	<style name="Ufg.Pane">
+		<item name="android:layout_width">match_parent</item>
 		<item name="android:layout_height">wrap_content</item>
-		<item name="android:fontFamily">@font/ufg_sans</item>
-		<item name="android:textSize">15sp</item>
-		<item name="android:textColor">@color/ufg_text</item>
-		<item name="android:lineSpacingMultiplier">1.15</item>
+		<item name="android:layout_marginStart">-16dp</item>
+		<item name="android:layout_marginEnd">-16dp</item>
+		<item name="android:paddingStart">16dp</item>
+		<item name="android:paddingEnd">16dp</item>
+		<item name="android:paddingTop">20dp</item>
+		<item name="android:paddingBottom">20dp</item>
 	</style>
 
+	<!-- A line in front of the room, in a page with panes: a pane's width and edges -->
+	<style name="Ufg.T.InFront" parent="Ufg.T.Body">
+		<item name="android:layout_width">match_parent</item>
+		<item name="android:layout_marginStart">-16dp</item>
+		<item name="android:layout_marginEnd">-16dp</item>
+		<item name="android:paddingStart">16dp</item>
+		<item name="android:paddingEnd">16dp</item>
+		<item name="android:paddingTop">12dp</item>
+		<item name="android:paddingBottom">12dp</item>
+		<item name="android:background">@drawable/ufg_raised</item>
+	</style>
+
+	<!-- 0.3.0's serif style, kept for its lesson though no layout names it now: the theme's own
+	     fontFamily (without "android:") is read by AppCompat for every text and comes first, so a
+	     style that sets only android:fontFamily draws in the theme's sans. Every serif style here
+	     (Ufg.T.Name, Ufg.T.Title) names fontFamily as well. -->
 	<style name="Ufg.Serif">
 		<item name="android:layout_width">wrap_content</item>
 		<item name="android:layout_height">wrap_content</item>
 		<item name="android:fontFamily">@font/instrument_serif</item>
-		<!-- Up for Good 0.3.0: the theme's own fontFamily (without "android:")
-		     is read by AppCompat for every text and came first, so the serif
-		     never drew on a phone. Naming it here as well puts it back. -->
 		<item name="fontFamily">@font/instrument_serif</item>
-		<item name="android:textColor">@color/ufg_text</item>
+		<item name="android:textColor">@color/ufg_ink</item>
 		<item name="android:fontFeatureSettings">lnum, tnum</item>
 		<item name="android:includeFontPadding">false</item>
-	</style>
-
-	<style name="Ufg.Serif.Name">
-		<item name="android:textSize">19sp</item>
-	</style>
-
-	<style name="Ufg.Serif.Headline">
-		<item name="android:textSize">40sp</item>
-	</style>
-
-	<style name="Ufg.Back" parent="Ufg.Quiet">
-		<item name="android:minHeight">48dp</item>
-		<item name="android:gravity">center_vertical</item>
-		<item name="android:paddingEnd">16dp</item>
-		<item name="android:textSize">14sp</item>
-		<item name="android:background">?attr/selectableItemBackgroundBorderless</item>
-		<item name="android:clickable">true</item>
-		<item name="android:focusable">true</item>
-	</style>
-
-	<style name="Ufg.Rule">
-		<item name="android:layout_width">match_parent</item>
-		<item name="android:layout_height">1dp</item>
-		<item name="android:background">@color/ufg_line</item>
-	</style>
-
-	<!-- Keys are drawn text views, so that the theme's button tinting stays out of it -->
-	<style name="Ufg.Key">
-		<item name="android:layout_width">wrap_content</item>
-		<item name="android:layout_height">wrap_content</item>
-		<item name="android:minHeight">48dp</item>
-		<item name="android:gravity">center</item>
-		<item name="android:paddingStart">18dp</item>
-		<item name="android:paddingEnd">18dp</item>
-		<item name="android:fontFamily">@font/ufg_sans</item>
-		<item name="android:textStyle">bold</item>
-		<item name="android:textSize">15sp</item>
-		<item name="android:textColor">@color/ufg_text</item>
-		<item name="android:background">@drawable/ufg_key_plain</item>
-		<item name="android:clickable">true</item>
-		<item name="android:focusable">true</item>
-	</style>
-
-	<style name="Ufg.Key.Go">
-		<item name="android:textColor">@color/ufg_onmark</item>
-		<item name="android:background">@drawable/ufg_key_go</item>
-	</style>
-
-	<style name="Ufg.Key.Quiet">
-		<item name="android:paddingStart">0dp</item>
-		<item name="android:paddingEnd">12dp</item>
-		<item name="android:textStyle">normal</item>
-		<item name="android:textSize">14.5sp</item>
-		<item name="android:textColor">@color/ufg_quiet</item>
-		<item name="android:background">?attr/selectableItemBackgroundBorderless</item>
-	</style>
-
-	<style name="Ufg.Field">
-		<item name="android:layout_width">match_parent</item>
-		<item name="android:layout_height">wrap_content</item>
-		<item name="android:minHeight">48dp</item>
-		<item name="android:paddingStart">14dp</item>
-		<item name="android:paddingEnd">14dp</item>
-		<item name="android:paddingTop">10dp</item>
-		<item name="android:paddingBottom">10dp</item>
-		<item name="android:fontFamily">@font/ufg_sans</item>
-		<item name="android:textSize">15sp</item>
-		<item name="android:textColor">@color/ufg_text</item>
-		<item name="android:textColorHint">@color/ufg_faint</item>
-		<item name="android:background">@drawable/ufg_field</item>
 	</style>
 
 	<string name="ufg_nav">Up for Good</string>
@@ -156,18 +372,13 @@
 	<!-- Main screen -->
 	<string name="ufg_next_alarm">Next alarm</string>
 	<string name="ufg_next_none">None set</string>
-	<string name="ufg_next_day_time">%1$s %2$s</string>
-	<string name="ufg_next_in_minutes">in %1$d min</string>
-	<string name="ufg_next_in_hours">in %1$d h %2$d min</string>
-	<string name="ufg_next_in_days">in %1$d d %2$d h</string>
+	<string name="ufg_next_in_minutes">in %1$d&#160;min</string>
+	<string name="ufg_next_in_hours">in %1$d&#160;h %2$d&#160;min</string>
+	<string name="ufg_next_in_days">in %1$d&#160;d %2$d&#160;h</string>
 	<string name="ufg_alarms">Alarms</string>
 	<string name="ufg_alarms_none">None yet.</string>
 	<string name="ufg_alarm_add">+ Alarm</string>
-	<string name="ufg_alarm_next">next</string>
-	<string name="ufg_alarm_once">once</string>
 	<string name="ufg_alarm_every_day">Every day</string>
-	<string name="ufg_alarm_stay_up">stay up %1$d min</string>
-	<string name="ufg_alarm_on">Alarm on</string>
 	<string name="ufg_codes">Codes</string>
 	<string name="ufg_code_inside">Inside code</string>
 	<string name="ufg_code_outside">Outside code</string>
@@ -178,17 +389,34 @@
 	<string name="ufg_diary">Diary</string>
 	<string name="ufg_plan">Morning plan</string>
 	<string name="ufg_about">About</string>
-	<string name="ufg_notice_window">A stay-up window is open. Tap to see it.</string>
-	<string name="ufg_notice_notifications">Notifications are off, so an alarm cannot show. Tap to allow them.</string>
-	<string name="ufg_notice_exact">Exact alarms are not allowed, so an alarm may ring late. Tap to allow them.</string>
-	<string name="ufg_notice_full_screen">Full-screen alarms are not allowed, so an alarm may only show as a notification. Tap to allow them.</string>
-	<string name="ufg_notice_overlay">Showing over other apps is not allowed, so the alarm screen may not open by itself. Tap to allow it.</string>
+		<string name="ufg_notice_notifications">Notifications are off, so an alarm cannot show.</string>
+	<string name="ufg_notice_exact">Exact alarms are not allowed, so an alarm may ring late.</string>
+	<string name="ufg_notice_full_screen">Full-screen alarms are not allowed, so an alarm may only show as a notification.</string>
+	<string name="ufg_notice_overlay">Showing over other apps is not allowed, so the alarm screen may not open by itself.</string>
+	<string name="ufg_notice_not_now">Not now</string>
+	<string name="ufg_notice_allow">Allow</string>
+	<plurals name="ufg_notice_more">
+		<item quantity="one">%d more to allow</item>
+		<item quantity="other">%d more to allow</item>
+	</plurals>
+	<string name="ufg_notice_others">Also not allowed</string>
+	<string name="ufg_notice_pair_again">Pair again</string>
+	<string name="ufg_main_empty_what">An alarm that stops for one code inside the home, and asks for a second code outside it.</string>
+	<string name="ufg_next_door">%1$s, %2$s</string>
+	<string name="ufg_next_line">%1$s %2$s, %3$s</string>
+	<string name="ufg_alarm_days_range">%1$s to %2$s</string>
+	<string name="ufg_alarm_days_pair">%1$s and %2$s</string>
+	<string name="ufg_alarm_once_word">Once</string>
+	<string name="ufg_alarm_off">Off</string>
+	<string name="ufg_alarm_named_stay_up">%1$s, stay up %2$d&#160;min</string>
+	<string name="ufg_alarm_stay_up_only">Stay up %1$d&#160;min</string>
+	<string name="ufg_habits_names_more">%1$s and %2$d&#160;more</string>
+	<string name="ufg_window_open_spoken">Stay-up window open. Scan the outside code by %1$s.</string>
 
 	<!-- An alarm -->
-	<string name="ufg_back_alarms">‹  Alarms</string>
-	<string name="ufg_back_home">‹  Up for Good</string>
+	<string name="ufg_back_alarms">Alarms</string>
+	<string name="ufg_back_home">Up for Good</string>
 	<string name="ufg_alarm_label">Label</string>
-	<string name="ufg_alarm_label_hint">Optional</string>
 	<string name="ufg_alarm_sound">Sound</string>
 	<string name="ufg_alarm_sound_default">Phone\'s alarm tone</string>
 	<string name="ufg_alarm_sound_none">No sound; it will vibrate</string>
@@ -199,10 +427,16 @@
 	<string name="ufg_alarm_minutes">%1$d min</string>
 	<string name="ufg_alarm_less">Five minutes less</string>
 	<string name="ufg_alarm_more">Five minutes more</string>
-	<string name="ufg_alarm_note">Rings until the inside code is scanned. No snooze.</string>
+	<string name="ufg_alarm_note">The inside code stops it. No snooze.</string>
+	<string name="ufg_alarm_rings_at">Rings at</string>
+	<string name="ufg_alarm_rings_on">Rings on %1$s</string>
+	<string name="ufg_alarm_rings_every_day">Rings every day</string>
+	<string name="ufg_alarm_rings_once">Rings once</string>
+	<string name="ufg_alarm_change_time">Rings at %1$s. Change the time</string>
 	<string name="ufg_alarm_delete">Delete</string>
 	<string name="ufg_alarm_save">Save</string>
 	<string name="ufg_alarm_not_saved">The alarm could not be saved.</string>
+	<string name="ufg_alarm_deleted">Alarm deleted.</string>
 	<string name="ufg_alarm_ringing">This alarm is ringing or its window is open, so it cannot be changed for now.</string>
 
 	<!-- A code -->
@@ -211,16 +445,14 @@
 	<string name="ufg_code_backup_does">A second outside code, for the day the first is covered or gone.</string>
 	<string name="ufg_code_where">Where it is</string>
 	<string name="ufg_code_where_hint">For example: front gate, on the letterbox</string>
-	<string name="ufg_code_kind">Kind</string>
 	<string name="ufg_code_kind_made">QR code, made here</string>
 	<string name="ufg_code_kind_other">A code you already had</string>
 	<string name="ufg_code_test">Test it</string>
-	<string name="ufg_code_change">Change it</string>
-	<string name="ufg_code_set">Pair one</string>
 	<string name="ufg_code_scan_own">Scan one I have</string>
 	<string name="ufg_code_make">Make one to print</string>
 	<string name="ufg_code_remove">Remove this code</string>
-	<string name="ufg_code_remove_ask">Remove this code? The printed code itself stays as it is and can be paired again.</string>
+	<string name="ufg_code_removed_inside">The inside code is removed.</string>
+	<string name="ufg_code_removed_backup">The backup outside code is removed.</string>
 	<string name="ufg_code_paired_now">Paired.</string>
 
 	<!-- Making a code -->
@@ -234,6 +466,7 @@
 	<string name="ufg_make_note">Scan the printed sheet once to pair it. Until then nothing changes.</string>
 	<string name="ufg_make_print">Print or save as PDF</string>
 	<string name="ufg_make_pair">Scan the printed sheet</string>
+	<string name="ufg_make_print_again">Print again</string>
 	<string name="ufg_make_new">Make a different code</string>
 	<string name="ufg_make_need_subtitle">Write a subtitle first, so the sheet says what it is for.</string>
 	<string name="ufg_make_no_print">This phone has no print service.</string>
@@ -252,33 +485,45 @@
 	<string name="ufg_type_key">Type words instead</string>
 	<string name="ufg_type_field">Type the words here</string>
 	<string name="ufg_type_title">Without the inside code</string>
-	<string name="ufg_type_message">If the code is lost or will not scan, the alarm stops when these words are typed:\n\n%1$s\n\nThe stay-up window opens as usual.</string>
+	<string name="ufg_type_lead">If the code is lost or will not scan, the alarm stops when these words are typed:</string>
+	<string name="ufg_type_after">The stay-&#8288;up window opens as usual.</string>
+	<string name="ufg_type_sentence_field">Type the sentence here</string>
+	<string name="ufg_typed_words_wait">The key below works once the words match.</string>
+	<string name="ufg_typed_words_match">The words match.</string>
+	<string name="ufg_typed_sentence_wait">The key below works once the sentence matches.</string>
+	<string name="ufg_typed_sentence_match">The sentence matches.</string>
 	<plurals name="ufg_type_note">
-		<item quantity="one">If the code cannot be scanned, words can be typed in its place once the alarm has rung for %1$d minute.</item>
-		<item quantity="other">If the code cannot be scanned, words can be typed in its place once the alarm has rung for %1$d minutes.</item>
+		<item quantity="one">If the code cannot be scanned, words can be typed in its place once the alarm has rung for %1$d&#160;minute.</item>
+		<item quantity="other">If the code cannot be scanned, words can be typed in its place once the alarm has rung for %1$d&#160;minutes.</item>
 	</plurals>
 	<string name="ufg_code_wait_label">If this code cannot be scanned</string>
-	<string name="ufg_code_wait_does">A few words can be typed in its place, once the alarm has rung for this long. Scanning the code is always the quicker way.</string>
+	<string name="ufg_code_wait_does">A few words can be typed in its place, once the alarm has rung for this long, so scanning stays the quicker way.</string>
+	<string name="ufg_code_wait_after">Typing after</string>
+	<string name="ufg_code_had_note">Only a fingerprint of it is kept on this phone, so there is no picture of it here.</string>
+	<string name="ufg_code_unpaired_note">Print one made here, or use a code already in place, such as a barcode.</string>
 	<string name="ufg_code_wait_less">One minute less</string>
 	<string name="ufg_code_wait_more">One minute more</string>
 	<string name="ufg_outcome_typed">Stopped by typing</string>
-	<string name="ufg_notice_typed">The alarm has been stopped by typing several mornings running. If the inside code is gone, tap to pair a new one.</string>
-	<string name="ufg_ring_stop_message">No inside code is paired, so the alarm stops when this sentence is typed:\n\n%1$s</string>
+	<string name="ufg_notice_typed">The alarm was stopped by typing several mornings.</string>
+	<string name="ufg_ring_stop_lead">No inside code is paired, so the alarm stops when this sentence is typed:</string>
+	<string name="ufg_ring_stop_lead_no_outside">The outside code is not paired yet, so the alarm stops when this sentence is typed:</string>
+	<string name="ufg_ring_note_no_inside">With no inside code, a sentence is typed to stop the alarm.</string>
+	<string name="ufg_ring_note_no_codes">With no codes paired, a sentence stops the alarm. No stay-&#8288;up window opens.</string>
+	<string name="ufg_ring_note_no_outside">The outside code is not paired yet, so a sentence stops the alarm. No stay-&#8288;up window opens.</string>
 	<string name="ufg_ring_stop_sentence">I am awake and out of bed</string>
 	<string name="ufg_ring_stop_confirm">Stop the alarm</string>
 	<string name="ufg_scanned_at">Scanned %1$s</string>
 	<string name="ufg_typed_at">Stopped by typing %1$s</string>
-	<plurals name="ufg_minutes_left">
-		<item quantity="one">%d min</item>
-		<item quantity="other">%d min</item>
-	</plurals>
-	<string name="ufg_window_left">left to stay up</string>
 	<string name="ufg_time_is_up">Time is up</string>
-	<string name="ufg_window_body">Walk to the outside code to close the window.</string>
-	<string name="ufg_window_body_wanted">Waiting after: %1$s</string>
-	<string name="ufg_window_body_late">The phone will buzz, and two minutes later the alarm rings again. The outside code closes the window.</string>
+	<string name="ufg_window_by">Scan the outside code by</string>
+	<string name="ufg_window_body_late">The alarm rings again at %1$s.</string>
+	<string name="ufg_window_body_late_unknown">The alarm rings again shortly.</string>
+	<string name="ufg_window_closes">The outside code closes the window.</string>
+	<string name="ufg_ruler_now">Now %1$s</string>
 
 	<!-- Morning plan -->
+	<string name="ufg_plan_when">When the alarm rings</string>
+	<string name="ufg_plan_empty">Nothing shows here until a line is written.</string>
 	<string name="ufg_plan_note">Shown when the alarm rings. Best written the evening before.</string>
 	<string name="ufg_setup_wanted">Something to look forward to</string>
 	<string name="ufg_setup_wanted_hint">For example: the new episode, with breakfast</string>
@@ -290,14 +535,13 @@
 	<string name="ufg_setup_same_code">That code is already paired as another one. Each code has to be different.</string>
 
 	<!-- Diary -->
-	<string name="ufg_diary_count">%1$d of %2$d</string>
-	<string name="ufg_diary_count_label">codes scanned</string>
-	<string name="ufg_diary_week">W%1$d</string>
 	<string name="ufg_diary_earlier">Earlier week</string>
 	<string name="ufg_diary_later">Later week</string>
 	<string name="ufg_diary_empty">No mornings this week.</string>
-	<string name="ufg_diary_col_day">Day</string>
-	<string name="ufg_diary_col_time">Up</string>
+	<string name="ufg_diary_empty_note">Each morning an alarm rings is written here: when the window closed, which codes were scanned, and the habits done.</string>
+	<string name="ufg_diary_no_alarm">No alarm is set yet.</string>
+	<string name="ufg_diary_set_alarm">Set an alarm</string>
+	<string name="ufg_diary_week_range">%1$s to %2$s</string>
 	<string name="ufg_diary_col_in">In</string>
 	<string name="ufg_diary_col_out">Out</string>
 	<string name="ufg_outcome_scanned"></string>
@@ -322,7 +566,8 @@
 	<!-- Not today -->
 	<string name="ufg_not_today">Not today</string>
 	<string name="ufg_not_today_sentence">I am choosing not to go out this morning</string>
-	<string name="ufg_not_today_message">Some mornings it is the right call. To close the window without the outside code, type this sentence:\n\n%1$s\n\nThe diary will say \"Not today\". Nothing else happens.</string>
+	<string name="ufg_not_today_lead">Some mornings it is the right call. To close the window without the outside code, type this sentence:</string>
+	<string name="ufg_not_today_after">The diary will say “Not today”. Nothing else happens.</string>
 	<string name="ufg_not_today_confirm">Close the window</string>
 	<string name="ufg_not_today_back">Go back</string>
 
@@ -338,10 +583,23 @@
 	<string name="ufg_scan_test_backup">This is your backup outside code.</string>
 	<string name="ufg_scan_test_none">This is not one of your codes.</string>
 	<string name="ufg_scan_test_again">Try another code</string>
-	<string name="ufg_scan_no_camera">The camera is not allowed. Allow it for this app in the phone\'s settings, then come back.</string>
+	<string name="ufg_scan_no_camera">The camera is not allowed.</string>
+	<string name="ufg_scan_no_camera_how">Allow it for this app in the phone’s settings, then come back.</string>
+	<string name="ufg_scan_no_camera_start">The camera could not be started.</string>
+	<string name="ufg_scan_settings">Open the phone’s settings</string>
+	<string name="ufg_scan_read">This is what the camera read.</string>
+	<string name="ufg_scan_stops">The alarm stops when the code is scanned.</string>
+	<string name="ufg_scan_closes">The window closes when the code is scanned.</string>
+	<string name="ufg_scan_typing_now">Words can be typed in place of the code.</string>
+	<string name="ufg_scan_sentence_note">A sentence can be typed in place of the outside code. The diary will then say “Not today”.</string>
+	<plurals name="ufg_scan_typing_after">
+		<item quantity="one">Words can be typed in place of the code once the alarm has rung for %1$d&#160;minute.</item>
+		<item quantity="other">Words can be typed in place of the code once the alarm has rung for %1$d&#160;minutes.</item>
+	</plurals>
 	<string name="ufg_scan_cancel">Back</string>
 	<string name="ufg_scan_type">Type a sentence instead</string>
-	<string name="ufg_scan_type_message">The camera cannot be used, so the code cannot be scanned. Type this sentence instead:\n\n%1$s\n\nIn place of the outside code, the diary will say \"Not today\".</string>
+	<string name="ufg_scan_type_lead">The camera cannot be used, so the code cannot be scanned. Type this sentence instead:</string>
+	<string name="ufg_scan_type_after">In place of the outside code, the diary will say “Not today”.</string>
 
 	<!-- Morning habits (0.3.0). Plain names, and no sentence that says a habit
 	     is good for anything -->
@@ -356,6 +614,8 @@
 	<string name="ufg_habits">Morning habits</string>
 	<string name="ufg_habits_none">None chosen yet</string>
 	<string name="ufg_habits_none_yet">None chosen yet.</string>
+	<string name="ufg_habits_none_note">With none, the morning ends at the outside code.</string>
+	<string name="ufg_habits_stays_for">Stays for</string>
 	<string name="ufg_habits_note">When the outside code closes the window, this list opens. Each one is ticked by hand, or by scanning a code of its own.</string>
 	<string name="ufg_habits_add">+ Habit</string>
 	<string name="ufg_habits_add_title">Add a habit</string>
@@ -376,17 +636,17 @@
 	<string name="ufg_hours_minutes">%1$d h %2$d min</string>
 	<string name="ufg_habit_by_hand_short">Ticked by hand</string>
 	<string name="ufg_habit_by_code_short">Ticked by its code</string>
-	<string name="ufg_back_habits">‹  Morning habits</string>
+	<string name="ufg_back_habits">Morning habits</string>
 	<string name="ufg_habit_move_up">Move up</string>
 	<string name="ufg_habit_move_down">Move down</string>
 	<string name="ufg_habit_how">How it is ticked</string>
 	<string name="ufg_habit_by_hand">Tick by hand</string>
 	<string name="ufg_habit_by_code">Scan a code</string>
-	<string name="ufg_habit_code_none">No code paired yet. Until one is, it is ticked by hand.</string>
-	<string name="ufg_habit_code_remove">Tick by hand</string>
-	<string name="ufg_habit_code_remove_ask">Tick this habit by hand from now on? The printed code itself stays as it is and can be paired again.</string>
+	<string name="ufg_habit_no_code">No code paired yet</string>
+	<string name="ufg_habit_until">Until one is, it is ticked by hand.</string>
+	<string name="ufg_habit_code_unpaired">Its code is unpaired.</string>
 	<string name="ufg_habit_remove">Remove this habit</string>
-	<string name="ufg_habit_remove_ask">Remove this habit? A list that is open now stays as it is.</string>
+	<string name="ufg_habit_removed">The habit is removed.</string>
 	<string name="ufg_this_morning">This morning</string>
 	<string name="ufg_morning_later">Later</string>
 	<string name="ufg_morning_done">Done</string>
@@ -399,6 +659,17 @@
 	<string name="ufg_make_habit">Make a habit code</string>
 	<string name="ufg_sheet_habit">Up for Good · habit code</string>
 	<string name="ufg_diary_count_spoken">%1$d of %2$d codes scanned</string>
+
+	<!-- Undo (0.4.0): the key, and why something could not be put back -->
+	<string name="ufg_undo">Undo</string>
+	<string name="ufg_undo_locked">A window is open or an alarm is ringing, so it cannot be put back for now.</string>
+	<string name="ufg_undo_slot_taken">A code is paired here again, so the one removed stays out.</string>
+	<string name="ufg_undo_code_in_use">That code is paired somewhere else now, so it could not go back.</string>
+	<string name="ufg_undo_list_full">There are eight habits now, so this one could not go back.</string>
+	<string name="ufg_undo_same_name">Another habit has that name now, so this one could not go back.</string>
+	<string name="ufg_undo_same_id">The habits have changed since, so this one could not go back.</string>
+	<string name="ufg_undo_has_code">This habit has a code again, so the earlier one stays out.</string>
+	<string name="ufg_undo_new_draft">A new code was made for this habit since, so the earlier one stays out.</string>
 
 	<!-- Notifications -->
 	<string name="ufg_channel_window">Stay-up window</string>

@@ -172,29 +172,74 @@ object UfgCodes
 
 	/**
 	 * Let a habit's code go: from the next list on, it is ticked by hand.
+	 *
+	 * @return The code as it was, and the habit's draft, copied in the same
+	 *         step, for "Undo"; null if the habit is gone or had no code.
 	 */
-	fun removeHabitCode(context: Context, habitId: Long): Boolean
+	fun removeHabitCode(context: Context, habitId: Long): RemovedHabitCode?
 	{
-		return StayUpStore(context).changeHabits { StayUpHabitLogic.setCode(it, habitId, "", "") } == null
+		val store = StayUpStore(context)
+
+		return store.withLock {
+			val habit = store.habits.firstOrNull { it.id == habitId }
+			val draft = store.habitDraft(habitId)
+			val refusal = store.changeHabits { StayUpHabitLogic.setCode(it, habitId, "", "") }
+
+			if ((refusal == null) && (habit != null) && habit.hasCode)
+				RemovedHabitCode(habitId, habit.hash, habit.text, draft) else null
+		}
 	}
 
 	/**
 	 * Take a code out of a slot. The outside code can only be replaced.
+	 *
+	 * @return What was in the slot, copied in the same step as the removal,
+	 *         for "Undo"; null if it was refused (the outside code, or the
+	 *         page is locked).
 	 */
-	fun remove(context: Context, slot: StayUpSlot): Boolean
+	fun remove(context: Context, slot: StayUpSlot): StayUpSlotCode?
 	{
 		val store = StayUpStore(context)
 
 		return store.withLock {
 			if ((slot == StayUpSlot.OUTSIDE) || store.window.isOpen || StayUp.isRinging)
 			{
-				false
+				null
 			}
 			else
 			{
-				store.config = store.config.with(slot, "", "", "")
-				true
+				val config = store.config
+				val removed = StayUpSlotCode(config.hash(slot), config.label(slot), config.text(slot))
+
+				store.config = config.with(slot, "", "", "")
+				removed
 			}
+		}
+	}
+
+	/**
+	 * "Undo" after "Remove this code": the three strings back in the slot,
+	 * if the page is not locked, the slot is still empty and the code is not
+	 * in use anywhere else. insidePairedAt is left as it is: it is the same
+	 * code. The stored morning list is not changed, nor settled.
+	 *
+	 * @return null if it went back, or why not.
+	 */
+	fun restore(context: Context, slot: StayUpSlot, removed: StayUpSlotCode): StayUpUndoRefusal?
+	{
+		val store = StayUpStore(context)
+
+		return store.withLock {
+			val config = store.config
+			val refusal = StayUpLogic.slotRestoreRefusal(config, store.habits, store.morning, slot, removed.hash,
+				locked = store.window.isOpen || StayUp.isRinging)
+
+			if (refusal == null)
+			{
+				store.config = config.with(slot, removed.hash, removed.label, removed.text)
+			}
+
+			refusal
 		}
 	}
 

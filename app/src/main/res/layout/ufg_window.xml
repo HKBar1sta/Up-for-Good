@@ -1,24 +1,147 @@
-<?xml version="1.0" ?>
-<!-- Up for Good: the stay-up window. GPL-3.0-or-later. -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/ufg_ground" android:fillViewport="true" android:fitsSystemWindows="true">
-	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="18dp" android:paddingBottom="24dp">
-		<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_window_date" android:layout_marginTop="14dp" android:textSize="13.5sp"/>
-		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="bottom" android:layout_marginTop="6dp">
-			<TextView style="@style/Ufg.Serif" android:id="@+id/ufg_window_minutes" android:textSize="72sp" android:layout_width="0dp" android:layout_weight="1" tools:text="14 min"/>
-			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_window_left" android:text="@string/ufg_window_left" android:layout_marginBottom="10dp"/>
-		</LinearLayout>
-		<com.nfcalarmclock.stayup.UfgRulerView android:id="@+id/ufg_window_ruler" android:layout_width="match_parent" android:layout_height="58dp" android:layout_marginTop="18dp" android:importantForAccessibility="no"/>
-		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="6dp">
-			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_window_start"/>
-			<View android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1"/>
-			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_window_end"/>
-		</LinearLayout>
-		<View style="@style/Ufg.Rule" android:layout_marginTop="18dp"/>
-		<include android:id="@+id/ufg_window_inside" layout="@layout/ufg_tick_row"/>
-		<include android:id="@+id/ufg_window_outside" layout="@layout/ufg_tick_row"/>
-		<TextView style="@style/Ufg.Body" android:id="@+id/ufg_window_body" android:textSize="16sp" android:layout_marginTop="22dp"/>
-		<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="24dp"/>
-		<TextView style="@style/Ufg.Key.Quiet" android:id="@+id/ufg_window_not_today" android:text="@string/ufg_not_today" android:layout_gravity="center_horizontal" android:paddingStart="12dp"/>
-		<TextView style="@style/Ufg.Key.Go" android:id="@+id/ufg_window_scan" android:text="@string/ufg_scan_outside" android:layout_width="match_parent" android:minHeight="62dp" android:textSize="16.5sp" android:layout_marginTop="8dp"/>
-	</LinearLayout>
-</ScrollView>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: the stay-up window, the door ajar (design/mockups/window.html).
+     The room scrolls under the keys pinned at its foot. GPL-3.0-or-later. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:id="@+id/ufg_window_root"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	android:background="@color/ufg_floor">
+
+	<ScrollView
+		android:id="@+id/ufg_window_scroll"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent"
+		android:fillViewport="true"
+		android:overScrollMode="never">
+
+		<com.nfcalarmclock.stayup.UfgRoomLayout
+			android:id="@+id/ufg_window_room"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content">
+
+			<com.nfcalarmclock.stayup.UfgColumnLayout
+				android:id="@+id/ufg_window_column"
+				android:layout_width="match_parent"
+				android:layout_height="match_parent"
+				android:layout_gravity="center_horizontal"
+				android:orientation="vertical"
+				android:paddingStart="@dimen/ufg_margin"
+				android:paddingEnd="@dimen/ufg_margin"
+				android:paddingTop="@dimen/ufg_s20">
+
+				<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_window_date"
+					android:textColor="@color/ufg_ink" tools:text="Thu 10 Dec" />
+
+				<com.nfcalarmclock.stayup.UfgDoorView
+					android:id="@id/ufg_door"
+					android:layout_width="@dimen/ufg_door_ring_w"
+					android:layout_height="@dimen/ufg_door_ring_h"
+					android:layout_marginTop="@dimen/ufg_s8">
+
+					<LinearLayout
+						android:id="@id/ufg_door_leaf"
+						android:layout_width="match_parent"
+						android:layout_height="match_parent"
+						android:clipChildren="false"
+						android:orientation="vertical">
+
+						<!-- The time stands 4dp to the left of its label, as on the
+						     ringing door, so neither holder may cut it there -->
+						<LinearLayout
+							android:id="@+id/ufg_window_deadline"
+							android:clipChildren="false"
+							android:layout_width="match_parent"
+							android:layout_height="wrap_content"
+							android:orientation="vertical"
+							android:focusable="true"
+							android:importantForAccessibility="yes">
+							<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_window_by"
+								android:textColor="@color/ufg_ink" android:text="@string/ufg_window_by"
+								android:importantForAccessibility="no" />
+							<com.nfcalarmclock.stayup.UfgTimeRow
+								android:id="@+id/ufg_window_time_row"
+								app:ufgLineHeight="88sp"
+								android:layout_width="match_parent"
+								android:layout_height="wrap_content"
+								android:layout_marginStart="-4dp"
+								android:layout_marginTop="@dimen/ufg_s4"
+								android:importantForAccessibility="noHideDescendants">
+								<TextView style="@style/Ufg.T.Time" android:id="@+id/ufg_window_time" tools:text="6:52" />
+								<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_window_ampm" tools:text="AM" />
+							</com.nfcalarmclock.stayup.UfgTimeRow>
+						</LinearLayout>
+
+						<TextView style="@style/Ufg.T.Title" android:id="@+id/ufg_window_time_up"
+							android:text="@string/ufg_time_is_up" android:visibility="gone"
+							android:accessibilityHeading="true" tools:ignore="UnusedAttribute" />
+
+						<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+							android:minHeight="@dimen/ufg_s16" />
+
+						<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_window_wanted_label"
+							android:textColor="@color/ufg_ink" android:text="@string/ufg_ring_wanted_label"
+							android:layout_marginEnd="@dimen/ufg_s40" />
+						<TextView style="@style/Ufg.T.Name.Says" android:id="@+id/ufg_window_wanted"
+							android:layout_marginTop="@dimen/ufg_s4" android:layout_marginEnd="@dimen/ufg_s40"
+							tools:text="Coffee on the balcony" />
+					</LinearLayout>
+				</com.nfcalarmclock.stayup.UfgDoorView>
+
+				<com.nfcalarmclock.stayup.UfgRulerView
+					android:id="@+id/ufg_window_ruler"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:layout_marginTop="@dimen/ufg_s16"
+					android:importantForAccessibility="no" />
+
+				<LinearLayout
+					android:id="@+id/ufg_window_rows"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:layout_marginTop="@dimen/ufg_s4"
+					android:orientation="vertical">
+					<include android:id="@+id/ufg_window_inside" layout="@layout/ufg_knob_row" />
+					<include android:id="@+id/ufg_window_outside" layout="@layout/ufg_knob_row" />
+				</LinearLayout>
+
+				<LinearLayout
+					android:id="@+id/ufg_window_late"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:layout_marginTop="@dimen/ufg_s8"
+					android:orientation="vertical"
+					android:visibility="gone">
+					<TextView style="@style/Ufg.T.Lead" android:id="@+id/ufg_window_body"
+						android:layout_width="match_parent" tools:text="The alarm rings again at 6:54 AM." />
+					<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
+						android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_window_closes" />
+				</LinearLayout>
+			</com.nfcalarmclock.stayup.UfgColumnLayout>
+		</com.nfcalarmclock.stayup.UfgRoomLayout>
+	</ScrollView>
+
+	<FrameLayout
+		android:id="@+id/ufg_window_bar"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_gravity="bottom">
+
+		<com.nfcalarmclock.stayup.UfgColumnLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_gravity="center_horizontal"
+			android:orientation="vertical"
+			android:paddingStart="@dimen/ufg_margin"
+			android:paddingEnd="@dimen/ufg_margin"
+			android:paddingTop="@dimen/ufg_s16"
+			android:paddingBottom="@dimen/ufg_s20">
+			<TextView style="@style/Ufg.T.MainKey" android:id="@+id/ufg_window_scan"
+				android:layout_height="wrap_content" android:text="@string/ufg_scan_outside" />
+			<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_window_not_today"
+				android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_not_today" />
+		</com.nfcalarmclock.stayup.UfgColumnLayout>
+	</FrameLayout>
+</FrameLayout>

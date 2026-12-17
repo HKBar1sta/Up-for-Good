@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: the undo line (DESIGN.md, "In front of the room"; design/mockups/home.html,
+     codes.html, habit.html): in front of the room, opaque, in the raised tone, flat, square, with the
+     fine lit edge along its top; a sentence, and the text key "Undo" where something can be put
+     back. It appears and goes without movement and shows no countdown (UfgUndoLine). It reaches 8 dp
+     past the text column, or a pane's 16 on a page with panes. GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	android:id="@+id/ufg_undo_line"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:layout_marginStart="-8dp"
+	android:layout_marginEnd="-8dp"
+	android:minHeight="56dp"
+	android:orientation="horizontal"
+	android:gravity="center_vertical"
+	android:paddingStart="16dp"
+	android:paddingEnd="4dp"
+	android:background="@drawable/ufg_raised"
+	android:accessibilityLiveRegion="polite"
+	android:visibility="gone">
+	<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_undo_words"
+		android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+		android:paddingTop="12dp" android:paddingBottom="12dp" />
+	<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_undo_key"
+		android:layout_width="wrap_content" android:layout_height="wrap_content"
+		android:layout_marginStart="12dp" android:text="@string/ufg_undo" />
+</LinearLayout>

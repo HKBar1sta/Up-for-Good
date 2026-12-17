@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: a round key for one step up or down, drawn 40 in an area of 48 (at
+     200% text, 68 in 76): a ring, flat; dashed while unavailable. GPL-3.0-or-later. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+	<item android:state_enabled="false">
+		<inset android:inset="4dp"><shape android:shape="oval"><solid android:color="@android:color/transparent" />
+			<stroke android:width="@dimen/ufg_outline" android:color="@color/ufg_ctl" android:dashWidth="5dp" android:dashGap="4dp" /></shape></inset>
+	</item>
+	<item>
+		<ripple android:color="@color/ufg_glass_lit">
+			<item><inset android:inset="4dp"><shape android:shape="oval"><solid android:color="@android:color/transparent" />
+				<stroke android:width="@dimen/ufg_outline" android:color="@color/ufg_ctl" /></shape></inset></item>
+			<item android:id="@android:id/mask"><inset android:inset="4dp"><shape android:shape="oval"><solid android:color="#FFFFFF" /></shape></inset></item>
+		</ripple>
+	</item>
+</selector>

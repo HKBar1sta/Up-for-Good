@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: what stands in front of the room in a page (a line that stays, the
+     reason a page is locked): opaque, the raised tone, square, flat, with the fine lit
+     edge along its top. GPL-3.0-or-later. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+	<item><shape><solid android:color="@color/ufg_raised" /></shape></item>
+	<item android:gravity="top" android:height="@dimen/ufg_lit_edge"><shape><solid android:color="@color/ufg_glass_edge" /></shape></item>
+</layer-list>

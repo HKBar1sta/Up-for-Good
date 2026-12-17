@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: one of the morning's codes, or a habit, as a row with its knob
+     (DESIGN.md, section 2: the fill is the kind, the tick is the state). GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:minHeight="@dimen/ufg_row_tight"
+	android:orientation="horizontal"
+	android:gravity="center_vertical">
+	<com.nfcalarmclock.stayup.UfgKnobView
+		android:id="@+id/ufg_knob"
+		android:layout_width="@dimen/ufg_knob"
+		android:layout_height="@dimen/ufg_knob"
+		android:importantForAccessibility="no" />
+	<LinearLayout
+		android:layout_width="0dp"
+		android:layout_height="wrap_content"
+		android:layout_weight="1"
+		android:layout_marginStart="@dimen/ufg_s16"
+		android:orientation="vertical">
+		<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_knob_name" />
+		<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_knob_where" />
+	</LinearLayout>
+</LinearLayout>

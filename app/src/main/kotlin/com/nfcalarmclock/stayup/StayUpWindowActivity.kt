@@ -21,8 +21,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The stay-up window: the inside code is ticked, the outside code is open,
- * and a ruler shows the time left to reach it.
+ * The stay-up window (0.4.0: the door ajar, design/mockups/window.html): the
+ * deadline on the door, the window as a ruler on the floor, the inside code
+ * ticked and the outside code still to scan.
  */
 class StayUpWindowActivity
 	: AppCompatActivity()
@@ -103,13 +104,30 @@ class StayUpWindowActivity
 			window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
 		}
 
+		ufgEdgeToEdge(this)
 		setContentView(R.layout.ufg_window)
 		store = StayUpStore(this)
+
+		val door = findViewById<UfgDoorView>(R.id.ufg_door)
+
+		door.opening = 1f
+		ufgDoorScreen(
+			root = findViewById(R.id.ufg_window_root),
+			scroll = findViewById(R.id.ufg_window_scroll),
+			room = findViewById(R.id.ufg_window_room),
+			column = findViewById(R.id.ufg_window_column),
+			bar = findViewById(R.id.ufg_window_bar),
+			door = door)
 		scanFor = savedInstanceState?.getLong(STATE_SCAN_FOR) ?: 0
 
-		findViewById<View>(R.id.ufg_window_scan).setOnClickListener {
-			scanFor = store.window.openedAt
-			scanLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_OUTSIDE))
+		findViewById<View>(R.id.ufg_window_scan).setOnClickListener { scanOutside() }
+
+		// The main screen's key "Scan the outside code" comes this way, so the
+		// result is checked here as for this screen's own key
+		if ((savedInstanceState == null) && intent.getBooleanExtra(EXTRA_SCAN, false)
+			&& store.window.isOpen && !StayUp.isRinging)
+		{
+			scanOutside()
 		}
 
 		findViewById<View>(R.id.ufg_window_not_today).setOnClickListener {
@@ -123,6 +141,12 @@ class StayUpWindowActivity
 				finish()
 			}
 		}
+	}
+
+	private fun scanOutside()
+	{
+		scanFor = store.window.openedAt
+		scanLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_OUTSIDE))
 	}
 
 	override fun onSaveInstanceState(outState: Bundle)
@@ -161,50 +185,67 @@ class StayUpWindowActivity
 
 		val now = System.currentTimeMillis()
 		val config = store.config
-		val minutes = StayUpLogic.minutesLeft(window, now)
+		val late = StayUpLogic.minutesLeft(window, now) <= 0
 
 		findViewById<TextView>(R.id.ufg_window_date).text =
 			SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(now))
 
-		findViewById<TextView>(R.id.ufg_window_minutes).text = if (minutes > 0)
-		{
-			resources.getQuantityString(R.plurals.ufg_minutes_left, minutes, minutes)
-		}
-		else
-		{
-			getString(R.string.ufg_time_is_up)
-		}
-		findViewById<View>(R.id.ufg_window_left).visibility = if (minutes > 0) View.VISIBLE else View.INVISIBLE
+		// The door: the deadline, labelled; once it has passed, the state
+		val deadline = findViewById<View>(R.id.ufg_window_deadline)
 
-		findViewById<UfgRulerView>(R.id.ufg_window_ruler).apply {
-			fraction = StayUpLogic.fractionUsed(window, now)
-			nowLabel = ufgTime(context, now)
-		}
-		findViewById<TextView>(R.id.ufg_window_start).text = ufgTime(this, window.openedAt)
-		findViewById<TextView>(R.id.ufg_window_end).text = ufgTime(this, window.deadline)
+		findViewById<UfgTimeRow>(R.id.ufg_window_time_row).show(this, window.deadline)
+		deadline.contentDescription = getString(R.string.ufg_window_open_spoken, ufgTime(this, window.deadline))
+		deadline.visibility = if (late) View.GONE else View.VISIBLE
+		findViewById<View>(R.id.ufg_window_time_up).visibility = if (late) View.VISIBLE else View.GONE
 
-		showTickRow(findViewById(R.id.ufg_window_inside), true, getString(R.string.ufg_code_inside),
+		val wanted = config.wantedThing.trim()
+
+		findViewById<TextView>(R.id.ufg_window_wanted).text = wanted
+		findViewById<View>(R.id.ufg_window_wanted).visibility = if (wanted.isEmpty()) View.GONE else View.VISIBLE
+		findViewById<View>(R.id.ufg_window_wanted_label).visibility = if (wanted.isEmpty()) View.GONE else View.VISIBLE
+
+		findViewById<UfgRulerView>(R.id.ufg_window_ruler).show(window.openedAt, window.deadline, now)
+
+		// Before the deadline, the two codes; after it, when the alarm rings
+		// again, as the time it was set for if this process set it
+		findViewById<View>(R.id.ufg_window_rows).visibility = if (late) View.GONE else View.VISIBLE
+		findViewById<View>(R.id.ufg_window_late).visibility = if (late) View.VISIBLE else View.GONE
+
+		showKnobRow(findViewById(R.id.ufg_window_inside), true,
+			getString(R.string.ufg_code_inside),
 			getString(if (window.typed) R.string.ufg_typed_at else R.string.ufg_scanned_at,
 				ufgTime(this, window.openedAt)))
-		showTickRow(findViewById(R.id.ufg_window_outside), false, getString(R.string.ufg_code_outside),
-			config.outsideLabel)
+		showKnobRow(findViewById(R.id.ufg_window_outside), false,
+			getString(R.string.ufg_code_outside), config.outsideLabel)
 
-		findViewById<TextView>(R.id.ufg_window_body).text = when
+		val kept = StayUp.secondRing
+		val line = StayUpLogic.lateLine(window, kept)
+		val body = findViewById<TextView>(R.id.ufg_window_body)
+
+		when (line)
 		{
-			minutes <= 0 -> getString(R.string.ufg_window_body_late)
-			config.wantedThing.isNotBlank() -> getString(R.string.ufg_window_body_wanted, config.wantedThing.trim())
-			else -> getString(R.string.ufg_window_body)
+			StayUpLateLine.AT -> body.text = getString(R.string.ufg_window_body_late,
+				ufgTime(this, StayUpLogic.secondRingFor(window, kept) ?: 0L))
+			StayUpLateLine.SHORTLY -> body.setText(R.string.ufg_window_body_late_unknown)
+			StayUpLateLine.NONE -> Unit
 		}
+
+		// Setting the alarm again was refused: only what closes the window is said
+		body.visibility = if (line == StayUpLateLine.NONE) View.GONE else View.VISIBLE
 	}
 
 	companion object
 	{
 		private const val STATE_SCAN_FOR = "scan_for"
 
-		fun intent(context: Context): Intent
+		/** Start the scanner for the outside code at once (0.4.0, the main screen's key). */
+		private const val EXTRA_SCAN = "com.nfcalarmclock.stayup.EXTRA_SCAN"
+
+		fun intent(context: Context, scan: Boolean = false): Intent
 		{
 			return Intent(context, StayUpWindowActivity::class.java)
 				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+				.putExtra(EXTRA_SCAN, scan)
 		}
 	}
 

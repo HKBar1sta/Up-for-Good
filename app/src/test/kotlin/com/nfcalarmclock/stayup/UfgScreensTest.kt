@@ -15,10 +15,17 @@ import android.graphics.Canvas
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
+import android.graphics.Color
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import com.nfcalarmclock.NacNfcAlarmClockApplication
 import com.nfcalarmclock.R
@@ -30,6 +37,7 @@ import java.io.File
 import java.util.Calendar
 import java.util.Date
 import java.util.EnumSet
+import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -47,6 +55,36 @@ import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowNotificationManager
 import org.robolectric.shadows.ShadowSettings
+
+/**
+ * The phone a picture is drawn on (0.4.0): its size in pixels, its density,
+ * its text size, and the room the system takes in dp: the status bar at the
+ * top, the navigation bar at the foot (or the side), and the keyboard.
+ */
+data class Viewport(
+	val size: String,
+	val width: Int,
+	val height: Int,
+	val fontScale: Float = 1f,
+	val top: Int = 24,
+	val bottom: Int = 0,
+	val right: Int = 0,
+	val keyboard: Int = 0)
+{
+
+	/** Robolectric's qualifiers, in the order Android reads them. */
+	fun qualifiers(night: String): String = "$size-$night-xhdpi"
+
+	companion object
+	{
+		/** 360 by 800 dp at 2x, as the mockups' pictures. A gesture bar leaves no inset in the mockups. */
+		val STANDARD = Viewport("w360dp-h800dp-port", 720, 1600)
+
+		/** A phone turned on its side, or a short wide window: 800 by 480 dp, three buttons at the side. */
+		val WIDE = Viewport("w800dp-h480dp-land", 1600, 960, right = 48)
+	}
+
+}
 
 /**
  * Robolectric has no switch for whether full-screen alarms are allowed.
@@ -118,7 +156,10 @@ class UfgScreensTest
 		"scan" to R.layout.ufg_scan,
 		"diary" to R.layout.ufg_diary,
 		"plan" to R.layout.ufg_plan,
-		"about" to R.layout.ufg_about)
+		"about" to R.layout.ufg_about,
+		"habits" to R.layout.ufg_habits,
+		"habit" to R.layout.ufg_habit,
+		"morning" to R.layout.ufg_morning)
 
 	@Test
 	fun drawEveryLayout()
@@ -179,18 +220,95 @@ class UfgScreensTest
 			val bitmap = Bitmap.createBitmap(view.measuredWidth, view.measuredHeight, Bitmap.Config.ARGB_8888)
 
 			view.draw(Canvas(bitmap))
-			File("src/test/screenshots/filled").mkdirs()
-			File("src/test/screenshots/filled/$name.png").outputStream().use {
-				bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-			}
+			write(bitmap, name)
 		}
 	}
 
-	private fun snap(activity: Activity, name: String)
+	private fun write(bitmap: Bitmap, name: String)
 	{
+		File("src/test/screenshots/filled").mkdirs()
+		File("src/test/screenshots/filled/$name.png").outputStream().use {
+			bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+		}
+	}
+
+	/** The phone the pictures are drawn on: 360 by 800 dp at 2x, as the mockups' pictures. */
+	private var viewport = Viewport.STANDARD
+
+	/**
+	 * Give a screen the room the system takes, as a phone would: the status
+	 * bar, the navigation bar (gestures, or three buttons) and the keyboard.
+	 */
+	private fun insets(activity: Activity)
+	{
+		val root = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) ?: return
+		val density = activity.resources.displayMetrics.density
+		val px = { dp: Int -> (dp * density).roundToInt() }
+		val bars = Insets.of(0, px(viewport.top), px(viewport.right), px(viewport.bottom))
+		val keyboard = Insets.of(0, 0, 0, px(viewport.keyboard))
+		val insets = WindowInsetsCompat.Builder()
+			.setInsets(WindowInsetsCompat.Type.systemBars(), bars)
+			.setInsets(WindowInsetsCompat.Type.ime(), keyboard)
+			.setVisible(WindowInsetsCompat.Type.ime(), viewport.keyboard > 0)
+			.build()
+
+		ViewCompat.dispatchApplyWindowInsets(root, insets)
+	}
+
+	/**
+	 * Draw a screen. A screen that scrolls is drawn at its top, and as
+	 * "-end" scrolled to its end as well, where asked.
+	 */
+	private fun snap(activity: Activity, name: String, end: String? = null)
+	{
+		insets(activity)
+		settle()
+		measure(activity)
+		settle()
 		save(activity.window.decorView, name,
-			View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-			View.MeasureSpec.makeMeasureSpec(2340, View.MeasureSpec.EXACTLY))
+			View.MeasureSpec.makeMeasureSpec(viewport.width, View.MeasureSpec.EXACTLY),
+			View.MeasureSpec.makeMeasureSpec(viewport.height, View.MeasureSpec.EXACTLY))
+
+		if (end != null)
+		{
+			val scroll = findScroll(activity.window.decorView)
+
+			assertNotNull("no scroll on $end", scroll)
+			scroll!!.scrollTo(0, Int.MAX_VALUE / 2)
+			scroll.scrollTo(0, (scroll.getChildAt(0).height - scroll.height).coerceAtLeast(0))
+			save(activity.window.decorView, end,
+				View.MeasureSpec.makeMeasureSpec(viewport.width, View.MeasureSpec.EXACTLY),
+				View.MeasureSpec.makeMeasureSpec(viewport.height, View.MeasureSpec.EXACTLY))
+			scroll.scrollTo(0, 0)
+		}
+	}
+
+	/** Lay a screen out at the viewport's size, so that what waits for its size has it. */
+	private fun measure(activity: Activity)
+	{
+		val decor = activity.window.decorView
+
+		decor.measure(View.MeasureSpec.makeMeasureSpec(viewport.width, View.MeasureSpec.EXACTLY),
+			View.MeasureSpec.makeMeasureSpec(viewport.height, View.MeasureSpec.EXACTLY))
+		decor.layout(0, 0, viewport.width, viewport.height)
+	}
+
+	private fun findScroll(view: View): ScrollView?
+	{
+		if ((view is ScrollView) && (view.visibility == View.VISIBLE))
+		{
+			return view
+		}
+
+		if (view is ViewGroup)
+		{
+			for (i in 0 until view.childCount)
+			{
+				findScroll(view.getChildAt(i))?.let { return it }
+			}
+		}
+
+		return null
 	}
 
 	/**
@@ -204,9 +322,159 @@ class UfgScreensTest
 
 		assertNotNull("no dialog for $name", dialog)
 		save(dialog.window!!.decorView, name,
-			View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
-			View.MeasureSpec.makeMeasureSpec(2340, View.MeasureSpec.AT_MOST))
+			View.MeasureSpec.makeMeasureSpec(viewport.width * 9 / 10, View.MeasureSpec.EXACTLY),
+			View.MeasureSpec.makeMeasureSpec(viewport.height, View.MeasureSpec.AT_MOST))
 		dialog.dismiss()
+		settle()
+	}
+
+	/**
+	 * A typing prompt as it stands on the phone: in front of its screen, the
+	 * room dimmed behind it, at the foot of the screen or over the keyboard.
+	 */
+	private fun snapSheet(activity: Activity, name: String, typed: String? = null, dismiss: Boolean = true)
+	{
+		settle()
+
+		val dialog = ShadowDialog.getLatestDialog()
+
+		assertNotNull("no dialog for $name", dialog)
+
+		val window = dialog.window!!
+
+		typed?.let { window.decorView.findViewById<android.widget.EditText>(R.id.ufg_typing_field).setText(it) }
+		settle()
+
+		// The screen behind
+		insets(activity)
+		measure(activity)
+
+		val bitmap = Bitmap.createBitmap(viewport.width, viewport.height, Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(bitmap)
+
+		activity.window.decorView.draw(canvas)
+		canvas.drawColor(Color.argb((255 * window.attributes.dimAmount).roundToInt(), 0, 0, 0))
+
+		// The keyboard, as a block in its place, and the sheet above it and
+		// above the navigation bar
+		val density = activity.resources.displayMetrics.density
+		val keyboard = (viewport.keyboard * density).roundToInt()
+		val below = maxOf(keyboard, (viewport.bottom * density).roundToInt())
+		val sheet = window.decorView
+
+		sheet.measure(View.MeasureSpec.makeMeasureSpec(viewport.width, View.MeasureSpec.EXACTLY),
+			View.MeasureSpec.makeMeasureSpec(viewport.height - below - (viewport.top * density).roundToInt(),
+				View.MeasureSpec.AT_MOST))
+		sheet.layout(0, 0, sheet.measuredWidth, sheet.measuredHeight)
+
+		if (keyboard > 0)
+		{
+			val paint = android.graphics.Paint().apply { color = Color.rgb(0x5A, 0x5A, 0x5E) }
+
+			canvas.drawRect(0f, (viewport.height - keyboard).toFloat(), viewport.width.toFloat(),
+				viewport.height.toFloat(), paint)
+		}
+
+		canvas.save()
+		canvas.translate(0f, (viewport.height - below - sheet.measuredHeight).toFloat())
+		sheet.draw(canvas)
+		canvas.restore()
+
+		if (System.getProperty("ufg.screens.record") == "true")
+		{
+			write(bitmap, name)
+		}
+
+		if (dismiss)
+		{
+			dialog.dismiss()
+			settle()
+		}
+	}
+
+	/**
+	 * A sheet that fills its own window (the notices' sheet), over its
+	 * screen: the screen, dimmed, and the sheet's window drawn on top.
+	 */
+	private fun snapOver(activity: Activity, name: String, typed: String? = null)
+	{
+		settle()
+
+		val dialog = ShadowDialog.getLatestDialog()
+
+		assertNotNull("no dialog for $name", dialog)
+		insets(activity)
+		measure(activity)
+
+		val bitmap = Bitmap.createBitmap(viewport.width, viewport.height, Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(bitmap)
+		val sheet = dialog.window!!.decorView
+
+		// With the keyboard up the sheet's window is resized above it
+		// (adjustResize), as the phone does; the keyboard is a block in its place
+		val keyboard = (viewport.keyboard * activity.resources.displayMetrics.density).roundToInt()
+		val height = viewport.height - keyboard
+
+		typed?.let { sheet.findViewById<android.widget.EditText>(R.id.ufg_habit_name_field).setText(it) }
+		activity.window.decorView.draw(canvas)
+		canvas.drawColor(Color.argb((255 * dialog.window!!.attributes.dimAmount).roundToInt(), 0, 0, 0))
+		sheet.measure(View.MeasureSpec.makeMeasureSpec(viewport.width, View.MeasureSpec.EXACTLY),
+			View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+		sheet.layout(0, 0, viewport.width, height)
+		settle()
+		sheet.draw(canvas)
+
+		if (keyboard > 0)
+		{
+			val paint = android.graphics.Paint().apply { color = Color.rgb(0x5A, 0x5A, 0x5E) }
+
+			canvas.drawRect(0f, height.toFloat(), viewport.width.toFloat(), viewport.height.toFloat(), paint)
+		}
+
+		if (System.getProperty("ufg.screens.record") == "true")
+		{
+			write(bitmap, name)
+		}
+
+		dialog.dismiss()
+		settle()
+	}
+
+	/** A pairing refused, as the scanner's answer leaves it: the page's line, drawn again. */
+	private fun refuse(activity: Activity, words: Int, redraw: String)
+	{
+		activity.javaClass.getDeclaredField("problem").apply { isAccessible = true }.setInt(activity, words)
+		activity.javaClass.getDeclaredMethod(redraw).apply { isAccessible = true }.invoke(activity)
+		settle()
+	}
+
+	/** Hand a page's result to the screen that opened it, as the phone would on its return. */
+	private fun deliver(from: Activity, to: Activity, method: String)
+	{
+		to.javaClass.getDeclaredMethod(method, ActivityResult::class.java)
+			.apply { isAccessible = true }
+			.invoke(to, ActivityResult(shadowOf(from).resultCode, shadowOf(from).resultIntent))
+		settle()
+	}
+
+	/** Call a screen's own method with one whole number, as a person's action would lead to. */
+	/**
+	 * The simulated phone has no camera, so the scanner reports that it could
+	 * not start one: put its camera square back, as on a phone.
+	 */
+	private fun cameraShown(scan: Activity): Activity
+	{
+		scan.javaClass.getDeclaredField("noCamera").apply { isAccessible = true }.setInt(scan, 0)
+		scan.javaClass.getDeclaredMethod("showCamera").apply { isAccessible = true }.invoke(scan)
+		settle()
+		return scan
+	}
+
+	private fun call(activity: Activity, method: String, value: Int)
+	{
+		activity.javaClass.getDeclaredMethod(method, Int::class.javaPrimitiveType)
+			.apply { isAccessible = true }
+			.invoke(activity, value)
 		settle()
 	}
 
@@ -257,6 +525,14 @@ class UfgScreensTest
 
 		shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.CAMERA)
 		allow(true)
+
+		// The main screen at first use, before anything is set (0.4.0)
+		for (night in listOf("notnight" to "light", "night" to "dark"))
+		{
+			viewport = Viewport.STANDARD
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
+			snap(open(UfgMainActivity::class.java), "main-empty-${night.second}")
+		}
 
 		// Sample alarms
 		val dao = NacAlarmDatabase.getInstance(app).alarmDao()
@@ -366,34 +642,85 @@ class UfgScreensTest
 			store.changeMorning { list }
 		}
 
+		val listener = object : NacActiveAlarmLayoutHandler.OnAlarmActionListener
+		{
+			override fun onSnooze(alarm: NacAlarm) {}
+			override fun onDismiss(alarm: NacAlarm) {}
+		}
+
+		/** The ringing screen as the app fills it, for this gate. */
+		fun ring(gate: StayUpGate): UfgBareActivity
+		{
+			val activity = open(UfgBareActivity::class.java)
+
+			ufgEdgeToEdge(activity)
+			activity.setContentView(R.layout.ufg_ring)
+			StayUpRingLayoutHandler(activity, alarms[0], listener, gate, {}, {}, {}).setup(activity)
+			settle()
+
+			return activity
+		}
+
+		/** The codes as paired above, to put back after a picture without one of them. */
+		val paired = store.config
+
+		/** A window open for eight minutes of twenty, or one whose time ran out two minutes ago. */
+		fun openWindow(late: Boolean)
+		{
+			val opened = Date().time - (if (late) 22 else 8) * 60_000L
+
+			store.window = StayUpWindow(openedAt = opened, deadline = opened + 20 * 60_000L, alarmId = alarms[0].id)
+			StayUp.secondRing = StayUpSecondRing(opened, opened + 22 * 60_000L)
+		}
+
+		/** The main screen, once its alarms are drawn. */
+		fun main(): UfgMainActivity = open(UfgMainActivity::class.java) {
+			it.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == alarms.size
+		}
+
 		for (night in listOf("notnight" to "light", "night" to "dark"))
 		{
 			val mode = night.second
 
-			RuntimeEnvironment.setQualifiers("w360dp-h780dp-${night.first}-xxhdpi")
+			viewport = Viewport.STANDARD
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
 
 			// The main screen, with nothing in the way
 			store.window = StayUpWindow()
 			allow(true)
-			snap(open(UfgMainActivity::class.java) {
-				it.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == alarms.size
-			}, "main-$mode")
+			snap(main(), "main-$mode")
 
-			// This morning's list, with one habit ticked: as a card on the main
-			// screen, and on its own screen; then with every habit ticked
+			// An alarm deleted on its page (the 10:15, which is off): the main
+			// screen leaves it out and offers "Undo" at its foot. Undone, it is
+			// there as it was: nothing was deleted
+			val deleting = open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[2].id))
+
+			deleting.findViewById<View>(R.id.ufg_alarm_delete).performClick()
+			settle { deleting.isFinishing }
+
+			val undoMain = main()
+
+			deliver(deleting, undoMain, "onAlarmPageClosed")
+			snap(undoMain, "main-undo-$mode")
+			assertEquals(alarms.size - 1, undoMain.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount)
+			undoMain.findViewById<View>(R.id.ufg_undo_key).performClick()
+			settle { undoMain.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == alarms.size }
+			assertEquals(alarms.size, undoMain.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount)
+			assertEquals(alarms.size, runBlocking { dao.getAllAlarms().size })
+
+			// This morning's list, with one habit ticked: in the open doorway on
+			// the main screen, and on its own screen; then with every habit ticked
 			val coded = store.habits
 
 			morningList(coded.take(1))
-			snap(open(UfgMainActivity::class.java) {
-				it.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == alarms.size
-			}, "main-morning-$mode")
+			snap(main(), "main-morning-top-$mode", end = "main-morning-end-$mode")
 			snap(open(UfgMorningActivity::class.java), "morning-$mode")
 			morningList(coded)
 			snap(open(UfgMorningActivity::class.java), "morning-done-$mode")
 			store.settleMorning(force = true)
 
-			// The habits page, empty and filled, the add dialog, and one habit
-			// ticked by hand and one by its code
+			// The habits page, empty and filled, the two sheets for adding one,
+			// and one habit ticked by hand and one by its code
 			store.changeHabits { HabitResult(emptyList()) }
 			snap(open(UfgHabitsActivity::class.java), "habits-empty-$mode")
 			store.changeHabits { HabitResult(coded) }
@@ -402,82 +729,350 @@ class UfgScreensTest
 
 			snap(habitsPage, "habits-$mode")
 			habitsPage.findViewById<View>(R.id.ufg_habits_add).performClick()
-			snapDialog("dialog-add-habit-$mode")
+			snapOver(habitsPage, "dialog-add-habit-$mode")
+			habitsPage.findViewById<View>(R.id.ufg_habits_add).performClick()
+			settle()
+			ShadowDialog.getLatestDialog().window!!.decorView.findViewById<LinearLayout>(R.id.ufg_habit_add_list)
+				.let { it.getChildAt(it.childCount - 1).performClick() }
+			viewport = Viewport.STANDARD.copy(keyboard = 264)
+			snapOver(habitsPage, "dialog-habit-name-$mode", typed = "Stretch")
+			viewport = Viewport.STANDARD
 			snap(open(UfgHabitActivity::class.java, UfgHabitActivity.intent(app, coded[0].id)), "habit-hand-$mode")
 			snap(open(UfgHabitActivity::class.java, UfgHabitActivity.intent(app, coded[1].id)), "habit-code-$mode")
+
+			// "Tick by hand" for the habit with a code: unpaired at once, with
+			// "Undo" at the page's foot. Undone, its code is back
+			val unpairing = open(UfgHabitActivity::class.java, UfgHabitActivity.intent(app, coded[1].id))
+
+			unpairing.findViewById<View>(R.id.ufg_habit_by_hand).performClick()
+			settle()
+			snap(unpairing, "habit-undo-$mode")
+			assertEquals("", store.habits[1].hash)
+			unpairing.findViewById<View>(R.id.ufg_undo_key).performClick()
+			settle()
+			assertEquals(coded, store.habits)
+
+			// "Remove this habit": its page closes, and the habits page offers
+			// "Undo". Undone, the habit is back at its place
+			val removingHabit = open(UfgHabitActivity::class.java, UfgHabitActivity.intent(app, coded[2].id))
+
+			removingHabit.findViewById<View>(R.id.ufg_habit_remove).performClick()
+			settle()
+
+			val undoHabits = open(UfgHabitsActivity::class.java)
+
+			deliver(removingHabit, undoHabits, "onHabitPageClosed")
+			snap(undoHabits, "habits-undo-$mode")
+			assertEquals(coded.size - 1, store.habits.size)
+			undoHabits.findViewById<View>(R.id.ufg_undo_key).performClick()
+			settle()
+			assertEquals(coded, store.habits)
+
+			// A code already in use elsewhere, refused for a habit ticked by hand
+			val inUse = open(UfgHabitActivity::class.java, UfgHabitActivity.intent(app, coded[0].id))
+
+			inUse.findViewById<View>(R.id.ufg_habit_by_code).performClick()
+			refuse(inUse, R.string.ufg_setup_same_code, "refresh")
+			snap(inUse, "code-in-use-$mode")
+
+			// Eight habits, the most: the page, and this morning's list
+			for (name in listOf("Some movement", "A line of plan for the day", "Stretch by the window", "Make the bed"))
+			{
+				store.addHabit(name)
+			}
+
+			snap(open(UfgHabitsActivity::class.java), "habits-full-top-$mode", end = "habits-full-end-$mode")
+			morningList(store.habits.filterIndexed { i, _ -> i == 0 || i == 2 })
+			snap(open(UfgMorningActivity::class.java), "morning-full-top-$mode", end = "morning-full-end-$mode")
+			store.settleMorning(force = true)
+			store.changeHabits { HabitResult(coded) }
 			snap(open(UfgMakeCodeActivity::class.java, UfgMakeCodeActivity.habitIntent(app, coded[1].id)),
 				"make-habit-$mode")
 
 			// One alarm
 			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-$mode")
 
-			// The codes' pages, and a code being made
+			// The codes' pages: paired, not yet paired, a code the person had,
+			// and a sheet made for another code refused
 			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-inside-$mode")
-			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.OUTSIDE)), "code-outside-$mode")
-			snap(open(UfgMakeCodeActivity::class.java, UfgMakeCodeActivity.intent(app, StayUpSlot.INSIDE)), "make-$mode")
 
-			// The diary, the plan, About
-			snap(open(StayUpDiaryActivity::class.java), "diary-$mode")
-			snap(open(UfgPlanActivity::class.java), "plan-$mode")
-			snap(open(UfgAboutActivity::class.java), "about-$mode")
+			// "Remove this code": the page with nothing paired, and "Undo" at its
+			// foot. Undone, the code is back as it was
+			val removing = open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE))
 
-			// Trying a code out: the answer in the camera's place
-			val scan = open(StayUpScanActivity::class.java,
-				StayUpScanActivity.intent(app, StayUpScanActivity.MODE_TEST))
-
-			StayUpScanActivity::class.java.getDeclaredMethod("showTestAnswer", Int::class.javaPrimitiveType)
-				.apply { isAccessible = true }
-				.invoke(scan, R.string.ufg_scan_test_outside)
+			removing.findViewById<View>(R.id.ufg_code_remove).performClick()
 			settle()
-			snap(scan, "scan-answer-$mode")
+			snap(removing, "code-undo-$mode")
+			assertEquals("", store.config.insideHash)
+			removing.findViewById<View>(R.id.ufg_undo_key).performClick()
+			settle()
+			assertEquals(paired, store.config)
+			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.OUTSIDE)), "code-outside-$mode")
+			store.config = paired.with(StayUpSlot.INSIDE, "", "", "")
+			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-unpaired-$mode")
+			store.config = paired.with(StayUpSlot.INSIDE, StayUpLogic.hash("5000112637922"), "Kitchen cupboard", "")
+			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-had-$mode")
+			store.config = paired
 
-			// The first ring, while typing is not yet offered, and once it is
-			val listener = object : NacActiveAlarmLayoutHandler.OnAlarmActionListener
+			val wrongKind = open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.OUTSIDE))
+
+			refuse(wrongKind, R.string.ufg_code_wrong_kind, "refresh")
+			snap(wrongKind, "code-wrong-kind-$mode")
+
+			// A code being made: at first, back from printing, paired (on the
+			// code's own page), and the wrong sheet scanned
+			snap(open(UfgMakeCodeActivity::class.java, UfgMakeCodeActivity.intent(app, StayUpSlot.INSIDE)), "make-$mode")
+			store.setDraft(StayUpSlot.INSIDE, insideText)
+			snap(open(UfgMakeCodeActivity::class.java, UfgMakeCodeActivity.intent(app, StayUpSlot.INSIDE)),
+				"make-printed-$mode")
+
+			val wrongSheet = open(UfgMakeCodeActivity::class.java, UfgMakeCodeActivity.intent(app, StayUpSlot.INSIDE))
+
+			refuse(wrongSheet, R.string.ufg_make_wrong_sheet, "show")
+			snap(wrongSheet, "make-wrong-$mode")
+			store.setDraft(StayUpSlot.INSIDE, "")
+
+			val pairedPage = open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE))
+
+			pairedPage.javaClass.getDeclaredMethod("showPaired", Boolean::class.javaPrimitiveType)
+				.apply { isAccessible = true }
+				.invoke(pairedPage, true)
+			settle()
+			snap(pairedPage, "make-paired-top-$mode", end = "make-paired-end-$mode")
+
+			// The diary: this week, an earlier week with no mornings, and this
+			// week on a new install with no alarm saved
+			snap(open(StayUpDiaryActivity::class.java), "diary-$mode")
+
+			val earlier = open(StayUpDiaryActivity::class.java)
+
+			earlier.findViewById<View>(R.id.ufg_diary_earlier).performClick()
+			earlier.findViewById<View>(R.id.ufg_diary_earlier).performClick()
+			settle()
+			snap(earlier, "diary-empty-$mode")
+
+			val diaryFile = File(app.createDeviceProtectedStorageContext().filesDir, "up_for_good_diary.tsv")
+			val diaryKept = diaryFile.readText()
+			val habitsFile = File(app.createDeviceProtectedStorageContext().filesDir, "up_for_good_habits.tsv")
+			val habitsKept = if (habitsFile.exists()) habitsFile.readText() else null
+
+			diaryFile.delete()
+			habitsFile.delete()
+
+			val newInstall = open(StayUpDiaryActivity::class.java)
+
+			newInstall.javaClass.getDeclaredField("alarms").apply { isAccessible = true }.setInt(newInstall, 0)
+			newInstall.javaClass.getDeclaredMethod("show").apply { isAccessible = true }.invoke(newInstall)
+			settle()
+			snap(newInstall, "diary-now-empty-$mode")
+			diaryFile.writeText(diaryKept)
+			habitsKept?.let { habitsFile.writeText(it) }
+
+			// The plan, written and empty; About
+			snap(open(UfgPlanActivity::class.java), "plan-$mode")
+
+			val plan = open(UfgPlanActivity::class.java)
+
+			plan.findViewById<android.widget.EditText>(R.id.ufg_plan_wanted).setText("")
+			plan.findViewById<android.widget.EditText>(R.id.ufg_plan_first_step).setText("")
+			settle()
+			snap(plan, "plan-empty-$mode")
+			plan.finish()
+			settle()
+			store.config = paired
+			snap(open(UfgAboutActivity::class.java), "about-top-$mode", end = "about-end-$mode")
+
+			// A page with a field, over the keyboard; a page with a pinned bar,
+			// over three buttons
+			viewport = Viewport.STANDARD.copy(keyboard = 264)
+			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-keys-$mode")
+			snap(open(UfgHabitActivity::class.java, UfgHabitActivity.intent(app, coded[1].id)), "habit-keys-$mode")
+			viewport = Viewport.STANDARD.copy(bottom = 48)
+			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-buttons-$mode")
+			viewport = Viewport.STANDARD
+
+			// Trying a code out: the answer in the camera's place, for each kind
+			for ((view, answer) in listOf(
+				"scan-answer" to (R.string.ufg_scan_test_outside to "Letterbox"),
+				"scan-answer-inside" to (R.string.ufg_scan_test_inside to "Bathroom mirror"),
+				"scan-answer-habit" to (R.string.ufg_scan_test_habit to "A walk outside"),
+				"scan-answer-none" to (R.string.ufg_scan_test_none to null)))
 			{
-				override fun onSnooze(alarm: NacAlarm) {}
-				override fun onDismiss(alarm: NacAlarm) {}
-			}
+				val scan = open(StayUpScanActivity::class.java,
+					StayUpScanActivity.intent(app, StayUpScanActivity.MODE_TEST))
 
-			fun ring(gate: StayUpGate, name: String, then: (UfgBareActivity) -> Unit = {})
-			{
-				val activity = open(UfgBareActivity::class.java)
-
-				activity.setContentView(R.layout.ufg_ring)
-				StayUpRingLayoutHandler(activity, alarms[0], listener, gate, {}, {}, {}).setup(activity)
+				StayUpScanActivity::class.java.getDeclaredMethod("showTestAnswer", Int::class.javaPrimitiveType,
+					String::class.java)
+					.apply { isAccessible = true }
+					.invoke(scan, answer.first, answer.second)
 				settle()
-				snap(activity, name)
-				then(activity)
+				snap(scan, "$view-$mode")
 			}
 
-			StayUp.ringingSince = SystemClock.elapsedRealtime()
-			ring(StayUpGate.INSIDE, "ring-$mode")
-			StayUp.ringingSince = SystemClock.elapsedRealtime() - 11 * 60_000L
-			ring(StayUpGate.INSIDE, "ring-typing-$mode") {
-				it.findViewById<View>(R.id.ufg_ring_type).performClick()
-				snapDialog("dialog-words-$mode")
+			// The scanner while the alarm rings, and a code that is not the one asked for
+			StayUp.ringingSince = SystemClock.elapsedRealtime() - 60_000L
+			snap(cameraShown(open(StayUpScanActivity::class.java,
+				StayUpScanActivity.intent(app, StayUpScanActivity.MODE_INSIDE))), "scan-$mode")
+
+			val wrongCode = cameraShown(open(StayUpScanActivity::class.java,
+				StayUpScanActivity.intent(app, StayUpScanActivity.MODE_INSIDE)))
+
+			call(wrongCode, "showWrong", R.string.ufg_scan_wrong_inside)
+			snap(wrongCode, "scan-wrong-$mode")
+
+			// The camera refused: at the inside code before the wait is over and
+			// after, at the outside code, and when pairing
+			for ((view, scanMode) in listOf(
+				"scan-no-camera" to StayUpScanActivity.MODE_INSIDE,
+				"scan-no-camera-typing" to StayUpScanActivity.MODE_INSIDE,
+				"scan-no-camera-outside" to StayUpScanActivity.MODE_OUTSIDE,
+				"scan-no-camera-pair" to StayUpScanActivity.MODE_PAIR))
+			{
+				StayUp.ringingSince = SystemClock.elapsedRealtime() -
+					(if (view == "scan-no-camera-typing") 4 else 1) * 60_000L
+
+				val refused = open(StayUpScanActivity::class.java, StayUpScanActivity.intent(app, scanMode))
+
+				StayUpScanActivity::class.java.getDeclaredMethod("onNoCamera", Boolean::class.javaPrimitiveType)
+					.apply { isAccessible = true }
+					.invoke(refused, false)
+				settle()
+				snap(refused, "$view-$mode")
 			}
+
 			StayUp.ringingSince = 0
 
-			// The window, open for eight minutes of twenty
-			store.window = StayUpWindow(openedAt = Date().time - 8 * 60_000L,
-				deadline = Date().time + 12 * 60_000L, alarmId = alarms[0].id)
+			// The first ring, while typing is not yet offered, and once it is,
+			// with the five words typed over the keyboard, and with a slip
+			StayUp.ringingSince = SystemClock.elapsedRealtime()
+			snap(ring(StayUpGate.INSIDE), "ring-$mode")
+			StayUp.ringingSince = SystemClock.elapsedRealtime() - 11 * 60_000L
+
+			val typing = ring(StayUpGate.INSIDE)
+
+			snap(typing, "ring-typing-$mode")
+			typing.findViewById<View>(R.id.ufg_ring_type).performClick()
+			settle()
+
+			val words = ShadowDialog.getLatestDialog().window!!.decorView
+				.findViewById<android.widget.TextView>(R.id.ufg_typing_sentence).text.toString()
+
+			viewport = Viewport.STANDARD.copy(keyboard = 264)
+			snapSheet(typing, "dialog-words-$mode", typed = words, dismiss = false)
+			snapSheet(typing, "dialog-words-slip-$mode", typed = words.dropLast(3) + "ven", dismiss = false)
+			viewport = Viewport.STANDARD.copy(bottom = 48)
+			snapSheet(typing, "dialog-words-buttons-$mode", typed = "")
+			viewport = Viewport.STANDARD
+
+			// With a three-button navigation bar: the key stays in view
+			viewport = Viewport.STANDARD.copy(bottom = 48)
+			snap(ring(StayUpGate.INSIDE), "ring-buttons-$mode")
+			viewport = Viewport.STANDARD
+			StayUp.ringingSince = 0
+
+			// No inside code paired: a sentence stops the alarm. Neither code:
+			// the same, and no window opens (with the sentence typed over the
+			// keyboard). An inside code and no outside code: the same, said so
+			store.config = paired.with(StayUpSlot.INSIDE, "", "", "")
+			snap(ring(StayUpGate.INSIDE_OPEN), "ring-no-code-$mode")
+			store.config = paired.with(StayUpSlot.INSIDE, "", "", "").with(StayUpSlot.OUTSIDE, "", "", "")
+
+			val noCodes = ring(StayUpGate.NONE)
+
+			snap(noCodes, "ring-no-codes-$mode")
+			noCodes.findViewById<View>(R.id.ufg_ring_button).performClick()
+			viewport = Viewport.STANDARD.copy(keyboard = 264)
+			snapSheet(noCodes, "dialog-sentence-$mode", typed = app.getString(R.string.ufg_ring_stop_sentence))
+			viewport = Viewport.STANDARD
+			store.config = paired.with(StayUpSlot.OUTSIDE, "", "", "")
+			snap(ring(StayUpGate.NONE), "ring-no-outside-$mode")
+			store.config = paired
+
+			// The window, open for eight minutes of twenty; "Not today" typed
+			// over the keyboard; with three buttons; then its time run out
+			openWindow(late = false)
 
 			val window = open(StayUpWindowActivity::class.java)
 
 			snap(window, "window-$mode")
 			window.findViewById<View>(R.id.ufg_window_not_today).performClick()
-			snapDialog("dialog-not-today-$mode")
+			viewport = Viewport.STANDARD.copy(keyboard = 264)
+			snapSheet(window, "dialog-not-today-$mode", typed = "I am choosing not")
+			viewport = Viewport.STANDARD.copy(bottom = 48)
+			snap(open(StayUpWindowActivity::class.java), "window-buttons-$mode")
+			viewport = Viewport.STANDARD
+			openWindow(late = true)
+			snap(open(StayUpWindowActivity::class.java), "window-late-$mode")
+
+			// Its time run out with the second ring's time not known (after a
+			// restart), and with setting it refused
+			StayUp.secondRing = null
+			snap(open(StayUpWindowActivity::class.java), "window-late-unknown-$mode")
+			StayUp.secondRing = StayUpSecondRing(store.window.openedAt, 0L, refused = true)
+			snap(open(StayUpWindowActivity::class.java), "window-late-refused-$mode")
 
 			// The second ring, after the window ran out
-			ring(StayUpGate.OUTSIDE, "ring-again-$mode")
+			snap(ring(StayUpGate.OUTSIDE), "ring-again-$mode")
 
 			// The main screen and a code's page while the window is open, with
-			// everything an alarm needs refused
+			// everything an alarm needs refused and three mornings of typing
+			openWindow(late = false)
 			allow(false)
-			snap(open(UfgMainActivity::class.java) {
-				it.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == alarms.size
-			}, "main-notices-$mode")
-			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-locked-$mode")
+
+			val diary = File(app.createDeviceProtectedStorageContext().filesDir, "up_for_good_diary.tsv")
+			val diaryText = diary.readText()
+			val pairedAt = store.insidePairedAt
+
+			diary.delete()
+			store.insidePairedAt = 0
+
+			for (back in 3 downTo 1)
+			{
+				val at = Date().time - back * 24 * 60 * 60_000L
+
+				store.addEntry(StayUpEntry(at, at + 15 * 60_000L, StayUpOutcome.SCANNED_OUTSIDE, true))
+			}
+
+			val notices = main()
+
+			snap(notices, "main-notices-$mode")
+			notices.findViewById<View>(R.id.ufg_main_notice_more).performClick()
+			snapOver(notices, "dialog-notices-$mode")
+			diary.writeText(diaryText)
+			store.insidePairedAt = pairedAt
+			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-locked-top-$mode",
+				end = "code-locked-end-$mode")
+			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-locked-$mode")
+			store.window = StayUpWindow()
+			allow(true)
+
+			// A phone turned on its side: the column stands centred, the room
+			// runs on to the edges
+			viewport = Viewport.WIDE
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
+			snap(main(), "main-wide-$mode")
+			StayUp.ringingSince = SystemClock.elapsedRealtime()
+			snap(ring(StayUpGate.INSIDE), "ring-wide-$mode")
+			snap(cameraShown(open(StayUpScanActivity::class.java,
+				StayUpScanActivity.intent(app, StayUpScanActivity.MODE_INSIDE))), "scan-wide-$mode")
+			StayUp.ringingSince = 0
+			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-wide-$mode")
+
+			// The largest text: the layouts drawn at 200%
+			viewport = Viewport.STANDARD
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
+			RuntimeEnvironment.setFontScale(2f)
+			StayUp.ringingSince = SystemClock.elapsedRealtime()
+			snap(ring(StayUpGate.INSIDE), "ring-200-top-$mode", end = "ring-200-end-$mode")
+			StayUp.ringingSince = 0
+			snap(main(), "main-200-top-$mode", end = "main-200-end-$mode")
+			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-200-top-$mode",
+				end = "alarm-200-end-$mode")
+			snap(open(StayUpDiaryActivity::class.java), "diary-200-top-$mode", end = "diary-200-end-$mode")
+			morningList(coded.take(1))
+			snap(open(UfgMorningActivity::class.java), "morning-200-top-$mode", end = "morning-200-end-$mode")
+			store.settleMorning(force = true)
+			RuntimeEnvironment.setFontScale(1f)
 		}
 
 		store.window = StayUpWindow()

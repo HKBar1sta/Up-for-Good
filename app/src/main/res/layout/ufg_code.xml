@@ -1,40 +1,172 @@
-<?xml version="1.0" ?>
-<!-- Up for Good: one code: where it is, and how to change it. GPL-3.0-or-later. -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/ufg_ground" android:fillViewport="true" android:fitsSystemWindows="true">
-	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="18dp" android:paddingBottom="24dp">
-		<TextView style="@style/Ufg.Back" android:id="@+id/ufg_code_back" android:text="@string/ufg_back_home"/>
-		<TextView style="@style/Ufg.Serif.Headline" android:id="@+id/ufg_code_title" android:textSize="36sp" tools:text="Outside code"/>
-		<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_code_does" android:layout_marginTop="4dp" android:textSize="13.5sp"/>
-		<View style="@style/Ufg.Rule" android:layout_marginTop="14dp"/>
-		<TextView style="@style/Ufg.Body" android:id="@+id/ufg_code_locked" android:text="@string/ufg_setup_locked" android:layout_width="match_parent" android:background="@drawable/ufg_sunk" android:padding="14dp" android:layout_marginTop="12dp" android:visibility="gone"/>
-		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/ufg_code_paired_section">
-			<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_code_where" android:layout_marginTop="16dp" android:labelFor="@+id/ufg_code_where_field"/>
-			<EditText style="@style/Ufg.Field" android:id="@+id/ufg_code_where_field" android:layout_marginTop="8dp" android:hint="@string/ufg_code_where_hint" android:inputType="textCapSentences" android:maxLength="80" android:singleLine="true" android:importantForAutofill="no"/>
-			<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="14dp">
-				<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_code_kind" android:layout_width="0dp" android:layout_weight="1"/>
-				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_code_test" android:text="@string/ufg_code_test" android:minHeight="40dp"/>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: one code's page (design/mockups/codes.html): a room with no door, lit from
+     a doorway off screen. Its place mark by the title; on panes of glass, where the code is (its
+     printed sheet and the two ways to change it) and what happens if it cannot be scanned; for
+     the outside code, the backup's row. The keys stand in a bar pinned at the foot, on the wall's
+     own foot; while locked the bar is raised and carries the reason. GPL-3.0-or-later. -->
+<com.nfcalarmclock.stayup.UfgRoomLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:id="@+id/ufg_code_root"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	app:ufgRoomKind="side">
+
+	<ScrollView
+		android:id="@+id/ufg_code_scroll"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent"
+		android:fillViewport="true"
+		android:overScrollMode="never">
+
+		<com.nfcalarmclock.stayup.UfgColumnLayout
+			android:id="@+id/ufg_code_column"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_gravity="center_horizontal"
+			android:orientation="vertical"
+			android:clipChildren="false"
+			android:paddingStart="@dimen/ufg_margin"
+			android:paddingEnd="@dimen/ufg_margin"
+			android:paddingTop="@dimen/ufg_s8"
+			android:paddingBottom="@dimen/ufg_s16">
+
+			<TextView style="@style/Ufg.T.Back" android:id="@+id/ufg_code_back" android:text="@string/ufg_back_home" />
+
+			<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:layout_marginTop="@dimen/ufg_s8" android:orientation="horizontal" android:gravity="center_vertical">
+				<com.nfcalarmclock.stayup.UfgPlaceView android:id="@+id/ufg_code_place"
+					android:layout_width="22dp" android:layout_height="22dp" android:layout_marginTop="@dimen/ufg_s4"
+					android:layout_marginEnd="@dimen/ufg_s12" />
+				<TextView style="@style/Ufg.T.Title" android:id="@+id/ufg_code_title" android:layout_width="0dp"
+					android:layout_weight="1" android:accessibilityHeading="true" tools:text="Inside code"
+					tools:ignore="UnusedAttribute" />
 			</LinearLayout>
-		</LinearLayout>
-		<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_code_change_label" android:text="@string/ufg_code_change" android:layout_marginTop="26dp"/>
-		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="10dp">
-			<TextView style="@style/Ufg.Key" android:id="@+id/ufg_code_scan" android:text="@string/ufg_code_scan_own" android:layout_width="0dp" android:layout_weight="1" android:paddingStart="6dp" android:paddingEnd="6dp"/>
-			<TextView style="@style/Ufg.Key" android:id="@+id/ufg_code_make" android:text="@string/ufg_code_make" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="12dp" android:paddingStart="6dp" android:paddingEnd="6dp"/>
-		</LinearLayout>
-		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/ufg_code_backup_section" android:visibility="gone">
-			<View style="@style/Ufg.Rule" android:layout_marginTop="28dp"/>
-			<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/ufg_code_backup_holder"/>
-		</LinearLayout>
-		<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="24dp"/>
-		<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/ufg_code_wait_section" android:visibility="gone" android:layout_marginTop="18dp">
-			<View style="@style/Ufg.Rule"/>
-			<TextView style="@style/Ufg.Quiet" android:text="@string/ufg_code_wait_label" android:layout_marginTop="14dp"/>
-			<TextView style="@style/Ufg.Body" android:text="@string/ufg_code_wait_does" android:layout_marginTop="6dp"/>
-			<LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
-				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_code_wait_less" android:text="−" android:textSize="18sp" android:minWidth="48dp" android:paddingStart="0dp" android:paddingEnd="0dp" android:contentDescription="@string/ufg_code_wait_less"/>
-				<TextView style="@style/Ufg.Serif.Name" android:id="@+id/ufg_code_wait" android:minWidth="84dp" android:gravity="center"/>
-				<TextView style="@style/Ufg.Key" android:id="@+id/ufg_code_wait_more" android:text="+" android:textSize="18sp" android:minWidth="48dp" android:paddingStart="0dp" android:paddingEnd="0dp" android:contentDescription="@string/ufg_code_wait_more"/>
+			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_code_does" android:layout_width="match_parent"
+				android:layout_marginTop="@dimen/ufg_s8" android:textColor="@color/ufg_quiet"
+				android:breakStrategy="balanced" tools:ignore="UnusedAttribute" />
+
+			<!-- A pairing that was refused: in front, until the next try -->
+			<TextView style="@style/Ufg.T.InFront" android:id="@+id/ufg_code_problem"
+				android:layout_marginTop="@dimen/ufg_s16" android:visibility="gone"
+				android:accessibilityLiveRegion="polite" />
+
+			<!-- Paired: where it is, its sheet, the ways to change it -->
+			<com.nfcalarmclock.stayup.UfgPaneLayout android:id="@+id/ufg_code_where_pane" style="@style/Ufg.Pane"
+				android:layout_marginTop="@dimen/ufg_s24" android:clipChildren="false">
+				<TextView style="@style/Ufg.T.Label" android:text="@string/ufg_code_where"
+					android:labelFor="@+id/ufg_code_where_field" />
+				<EditText style="@style/Ufg.T.Field" android:id="@+id/ufg_code_where_field"
+					android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
+					android:hint="@string/ufg_code_where_hint" android:inputType="textCapSentences"
+					android:maxLength="80" android:singleLine="true" android:importantForAutofill="no" />
+				<include layout="@layout/ufg_sheet_row" android:id="@+id/ufg_code_sheet"
+					android:layout_width="match_parent" android:layout_height="wrap_content"
+					android:layout_marginTop="@dimen/ufg_s16" />
+				<LinearLayout android:id="@+id/ufg_code_had" android:layout_width="match_parent"
+					android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+					<TextView style="@style/Ufg.T.Label" android:layout_marginTop="@dimen/ufg_s16"
+						android:text="@string/ufg_code_kind_other" />
+					<TextView style="@style/Ufg.T.Sec" android:layout_width="match_parent"
+						android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_code_had_note" />
+					<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+						android:layout_marginTop="@dimen/ufg_s12" android:orientation="horizontal">
+						<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_code_had_scan" android:layout_width="0dp"
+							android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/ufg_code_scan_own" />
+						<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_code_had_make" android:layout_width="0dp"
+							android:layout_height="wrap_content" android:layout_weight="1"
+							android:layout_marginStart="@dimen/ufg_s8" android:text="@string/ufg_code_make" />
+					</LinearLayout>
+				</LinearLayout>
+			</com.nfcalarmclock.stayup.UfgPaneLayout>
+
+			<!-- Not paired yet: the dashed place, and why there is nothing to set -->
+			<include layout="@layout/ufg_sheet_row" android:id="@+id/ufg_code_unpaired"
+				android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:layout_marginTop="@dimen/ufg_s24" android:visibility="gone" />
+
+			<!-- The inside code: the wait before typing -->
+			<com.nfcalarmclock.stayup.UfgPaneLayout android:id="@+id/ufg_code_wait_pane" style="@style/Ufg.Pane"
+				android:layout_marginTop="@dimen/ufg_s16" android:visibility="gone">
+				<TextView style="@style/Ufg.T.Label" android:text="@string/ufg_code_wait_label" />
+				<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
+					android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_code_wait_does" />
+				<LinearLayout android:id="@+id/ufg_code_wait_row" android:layout_width="match_parent"
+					android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
+					android:minHeight="@dimen/ufg_row" android:orientation="horizontal" android:gravity="center_vertical">
+					<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_code_wait_label"
+						android:layout_width="0dp" android:layout_weight="1" android:text="@string/ufg_code_wait_after" />
+					<LinearLayout android:id="@+id/ufg_code_stepper" android:layout_width="wrap_content"
+						android:layout_height="wrap_content" android:layout_gravity="end"
+						android:orientation="horizontal" android:gravity="center_vertical">
+						<TextView style="@style/Ufg.T.Round" android:id="@+id/ufg_code_wait_less" android:text="−"
+							android:contentDescription="@string/ufg_code_wait_less" />
+						<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_code_wait"
+							android:layout_marginStart="@dimen/ufg_s8" android:layout_marginEnd="@dimen/ufg_s8"
+							android:minWidth="72dp" android:gravity="center" android:maxLines="1" tools:text="3 min" />
+						<TextView style="@style/Ufg.T.Round" android:id="@+id/ufg_code_wait_more" android:text="+"
+							android:contentDescription="@string/ufg_code_wait_more" />
+					</LinearLayout>
+				</LinearLayout>
+			</com.nfcalarmclock.stayup.UfgPaneLayout>
+
+			<!-- The outside code: its backup, a page of its own -->
+			<LinearLayout android:id="@+id/ufg_code_backup_row" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s16"
+				android:minHeight="@dimen/ufg_row" android:orientation="horizontal" android:gravity="center_vertical"
+				android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
+				android:visibility="gone">
+				<com.nfcalarmclock.stayup.UfgPlaceView android:id="@+id/ufg_code_backup_place"
+					android:layout_width="22dp" android:layout_height="22dp" android:layout_marginEnd="@dimen/ufg_s12" />
+				<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+					android:layout_weight="1" android:orientation="vertical">
+					<TextView style="@style/Ufg.T.Name" android:text="@string/ufg_code_backup" />
+					<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_code_backup_where"
+						android:layout_width="match_parent" android:textColor="@color/ufg_ink" />
+				</LinearLayout>
+				<ImageView android:id="@+id/ufg_code_backup_mark" android:layout_width="wrap_content"
+					android:layout_height="wrap_content" android:layout_marginStart="@dimen/ufg_s16"
+					android:layout_marginEnd="@dimen/ufg_s4" android:importantForAccessibility="no" />
 			</LinearLayout>
-		</LinearLayout>
-		<TextView style="@style/Ufg.Key.Quiet" android:id="@+id/ufg_code_remove" android:text="@string/ufg_code_remove" android:visibility="gone"/>
-	</LinearLayout>
-</ScrollView>
+		</com.nfcalarmclock.stayup.UfgColumnLayout>
+	</ScrollView>
+
+	<FrameLayout
+		android:id="@+id/ufg_code_bar"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_gravity="bottom">
+		<com.nfcalarmclock.stayup.UfgColumnLayout
+			android:id="@+id/ufg_code_bar_column"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_gravity="center_horizontal"
+			android:orientation="vertical"
+			android:paddingStart="@dimen/ufg_margin"
+			android:paddingEnd="@dimen/ufg_margin">
+			<!-- "Paired.", or a code just removed with "Undo" -->
+			<include layout="@layout/ufg_undo_line" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:layout_marginStart="-8dp"
+				android:layout_marginEnd="-8dp" android:layout_marginBottom="@dimen/ufg_s12" />
+			<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_code_locked"
+				android:layout_width="match_parent" android:layout_marginBottom="@dimen/ufg_s12"
+				android:textColor="@color/ufg_ink" android:text="@string/ufg_setup_locked" android:visibility="gone" />
+			<LinearLayout android:id="@+id/ufg_code_acts" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+				<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_code_remove"
+					android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+					android:layout_marginStart="-12dp" android:gravity="center_vertical|start"
+					android:text="@string/ufg_code_remove" />
+				<TextView style="@style/Ufg.T.MainKey" android:id="@+id/ufg_code_test"
+					android:layout_width="wrap_content" android:layout_height="wrap_content"
+					android:minWidth="144dp" android:text="@string/ufg_code_test" />
+			</LinearLayout>
+			<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_code_first_scan"
+				android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:text="@string/ufg_code_scan_own" android:visibility="gone" />
+			<TextView style="@style/Ufg.T.MainKey" android:id="@+id/ufg_code_first_make"
+				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s8"
+				android:text="@string/ufg_code_make" android:visibility="gone" />
+		</com.nfcalarmclock.stayup.UfgColumnLayout>
+	</FrameLayout>
+</com.nfcalarmclock.stayup.UfgRoomLayout>

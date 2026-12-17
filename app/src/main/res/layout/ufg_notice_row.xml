@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: one notice on the sheet: its sentence, and "Allow" under it. GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:orientation="vertical">
+	<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_notice_text" android:layout_width="match_parent" />
+	<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_notice_allow"
+		android:layout_width="wrap_content" android:layout_height="wrap_content"
+		android:layout_marginTop="@dimen/ufg_s8" android:text="@string/ufg_notice_allow" />
+</LinearLayout>

@@ -90,6 +90,37 @@ data class HabitResult(
 }
 
 /**
+ * A habit as "Remove this habit" took it out, with its place in the list and
+ * the code made for it and not yet paired: kept by the screen while "Undo" is
+ * offered (0.4.0).
+ */
+data class RemovedHabit(
+	val habit: Habit,
+	val index: Int,
+	val draft: String
+)
+
+/**
+ * A habit's code as "Tick by hand" let it go, with the habit's draft at that
+ * moment: kept by the screen while "Undo" is offered (0.4.0).
+ */
+data class RemovedHabitCode(
+	val habitId: Long,
+	val hash: String,
+	val text: String,
+	val draft: String
+)
+
+/**
+ * The habits after "Undo", or why it was refused (then the habits are as
+ * they were).
+ */
+data class HabitUndo(
+	val habits: List<Habit>,
+	val refusal: StayUpUndoRefusal? = null
+)
+
+/**
  * The rules of the morning habits, as pure functions.
  */
 object StayUpHabitLogic
@@ -247,6 +278,72 @@ object StayUpHabitLogic
 		return StayUpSlot.entries.any { (it != exceptSlot) && (config.hash(it) == hash) }
 			|| habits.any { (it.id != exceptHabitId) && (it.hash == hash) }
 			|| (openList?.items ?: emptyList()).any { (it.habitId != exceptHabitId) && (it.hash == hash) }
+	}
+
+	/**
+	 * "Undo" after removing a habit: that one habit goes back into the list as
+	 * it is now, at its old place or at the end if the list is shorter; never
+	 * the earlier list as a whole.
+	 *
+	 * @param storedList The morning list as stored, open or not yet settled.
+	 *                   The habit's own item on it is no clash: it is the
+	 *                   same habit.
+	 */
+	fun restore(habits: List<Habit>, removed: RemovedHabit, config: StayUpConfig, storedList: MorningList?): HabitUndo
+	{
+		val habit = removed.habit
+		val refusal = when
+		{
+			habits.size >= MAX_HABITS -> StayUpUndoRefusal.LIST_FULL
+			habits.any { it.name.equals(habit.name, ignoreCase = true) } -> StayUpUndoRefusal.SAME_NAME
+			habits.any { it.id == habit.id } -> StayUpUndoRefusal.SAME_ID
+			codeClash(config, habits, storedList, habit.hash, exceptHabitId = habit.id) -> StayUpUndoRefusal.CODE_IN_USE
+			else -> null
+		}
+
+		if (refusal != null)
+		{
+			return HabitUndo(habits, refusal)
+		}
+
+		val list = habits.toMutableList()
+
+		list.add(removed.index.coerceIn(0, habits.size), habit)
+		return HabitUndo(list)
+	}
+
+	/**
+	 * "Undo" after "Tick by hand" let a habit's code go: the code goes back
+	 * only if the habit is still there with no code, no new code has been
+	 * made for it since, and the code is not in use anywhere else.
+	 *
+	 * @param draftNow The habit's draft as stored now.
+	 * @param storedList The morning list as stored, open or not yet settled.
+	 */
+	fun restoreCode(
+		habits: List<Habit>,
+		removed: RemovedHabitCode,
+		draftNow: String,
+		config: StayUpConfig,
+		storedList: MorningList?): HabitUndo
+	{
+		val habit = habits.firstOrNull { it.id == removed.habitId }
+		val refusal = when
+		{
+			habit == null -> StayUpUndoRefusal.HABIT_GONE
+			habit.hasCode -> StayUpUndoRefusal.HAS_CODE
+			draftNow != removed.draft -> StayUpUndoRefusal.NEW_DRAFT
+			codeClash(config, habits, storedList, removed.hash, exceptHabitId = removed.habitId) ->
+				StayUpUndoRefusal.CODE_IN_USE
+			else -> null
+		}
+
+		if (refusal != null)
+		{
+			return HabitUndo(habits, refusal)
+		}
+
+		return HabitUndo(setCode(habits, removed.habitId, removed.hash, removed.text).habits)
 	}
 
 	// ---------------------------------------------------------- morning list

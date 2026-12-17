@@ -9,34 +9,64 @@ import android.view.View
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.lifecycleScope
 import com.nfcalarmclock.BuildConfig
 import com.nfcalarmclock.R
+import com.nfcalarmclock.alarm.NacAlarmViewModel
+import com.nfcalarmclock.log.NacLog
+import com.nfcalarmclock.system.NacCalendar
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /**
  * The morning plan: something to look forward to, and the first small step.
- * Both are shown when the alarm rings.
+ * Both are shown when the alarm rings, and a small door on this page shows
+ * where, as they are typed.
  */
+@AndroidEntryPoint
 class UfgPlanActivity
 	: AppCompatActivity()
 {
 
+	private val alarmViewModel: NacAlarmViewModel by viewModels()
 	private lateinit var store: StayUpStore
 
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
 		super.onCreate(savedInstanceState)
+		ufgEdgeToEdge(this)
 		setContentView(R.layout.ufg_plan)
 		store = StayUpStore(this)
 
-		findViewById<View>(R.id.ufg_plan_back).setOnClickListener { finish() }
+		ufgBackKey(this, R.id.ufg_plan_back)
+		ufgDoorScreen(
+			root = findViewById(R.id.ufg_plan_root),
+			scroll = findViewById(R.id.ufg_plan_scroll),
+			room = findViewById(R.id.ufg_plan_room),
+			column = findViewById(R.id.ufg_plan_column),
+			bar = findViewById(R.id.ufg_plan_bar),
+			withKeyboard = true,
+			barInFront = { true })
+
+		val wanted = findViewById<EditText>(R.id.ufg_plan_wanted)
+		val step = findViewById<EditText>(R.id.ufg_plan_first_step)
 
 		if (savedInstanceState == null)
 		{
-			findViewById<EditText>(R.id.ufg_plan_wanted).setText(store.config.wantedThing)
-			findViewById<EditText>(R.id.ufg_plan_first_step).setText(store.config.firstStep)
+			wanted.setText(store.config.wantedThing)
+			step.setText(store.config.firstStep)
 		}
+
+		// The door shows the two lines as they are typed
+		wanted.doAfterTextChanged { showPreview() }
+		step.doAfterTextChanged { showPreview() }
+		showPreview()
+		showNextTime()
 	}
 
 	override fun onResume()
@@ -45,7 +75,7 @@ class UfgPlanActivity
 
 		val locked = isLocked()
 
-		findViewById<View>(R.id.ufg_plan_locked).visibility = if (locked) View.VISIBLE else View.GONE
+		findViewById<View>(R.id.ufg_plan_bar).visibility = if (locked) View.VISIBLE else View.GONE
 		findViewById<View>(R.id.ufg_plan_wanted).isEnabled = !locked
 		findViewById<View>(R.id.ufg_plan_first_step).isEnabled = !locked
 	}
@@ -59,6 +89,80 @@ class UfgPlanActivity
 			store.config = store.config.copy(
 				wantedThing = findViewById<EditText>(R.id.ufg_plan_wanted).text.toString().trim(),
 				firstStep = findViewById<EditText>(R.id.ufg_plan_first_step).text.toString().trim())
+		}
+	}
+
+	/**
+	 * The two lines where the ringing screen puts them: the thing looked
+	 * forward to at the door's foot, the first step under the floor. With
+	 * neither written, a line says that nothing shows until one is.
+	 */
+	private fun showPreview()
+	{
+		val wanted = findViewById<EditText>(R.id.ufg_plan_wanted).text.toString().trim()
+		val step = findViewById<EditText>(R.id.ufg_plan_first_step).text.toString().trim()
+		val stepLabel = findViewById<TextView>(R.id.ufg_plan_step_label)
+
+		findViewById<View>(R.id.ufg_plan_wanted_label).visibility = if (wanted.isEmpty()) View.GONE else View.VISIBLE
+		findViewById<TextView>(R.id.ufg_plan_wanted_shown).apply {
+			text = wanted
+			visibility = if (wanted.isEmpty()) View.GONE else View.VISIBLE
+		}
+
+		when
+		{
+			step.isNotEmpty() ->
+			{
+				stepLabel.setText(R.string.ufg_ring_step_label)
+				stepLabel.visibility = View.VISIBLE
+			}
+
+			wanted.isEmpty() ->
+			{
+				stepLabel.setText(R.string.ufg_plan_empty)
+				stepLabel.visibility = View.VISIBLE
+			}
+
+			else -> stepLabel.visibility = View.INVISIBLE
+		}
+
+		findViewById<TextView>(R.id.ufg_plan_step_shown).text = step
+	}
+
+	/** The door's time: the next alarm's, as it will ring; none on, no time. */
+	private fun showNextTime()
+	{
+		lifecycleScope.launch {
+			val next = try
+			{
+				NacCalendar.getNextAlarm(alarmViewModel.getAllAlarms())?.calendar
+			}
+			catch (e: CancellationException)
+			{
+				// The screen is going: nothing more is drawn
+				throw e
+			}
+			catch (e: Exception)
+			{
+				NacLog.w("Up for Good: could not work out the next alarm: $e")
+				null
+			}
+			val row = findViewById<View>(R.id.ufg_plan_time_row)
+
+			if (next == null)
+			{
+				row.visibility = View.INVISIBLE
+				return@launch
+			}
+
+			val (time, ampm) = ufgTimeParts(this@UfgPlanActivity, next.timeInMillis)
+
+			findViewById<TextView>(R.id.ufg_plan_time).text = time
+			findViewById<TextView>(R.id.ufg_plan_ampm).apply {
+				text = ampm
+				visibility = if (ampm.isEmpty()) View.GONE else View.VISIBLE
+			}
+			row.visibility = View.VISIBLE
 		}
 	}
 
@@ -76,10 +180,12 @@ class UfgAboutActivity
 
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
+		ufgEdgeToEdge(this)
 		super.onCreate(savedInstanceState)
 		setContentView(R.layout.ufg_about)
 
-		findViewById<View>(R.id.ufg_about_back).setOnClickListener { finish() }
+		ufgSidePage(findViewById(R.id.ufg_about_root), findViewById(R.id.ufg_about_column))
+		ufgBackKey(this, R.id.ufg_about_back)
 		findViewById<TextView>(R.id.ufg_about_version).text =
 			getString(R.string.ufg_about_version, BuildConfig.VERSION_NAME)
 		findViewById<TextView>(R.id.ufg_about_source).text =
@@ -91,7 +197,11 @@ class UfgAboutActivity
 			R.id.ufg_about_ofl_serif to "instrument-serif-OFL.txt",
 			R.id.ufg_about_ofl_sans to "jost-OFL.txt"))
 		{
-			findViewById<View>(id).setOnClickListener { showLicence(file) }
+			findViewById<TextView>(id).apply {
+				setOnClickListener { showLicence(file) }
+				setCompoundDrawablesRelativeWithIntrinsicBounds(null, null,
+					UfgMarkDrawable(context, ufgColor(context, R.color.ufg_ctl)), null)
+			}
 		}
 	}
 

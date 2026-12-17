@@ -11,8 +11,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
@@ -33,17 +35,21 @@ import java.util.Locale
  * every tick, untick and scan names the list and the habit it is for and is
  * checked again against what is stored.
  *
- * @param root The view holding ufg_morning_part.
+ * @param root The view holding the rows, the closing line and "Done" (ufg_morning,
+ *             ufg_main_morning).
  * @param scan Starts the scanner for a habit's code, with the screen's own
  *             launcher.
  * @param changed Called after anything changed, or when the list's time ran
  *                out while the screen was in front: the screen redraws.
+ * @param rowHeight A row's least height: 64 dp outside, 56 in the main
+ *                  screen's open doorway.
  */
 class UfgMorningPart(
 	private val activity: AppCompatActivity,
 	private val root: View,
 	private val scan: (Intent) -> Unit,
-	private val changed: () -> Unit)
+	private val changed: () -> Unit,
+	private val rowHeight: Int = R.dimen.ufg_row_tight)
 {
 
 	private val store = StayUpStore(activity)
@@ -66,12 +72,12 @@ class UfgMorningPart(
 
 		holder.removeAllViews()
 
-		list.items.forEachIndexed { i, item ->
-			val row = inflater.inflate(R.layout.ufg_habit_tick_row, holder, false)
+		for (item in list.items)
+		{
+			val row = inflater.inflate(R.layout.ufg_habit_knob_row, holder, false)
 
+			row.minimumHeight = activity.resources.getDimensionPixelSize(rowHeight)
 			drawRow(row, item, list.openedAt)
-			row.findViewById<View>(R.id.ufg_habit_rule).visibility =
-				if (i == list.items.size - 1) View.GONE else View.VISIBLE
 			holder.addView(row)
 		}
 
@@ -97,17 +103,52 @@ class UfgMorningPart(
 	}
 
 	/**
-	 * One habit: a tick-box, and for a habit with a code a "Scan" key until
-	 * its code has been scanned. A tick, by hand or by code, is undone by a
-	 * tap.
+	 * One habit: a plain ring, outside, and for a habit with a code the line
+	 * that says how it is ticked and a "Scan" key until its code has been
+	 * scanned. A tick, by hand or by code, is undone by a tap.
 	 */
 	private fun drawRow(row: View, item: MorningItem, openedAt: Long)
 	{
 		val needsScan = item.hash.isNotEmpty() && !item.isDone
 		val key = row.findViewById<TextView>(R.id.ufg_habit_scan)
+		val line = row.findViewById<TextView>(R.id.ufg_knob_where)
 
-		showTickRow(row, item.isDone, item.name, "")
+		val name = row.findViewById<TextView>(R.id.ufg_knob_name)
+
+		name.text = item.name
+		row.findViewById<UfgKnobView>(R.id.ufg_knob).apply {
+			isOutside = true
+			isChecked = item.isDone
+
+			// At the largest text the knob stands by the name's first line, as
+			// the name wraps beside it (DESIGN.md, section 5; morning-200)
+			if (ufgLargeText(activity))
+			{
+				val size = activity.resources.getDimensionPixelSize(R.dimen.ufg_knob)
+
+				(row as LinearLayout).gravity = android.view.Gravity.TOP
+				(layoutParams as LinearLayout.LayoutParams).topMargin =
+					((name.lineHeight - size) / 2).coerceAtLeast(0)
+			}
+		}
+
+		// The words say how a habit with its own code is ticked (DESIGN.md,
+		// section 2: its ring is as plain as every habit's)
+		line.visibility = if (item.hash.isEmpty()) View.GONE else View.VISIBLE
+		line.text = if (item.isDone) activity.getString(R.string.ufg_scanned_at, ufgTime(activity, item.doneAt))
+			else activity.getString(R.string.ufg_habit_by_code_short)
+
 		key.visibility = if (needsScan) View.VISIBLE else View.GONE
+
+		// At the largest text "Scan" stands under its habit's name (DESIGN.md,
+		// section 5), as a stepper moves under its label
+		if (ufgLargeText(activity) && (key.parent !== row.findViewById(R.id.ufg_habit_words)))
+		{
+			(key.parent as? android.view.ViewGroup)?.removeView(key)
+			row.findViewById<LinearLayout>(R.id.ufg_habit_words).addView(key,
+				LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+					.apply { topMargin = activity.resources.getDimensionPixelSize(R.dimen.ufg_s8) })
+		}
 
 		if (needsScan)
 		{
@@ -212,9 +253,35 @@ class UfgMorningActivity
 			window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
 		}
 
+		ufgEdgeToEdge(this)
 		setContentView(R.layout.ufg_morning)
+		ufgPageScreen(findViewById(R.id.ufg_morning_root), findViewById(R.id.ufg_morning_column),
+			findViewById(R.id.ufg_morning_bar))
 
-		part = UfgMorningPart(this, findViewById(R.id.ufg_morning_part),
+		// At the largest text the doorway is left out, so as not to crowd the
+		// title, and the title stands higher above the ground line
+		if (ufgLargeText(this))
+		{
+			val density = resources.displayMetrics.density
+
+			findViewById<UfgRoomLayout>(R.id.ufg_morning_room).isLarge = true
+			findViewById<View>(R.id.ufg_morning_doorway).visibility = View.GONE
+			findViewById<View>(R.id.ufg_morning_yard).layoutParams.height =
+				resources.getDimensionPixelSize(R.dimen.ufg_yard_large)
+			findViewById<View>(R.id.ufg_morning_title_block).apply {
+				setPadding(paddingLeft, paddingTop, paddingRight, resources.getDimensionPixelSize(R.dimen.ufg_s32))
+				(layoutParams as ViewGroup.MarginLayoutParams).marginEnd = 0
+			}
+
+			// "morning" cannot break, and at twice 56 it is wider than the
+			// column. Where the phone already scales large text less, its own
+			// size stands
+			findViewById<TextView>(R.id.ufg_morning_title).apply {
+				setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(textSize, TITLE_LARGE * density))
+			}
+		}
+
+		part = UfgMorningPart(this, findViewById(R.id.ufg_morning_root),
 			scan = { intent ->
 				try
 				{
@@ -225,7 +292,8 @@ class UfgMorningActivity
 					NacLog.w("Up for Good: could not start the scanner: $e")
 				}
 			},
-			changed = { refresh() })
+			changed = { refresh() },
+			rowHeight = R.dimen.ufg_row)
 
 		findViewById<View>(R.id.ufg_morning_later).setOnClickListener { finish() }
 	}
@@ -256,11 +324,25 @@ class UfgMorningActivity
 		{
 			StayUpStore(this).settleMorning(now)
 			finish()
+			return
+		}
+
+		// "Later" alone stands in the middle; beside "Done" it keeps to the start
+		val done = findViewById<View>(R.id.ufg_morning_done).visibility == View.VISIBLE
+
+		findViewById<TextView>(R.id.ufg_morning_later).apply {
+			gravity = android.view.Gravity.CENTER_VERTICAL or
+				(if (done) android.view.Gravity.START else android.view.Gravity.CENTER_HORIZONTAL)
+			(layoutParams as ViewGroup.MarginLayoutParams).marginStart =
+				if (done) -resources.getDimensionPixelSize(R.dimen.ufg_s12) else 0
 		}
 	}
 
 	companion object
 	{
+		/** "This morning" at the largest text: 104 where the doubling would make it 112. */
+		private const val TITLE_LARGE = 104f
+
 		fun intent(context: Context): Intent
 		{
 			return Intent(context, UfgMorningActivity::class.java)

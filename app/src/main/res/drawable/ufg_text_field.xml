@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: a field to type in, round, outlined; dashed while unavailable. GPL-3.0-or-later. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+	<item android:state_enabled="false">
+		<shape><corners android:radius="26dp" /><solid android:color="@android:color/transparent" />
+			<stroke android:width="@dimen/ufg_outline" android:color="@color/ufg_ctl" android:dashWidth="6dp" android:dashGap="4dp" /></shape>
+	</item>
+	<item>
+		<shape><corners android:radius="26dp" /><solid android:color="@android:color/transparent" />
+			<stroke android:width="@dimen/ufg_outline" android:color="@color/ufg_ctl" /></shape>
+	</item>
+</selector>

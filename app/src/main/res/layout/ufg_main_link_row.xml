@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: one of the house's own pages as a row at the end of the main
+     screen, with the row mark at its right end. GPL-3.0-or-later. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+	style="@style/Ufg.T.TextKey"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:gravity="start|center_vertical"
+	android:paddingStart="0dp"
+	android:paddingEnd="@dimen/ufg_s4" />

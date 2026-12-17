@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: one alarm on the main screen at the largest text sizes: the time
+     and the switch on the first line, the days and the name under them. GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:minHeight="@dimen/ufg_row"
+	android:orientation="vertical"
+	android:paddingTop="@dimen/ufg_s8"
+	android:paddingBottom="@dimen/ufg_s8"
+	android:background="?attr/selectableItemBackground"
+	android:clickable="true"
+	android:focusable="true">
+	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+		android:orientation="horizontal" android:gravity="center_vertical">
+		<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+			android:orientation="horizontal" android:baselineAligned="true">
+			<TextView style="@style/Ufg.T.Title" android:id="@+id/ufg_row_time"
+				android:minWidth="@dimen/ufg_time_column_large" android:gravity="end" tools:text="6:30" />
+			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_row_ampm"
+				android:minWidth="@dimen/ufg_ampm_column_large" android:layout_marginStart="@dimen/ufg_s4"
+				android:fontFamily="@font/instrument_serif" app:fontFamily="@font/instrument_serif" tools:text="AM" />
+		</LinearLayout>
+		<com.nfcalarmclock.stayup.UfgSwitchView android:id="@+id/ufg_row_on"
+			android:layout_width="@dimen/ufg_switch_area_w" android:layout_height="@dimen/ufg_switch_area_h"
+			android:clickable="true" android:focusable="true" />
+	</LinearLayout>
+	<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_row_days" tools:text="Mon to Fri" />
+	<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_row_label" tools:text="Work, stay up 20 min" />
+</LinearLayout>

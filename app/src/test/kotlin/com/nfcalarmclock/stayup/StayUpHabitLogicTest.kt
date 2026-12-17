@@ -332,4 +332,110 @@ class StayUpHabitLogicTest
 			StayUpHabitLogic.habitsPerDay(listOf(HabitLine(day, listOf("Edge"))), listOf(day, 2 * day)))
 	}
 
+	// ------------------------------------------------- undo, a habit (0.4.0)
+
+	private val config = StayUpConfig(insideHash = StayUpLogic.hash("inside"), outsideHash = StayUpLogic.hash("outside"))
+
+	@Test
+	fun aRemovedHabitGoesBackAtItsPlaceInTheListAsItIsNow()
+	{
+		val removed = StayUpHabitLogic.remove(habits, 2).habits
+		val now = StayUpHabitLogic.add(removed, "Breakfast", 4).habits
+
+		// The list as it is now, with the habit at its old place: not the earlier list
+		assertEquals(listOf(water, walk, light, Habit(4, "Breakfast")),
+			StayUpHabitLogic.restore(now, RemovedHabit(walk, 1, ""), config, null).habits)
+		assertNull(StayUpHabitLogic.restore(now, RemovedHabit(walk, 1, ""), config, null).refusal)
+	}
+
+	@Test
+	fun aRemovedHabitGoesToTheEndOfAListThatIsNowShorter()
+	{
+		assertEquals(listOf(water, light),
+			StayUpHabitLogic.restore(listOf(water), RemovedHabit(light, 2, ""), config, null).habits)
+	}
+
+	@Test
+	fun aRemovedHabitDoesNotGoBackIfSomethingTookItsPlace()
+	{
+		val eight = (10L..17L).map { Habit(it, "Habit $it") }
+
+		assertEquals(StayUpUndoRefusal.LIST_FULL,
+			StayUpHabitLogic.restore(eight, RemovedHabit(walk, 1, ""), config, null).refusal)
+		assertEquals(StayUpUndoRefusal.SAME_NAME,
+			StayUpHabitLogic.restore(listOf(water, Habit(9, "a walk OUTSIDE")), RemovedHabit(walk, 1, ""), config,
+				null).refusal)
+		assertEquals(StayUpUndoRefusal.SAME_ID,
+			StayUpHabitLogic.restore(listOf(water, Habit(2, "Stretch")), RemovedHabit(walk, 1, ""), config, null).refusal)
+
+		// Its code paired as a slot, or on another habit, since
+		assertEquals(StayUpUndoRefusal.CODE_IN_USE,
+			StayUpHabitLogic.restore(listOf(water), RemovedHabit(walk, 1, ""), config.copy(backupHash = walk.hash),
+				null).refusal)
+		assertEquals(StayUpUndoRefusal.CODE_IN_USE,
+			StayUpHabitLogic.restore(listOf(water.copy(hash = walk.hash)), RemovedHabit(walk, 1, ""), config,
+				null).refusal)
+
+		// A refusal leaves the list as it is
+		assertEquals(eight, StayUpHabitLogic.restore(eight, RemovedHabit(walk, 1, ""), config, null).habits)
+	}
+
+	@Test
+	fun aRemovedHabitsOwnItemOnTheStoredListIsNoClash()
+	{
+		val others = listOf(water, light)
+
+		// This morning's list still holds the removed habit, with its code
+		assertNull(StayUpHabitLogic.restore(others, RemovedHabit(walk, 1, ""), config, list).refusal)
+
+		// Another habit's item with that code is a clash
+		val stored = list.copy(items = list.items + MorningItem(9, "Stretch", walk.hash))
+
+		assertEquals(StayUpUndoRefusal.CODE_IN_USE,
+			StayUpHabitLogic.restore(others, RemovedHabit(walk, 1, ""), config, stored).refusal)
+	}
+
+	// -------------------------------------------- undo, a habit's code (0.4.0)
+
+	private val unpaired = StayUpHabitLogic.setCode(habits, 2, "", "").habits
+	private val walkCode = RemovedHabitCode(2, walk.hash, "A walk outside\nUp for Good habit code W3RK", "")
+
+	@Test
+	fun aHabitsCodeGoesBackWhileNothingHasTakenItsPlace()
+	{
+		val result = StayUpHabitLogic.restoreCode(unpaired, walkCode, "", config, list)
+
+		assertNull(result.refusal)
+		assertEquals(walk.copy(text = walkCode.text), result.habits[1])
+		assertEquals(listOf(water, light), listOf(result.habits[0], result.habits[2]))
+	}
+
+	@Test
+	fun aHabitsCodeDoesNotGoBackIfTheHabitOrItsCodeHasChanged()
+	{
+		// The habit is gone
+		assertEquals(StayUpUndoRefusal.HABIT_GONE,
+			StayUpHabitLogic.restoreCode(listOf(water, light), walkCode, "", config, null).refusal)
+
+		// It has a code again
+		assertEquals(StayUpUndoRefusal.HAS_CODE,
+			StayUpHabitLogic.restoreCode(StayUpHabitLogic.setCode(habits, 2, StayUpLogic.hash("new"), "").habits,
+				walkCode, "", config, null).refusal)
+
+		// A new code was made for it since
+		assertEquals(StayUpUndoRefusal.NEW_DRAFT,
+			StayUpHabitLogic.restoreCode(unpaired, walkCode, "A walk outside\nUp for Good habit code Q9X1", config,
+				null).refusal)
+
+		// Its code is now a slot's, or another habit's
+		assertEquals(StayUpUndoRefusal.CODE_IN_USE,
+			StayUpHabitLogic.restoreCode(unpaired, walkCode, "", config.copy(backupHash = walk.hash), null).refusal)
+		assertEquals(StayUpUndoRefusal.CODE_IN_USE,
+			StayUpHabitLogic.restoreCode(unpaired.map { if (it.id == 3L) it.copy(hash = walk.hash) else it }, walkCode,
+				"", config, null).refusal)
+
+		// A refusal leaves the habits as they are
+		assertEquals(unpaired, StayUpHabitLogic.restoreCode(unpaired, walkCode, "x", config, null).habits)
+	}
+
 }

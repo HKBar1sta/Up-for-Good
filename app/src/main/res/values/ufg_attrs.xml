@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: attributes of the light's own views. GPL-3.0-or-later. -->
+<resources>
+	<declare-styleable name="UfgTimeRow">
+		<!-- The time's line height, as the design sets it (DESIGN.md, section 4): the
+		     row is that tall, and the figures stand in it as they would on the page -->
+		<attr name="ufgLineHeight" format="dimension" />
+	</declare-styleable>
+	<declare-styleable name="UfgRoomLayout">
+		<!-- The kind of room (DESIGN.md, section 2): with a door, with none (lit from a
+		     doorway off screen), or the morning outside -->
+		<attr name="ufgRoomKind" format="enum">
+			<enum name="door" value="0" />
+			<enum name="side" value="1" />
+			<enum name="outside" value="2" />
+			<enum name="lowdoor" value="3" />
+		</attr>
+	</declare-styleable>
+	<declare-styleable name="UfgPaneLayout">
+		<!-- What the pane's glass is: plain, denser (words centred on it), or, on the
+		     scanner, an answer outside, an answer in the room, or the camera's square -->
+		<attr name="ufgPaneFill" format="enum">
+			<enum name="glass" value="0" />
+			<enum name="dense" value="1" />
+			<enum name="outdoor" value="2" />
+			<enum name="indoor" value="3" />
+			<enum name="camera" value="4" />
+			<enum name="paper" value="5" />
+		</attr>
+	</declare-styleable>
+</resources>

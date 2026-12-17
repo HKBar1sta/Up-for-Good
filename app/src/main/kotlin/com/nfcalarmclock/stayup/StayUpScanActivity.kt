@@ -5,13 +5,18 @@
 package com.nfcalarmclock.stayup
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -44,6 +49,15 @@ class StayUpScanActivity
 	private var isScanning = false
 	private var ignoreUntil = 0L
 
+	/** The camera cannot be used: not allowed, or (allowed) it would not start. */
+	private var noCamera = NO_CAMERA_NONE
+
+	/** The phone has a settings page for this app (it is hidden once one fails to open). */
+	private var hasSettings = true
+
+	/** Look again whether typing may stand in for the code yet. */
+	private val typingLater = Runnable { showNoCamera() }
+
 	private val permissionLauncher =
 		registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
 			if (granted)
@@ -58,48 +72,209 @@ class StayUpScanActivity
 
 	/**
 	 * The camera is not allowed, or does not work. A ringing alarm must still
-	 * have a way to be stopped: offer the typed sentence in place of the scan.
+	 * have a way to be stopped: offer typing in place of the scan, with the
+	 * same wait as on the ringing screen at the inside code, so that switching
+	 * the camera off is no quicker way to stop the alarm.
+	 *
+	 * @param failed The camera is allowed but would not start.
 	 */
-	private fun onNoCamera()
+	private fun onNoCamera(failed: Boolean = false)
 	{
-		message.setText(R.string.ufg_scan_no_camera)
+		noCamera = if (failed) NO_CAMERA_FAILED else NO_CAMERA_REFUSED
+		isScanning = false
+		showNoCamera()
+	}
 
-		if (mode == MODE_INSIDE)
+	/**
+	 * The camera refused (camera.html): no line at the top; a pane of denser
+	 * glass says so; the main key opens the phone's settings for this app;
+	 * typing where an alarm needs it, and "Back".
+	 */
+	private fun showNoCamera()
+	{
+		val type = findViewById<TextView>(R.id.ufg_scan_type)
+		val note = findViewById<TextView>(R.id.ufg_scan_note)
+		val failed = (noCamera == NO_CAMERA_FAILED)
+
+		type.removeCallbacks(typingLater)
+		message.visibility = View.GONE
+		findViewById<View>(R.id.ufg_scan_camera).visibility = View.GONE
+		findViewById<View>(R.id.ufg_scan_wrong).visibility = View.GONE
+		showPane(UfgPaneLayout.FILL_DENSE, null,
+			getString(if (failed) R.string.ufg_scan_no_camera_start else R.string.ufg_scan_no_camera),
+			if (failed) null else getString(R.string.ufg_scan_no_camera_how), centred = false)
+
+		findViewById<TextView>(R.id.ufg_scan_main).apply {
+			setText(R.string.ufg_scan_settings)
+			visibility = if (failed || !hasSettings) View.GONE else View.VISIBLE
+			setOnClickListener { openSettings() }
+		}
+
+		when (mode)
 		{
-			// In place of the inside code: the same wait and the same fresh
-			// words as on the ringing screen, so that switching the camera off
-			// is no quicker way to stop the alarm
-			val button = findViewById<android.widget.TextView>(R.id.ufg_scan_type)
-			val wait = store.typingWaitMinutes
-			val note = resources.getQuantityString(R.plurals.ufg_type_note, wait, wait)
+			// In place of the inside code: the same wait and the same fresh words
+			// as on the ringing screen
+			MODE_INSIDE ->
+			{
+				val wait = store.typingWaitMinutes
+				val since = StayUp.ringingSince
+				val now = android.os.SystemClock.elapsedRealtime()
+				val allowed = StayUpLogic.typingAllowed(since, now, wait)
 
-			message.text = getString(R.string.ufg_scan_no_camera) + "\n\n" + note
-			button.setText(R.string.ufg_type_key)
-			button.visibility = View.VISIBLE
-			button.setOnClickListener {
-				if (StayUpLogic.typingAllowed(StayUp.ringingSince, android.os.SystemClock.elapsedRealtime(), wait))
+				note.text = if (allowed) getString(R.string.ufg_scan_typing_now)
+					else resources.getQuantityString(R.plurals.ufg_scan_typing_after, wait, wait)
+				note.visibility = View.VISIBLE
+				type.setText(R.string.ufg_type_key)
+				type.isEnabled = allowed
+				type.visibility = View.VISIBLE
+				type.setOnClickListener {
+					if (StayUpLogic.typingAllowed(StayUp.ringingSince, android.os.SystemClock.elapsedRealtime(),
+							store.typingWaitMinutes))
+					{
+						showWordsDialog(this, R.string.ufg_type_title, R.string.ufg_type_lead,
+							R.string.ufg_type_after, R.string.ufg_ring_stop_confirm) {
+							finishWith(Intent().putExtra(EXTRA_TYPED, true))
+						}
+					}
+					else
+					{
+						showNoCamera()
+					}
+				}
+
+				// It becomes available by itself when the wait is over (or
+				// shortly, if the start of the ring is not known yet)
+				if (!allowed)
 				{
-					showWordsDialog(this, R.string.ufg_type_title, R.string.ufg_type_message,
-						R.string.ufg_ring_stop_confirm) {
+					val left = if (since > 0) since + wait * 60_000L - now else 5_000L
+
+					type.postDelayed(typingLater, left.coerceIn(1_000L, 11 * 60_000L))
+				}
+			}
+
+			MODE_OUTSIDE ->
+			{
+				note.setText(R.string.ufg_scan_sentence_note)
+				note.visibility = View.VISIBLE
+				type.setText(R.string.ufg_scan_type)
+				type.isEnabled = true
+				type.visibility = View.VISIBLE
+				type.setOnClickListener {
+					showNotTodayDialog(this, R.string.ufg_scan_type, R.string.ufg_scan_type_lead,
+						R.string.ufg_scan_type_after) {
 						finishWith(Intent().putExtra(EXTRA_TYPED, true))
 					}
 				}
-				else
-				{
-					message.text = getString(R.string.ufg_scan_no_camera) + "\n\n" + note
-				}
+			}
+
+			// Pairing or trying a code out: nothing is typed in a code's place
+			else ->
+			{
+				note.visibility = View.GONE
+				type.visibility = View.GONE
 			}
 		}
-		else if (mode == MODE_OUTSIDE)
-		{
-			val button = findViewById<View>(R.id.ufg_scan_type)
 
-			button.visibility = View.VISIBLE
-			button.setOnClickListener {
-				showNotTodayDialog(this, R.string.ufg_scan_type, R.string.ufg_scan_type_message) {
-					finishWith(Intent().putExtra(EXTRA_TYPED, true))
-				}
+		setBackWidth(narrow = (type.visibility == View.VISIBLE))
+	}
+
+	/** The phone's own settings page for this app, where the camera is allowed. */
+	private fun openSettings()
+	{
+		try
+		{
+			startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+				Uri.fromParts("package", packageName, null)))
+		}
+		catch (e: ActivityNotFoundException)
+		{
+			// No settings page answers: the key goes
+			NacLog.w("Up for Good: no settings page for this app: $e")
+			hasSettings = false
+			findViewById<View>(R.id.ufg_scan_main).visibility = View.GONE
+		}
+	}
+
+	/** "Back" stands beside a typing key at 96 dp, and otherwise across the column. */
+	private fun setBackWidth(narrow: Boolean)
+	{
+		val back = findViewById<View>(R.id.ufg_scan_cancel)
+
+		back.layoutParams = (back.layoutParams as LinearLayout.LayoutParams).apply {
+			width = if (narrow) resources.getDimensionPixelSize(R.dimen.ufg_back_narrow) else 0
+			weight = if (narrow) 0f else 1f
+		}
+	}
+
+	/**
+	 * The square holds a pane in place of the camera: an answer after trying
+	 * a code (on the ground of the code's place), or the camera refused.
+	 *
+	 * @param knobOutside The answer's ring, in the outside tones or not; null for none.
+	 * @param centred The words centred, as a short answer is.
+	 */
+	private fun showPane(fill: Int, knobOutside: Boolean?, says: String, place: String?, centred: Boolean)
+	{
+		val pane = findViewById<UfgPaneLayout>(R.id.ufg_scan_answer)
+		val outdoor = (fill == UfgPaneLayout.FILL_OUTDOOR)
+
+		pane.fill = fill
+		pane.gravity = if (centred) Gravity.CENTER else (Gravity.CENTER_VERTICAL or Gravity.START)
+		pane.visibility = View.VISIBLE
+		findViewById<UfgKnobView>(R.id.ufg_scan_knob).apply {
+			visibility = if (knobOutside == null) View.GONE else View.VISIBLE
+			isOutside = (knobOutside == true)
+			isLarge = true
+			isChecked = (knobOutside != null)
+		}
+		findViewById<TextView>(R.id.ufg_scan_answer_says).apply {
+			text = says
+			gravity = if (centred) Gravity.CENTER else Gravity.START
+		}
+		findViewById<TextView>(R.id.ufg_scan_answer_place).apply {
+			text = place ?: ""
+			visibility = if (place.isNullOrEmpty()) View.GONE else View.VISIBLE
+			gravity = if (centred) Gravity.CENTER else Gravity.START
+
+			// Under an answer, the place is quiet; under the camera refused, it is what to do
+			setTextColor(ufgColor(context, when
+			{
+				!centred -> R.color.ufg_ink
+				outdoor -> R.color.ufg_quiet_out
+				else -> R.color.ufg_quiet
+			}))
+			(layoutParams as LinearLayout.LayoutParams).topMargin =
+				if (centred) 0 else resources.getDimensionPixelSize(R.dimen.ufg_s8)
+		}
+		pane.contentDescription = listOfNotNull(says, place).joinToString(" ")
+	}
+
+	/** Back to the camera: the pane goes, the line at the top is the scanning line. */
+	private fun showCamera()
+	{
+		message.visibility = View.VISIBLE
+		message.setText(hintFor(mode))
+		findViewById<View>(R.id.ufg_scan_answer).visibility = View.GONE
+		findViewById<View>(R.id.ufg_scan_camera).visibility = View.VISIBLE
+		findViewById<View>(R.id.ufg_scan_main).visibility = View.GONE
+		findViewById<View>(R.id.ufg_scan_type).visibility = View.GONE
+		findViewById<TextView>(R.id.ufg_scan_note).apply {
+			when (mode)
+			{
+				MODE_INSIDE -> setText(R.string.ufg_scan_stops)
+				MODE_OUTSIDE -> setText(R.string.ufg_scan_closes)
 			}
+			visibility = if ((mode == MODE_INSIDE) || (mode == MODE_OUTSIDE)) View.VISIBLE else View.GONE
+		}
+		setBackWidth(narrow = false)
+	}
+
+	/** A code that is not the one asked for: said in front, under the camera, until the next. */
+	private fun showWrong(words: Int)
+	{
+		findViewById<TextView>(R.id.ufg_scan_wrong).apply {
+			setText(words)
+			visibility = View.VISIBLE
 		}
 	}
 
@@ -140,7 +315,23 @@ class StayUpScanActivity
 		}
 		window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+		ufgEdgeToEdge(this)
 		setContentView(R.layout.ufg_scan)
+		ufgSidePage(findViewById(R.id.ufg_scan_root), findViewById(R.id.ufg_scan_column))
+
+		// On a low window (a phone on its side at 600 dp and wider, where the
+		// lock to upright does not hold) the camera's square and its answers
+		// shrink, so the keys under them stay within reach
+		val heightDp = resources.configuration.screenHeightDp
+
+		if (heightDp in 1 until TALL_ENOUGH_DP)
+		{
+			val square = ((heightDp - LOW_WINDOW_ROOM_DP).coerceAtLeast(LOW_SQUARE_MIN_DP)
+				* resources.displayMetrics.density).toInt()
+
+			findViewById<View>(R.id.ufg_scan_camera).layoutParams.height = square
+			findViewById<View>(R.id.ufg_scan_answer).minimumHeight = square
+		}
 
 		store = StayUpStore(this)
 		mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_PAIR
@@ -149,14 +340,11 @@ class StayUpScanActivity
 		message = findViewById(R.id.ufg_scan_message)
 
 		scanner.setStatusText("")
-		message.setText(when (mode)
-		{
-			MODE_INSIDE -> R.string.ufg_scan_hint_inside
-			MODE_OUTSIDE -> R.string.ufg_scan_hint_outside
-			MODE_TEST -> R.string.ufg_scan_hint_test
-			MODE_HABIT -> R.string.ufg_scan_hint_habit
-			else -> R.string.ufg_scan_hint_pair
-		})
+
+		// Only the four corners are drawn over the camera's picture
+		scanner.viewFinder.visibility = View.GONE
+		hasSettings = savedInstanceState?.getBoolean(STATE_SETTINGS) ?: true
+		showCamera()
 
 		// A camera that will not start, though it is allowed, is treated like
 		// one that is not allowed
@@ -173,7 +361,7 @@ class StayUpScanActivity
 
 				if (!isDone)
 				{
-					onNoCamera()
+					onNoCamera(failed = true)
 				}
 			}
 		})
@@ -195,10 +383,37 @@ class StayUpScanActivity
 	{
 		super.onResume()
 
+		// Back from the phone's settings: the camera may be allowed now
+		if ((noCamera == NO_CAMERA_REFUSED) && (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+				== PackageManager.PERMISSION_GRANTED))
+		{
+			noCamera = NO_CAMERA_NONE
+			findViewById<View>(R.id.ufg_scan_type).removeCallbacks(typingLater)
+			showCamera()
+			startScanning()
+		}
+		else if (noCamera != NO_CAMERA_NONE)
+		{
+			// The typing wait may have ended while away
+			showNoCamera()
+		}
+
 		if (isScanning)
 		{
 			scanner.resume()
 		}
+	}
+
+	override fun onSaveInstanceState(outState: Bundle)
+	{
+		super.onSaveInstanceState(outState)
+		outState.putBoolean(STATE_SETTINGS, hasSettings)
+	}
+
+	override fun onDestroy()
+	{
+		findViewById<View>(R.id.ufg_scan_type)?.removeCallbacks(typingLater)
+		super.onDestroy()
 	}
 
 	override fun onPause()
@@ -209,6 +424,7 @@ class StayUpScanActivity
 
 	private fun startScanning()
 	{
+		findViewById<View>(R.id.ufg_scan_wrong).visibility = View.GONE
 		isScanning = true
 		scanner.visibility = View.VISIBLE
 		scanner.decodeContinuous(callback)
@@ -228,9 +444,10 @@ class StayUpScanActivity
 			MODE_PAIR ->
 			{
 				// Pairing a sheet that was just printed: it has to be that sheet
+				// Another sheet: the making page says so, and nothing changes
 				if (expected.isNotEmpty() && (text != expected))
 				{
-					message.setText(R.string.ufg_make_wrong_sheet)
+					finishWith(Intent().putExtra(EXTRA_WRONG, true))
 				}
 				else
 				{
@@ -246,7 +463,7 @@ class StayUpScanActivity
 				}
 				else
 				{
-					message.setText(R.string.ufg_scan_wrong_inside)
+					showWrong(R.string.ufg_scan_wrong_inside)
 				}
 			}
 
@@ -258,7 +475,7 @@ class StayUpScanActivity
 				}
 				else
 				{
-					message.setText(R.string.ufg_scan_wrong_outside)
+					showWrong(R.string.ufg_scan_wrong_outside)
 				}
 			}
 
@@ -275,65 +492,69 @@ class StayUpScanActivity
 				}
 				else
 				{
-					message.setText(R.string.ufg_scan_wrong_habit)
+					showWrong(R.string.ufg_scan_wrong_habit)
 				}
 			}
 
 			// Trying a code out tells what it is and changes nothing
 			else ->
 			{
-				showTestAnswer(when
+				val habit = store.habits.firstOrNull { it.hash == hash }
+
+				// The place's or the habit's name under the answer
+				when
 				{
-					StayUpLogic.isInsideCode(config, hash) -> R.string.ufg_scan_test_inside
-					hash == config.outsideHash -> R.string.ufg_scan_test_outside
-					(hash == config.backupHash) && hash.isNotEmpty() -> R.string.ufg_scan_test_backup
-					store.habits.any { it.hash == hash } -> R.string.ufg_scan_test_habit
-					else -> R.string.ufg_scan_test_none
-				})
+					StayUpLogic.isInsideCode(config, hash) ->
+						showTestAnswer(R.string.ufg_scan_test_inside, config.label(StayUpSlot.INSIDE))
+					hash == config.outsideHash ->
+						showTestAnswer(R.string.ufg_scan_test_outside, config.label(StayUpSlot.OUTSIDE))
+					(hash == config.backupHash) && hash.isNotEmpty() ->
+						showTestAnswer(R.string.ufg_scan_test_backup, config.label(StayUpSlot.BACKUP))
+					habit != null -> showTestAnswer(R.string.ufg_scan_test_habit, habit.name)
+					else -> showTestAnswer(R.string.ufg_scan_test_none)
+				}
 			}
 		}
 	}
 
 	/**
 	 * Trying a code out: the camera stops and the answer takes its place, so
-	 * that it is plain the code was read. A key starts the camera again.
+	 * that it is plain the code was read. The square takes the colour of the
+	 * code's place (scanner.html): the outside code and its backup in
+	 * daylight, the inside code and a habit's code in the room's lit tone, a
+	 * code that is not one of yours on denser glass. A key starts the camera
+	 * again.
 	 */
-	private fun showTestAnswer(answer: Int)
+	private fun showTestAnswer(answer: Int, place: String? = null)
 	{
-		val again = findViewById<TextView>(R.id.ufg_scan_type)
+		val again = findViewById<TextView>(R.id.ufg_scan_main)
+		val fill = when (answer)
+		{
+			R.string.ufg_scan_test_outside, R.string.ufg_scan_test_backup -> UfgPaneLayout.FILL_OUTDOOR
+			R.string.ufg_scan_test_none -> UfgPaneLayout.FILL_DENSE
+			else -> UfgPaneLayout.FILL_INDOOR
+		}
 
 		isScanning = false
 		scanner.barcodeView.stopDecoding()
 		scanner.pause()
-		scanner.visibility = View.GONE
-		setMessageFills(true)
-		message.setText(answer)
+		scanner.visibility = View.INVISIBLE
+		message.setText(R.string.ufg_scan_read)
+		message.visibility = View.VISIBLE
+		findViewById<View>(R.id.ufg_scan_camera).visibility = View.GONE
+		findViewById<View>(R.id.ufg_scan_note).visibility = View.GONE
+		findViewById<View>(R.id.ufg_scan_wrong).visibility = View.GONE
+		showPane(fill, if (fill == UfgPaneLayout.FILL_DENSE) null else (fill == UfgPaneLayout.FILL_OUTDOOR),
+			getString(answer), place, centred = true)
 		message.announceForAccessibility(getString(answer))
 
 		again.setText(R.string.ufg_scan_test_again)
 		again.visibility = View.VISIBLE
 		again.setOnClickListener {
-			again.visibility = View.GONE
-			setMessageFills(false)
-			message.setText(R.string.ufg_scan_hint_test)
+			showCamera()
 			ignoreUntil = android.os.SystemClock.elapsedRealtime() + 800
 			startScanning()
 		}
-	}
-
-	/**
-	 * The message either sits above the camera, or takes the camera's place
-	 * in larger letters.
-	 */
-	private fun setMessageFills(fills: Boolean)
-	{
-		val params = message.layoutParams as android.widget.LinearLayout.LayoutParams
-
-		params.height = if (fills) 0 else android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-		params.weight = if (fills) 1f else 0f
-		message.layoutParams = params
-		message.gravity = if (fills) android.view.Gravity.CENTER else android.view.Gravity.CENTER_VERTICAL
-		message.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (fills) 26f else 17f)
 	}
 
 	private fun finishWith(data: Intent)
@@ -352,6 +573,32 @@ class StayUpScanActivity
 		const val EXTRA_TYPED = "typed"
 		const val EXTRA_HABIT = "habit"
 		const val EXTRA_LIST = "list"
+
+		/** In a pairing scan's result: another sheet than the one asked for was scanned. */
+		const val EXTRA_WRONG = "wrong"
+
+		/** Below this window height the camera's square shrinks (it is 416 dp). */
+		private const val TALL_ENOUGH_DP = 700
+
+		/** What the square leaves for the line above it and the keys below it, on a low window. */
+		private const val LOW_WINDOW_ROOM_DP = 240
+
+		/** The square is never smaller than this. */
+		private const val LOW_SQUARE_MIN_DP = 200
+		private const val STATE_SETTINGS = "settings"
+		private const val NO_CAMERA_NONE = 0
+		private const val NO_CAMERA_REFUSED = 1
+		private const val NO_CAMERA_FAILED = 2
+
+		/** The scanning line at the top, by what is scanned for. */
+		fun hintFor(mode: String): Int = when (mode)
+		{
+			MODE_INSIDE -> R.string.ufg_scan_hint_inside
+			MODE_OUTSIDE -> R.string.ufg_scan_hint_outside
+			MODE_TEST -> R.string.ufg_scan_hint_test
+			MODE_HABIT -> R.string.ufg_scan_hint_habit
+			else -> R.string.ufg_scan_hint_pair
+		}
 		const val MODE_PAIR = "pair"
 		const val MODE_INSIDE = "inside"
 		const val MODE_OUTSIDE = "outside"

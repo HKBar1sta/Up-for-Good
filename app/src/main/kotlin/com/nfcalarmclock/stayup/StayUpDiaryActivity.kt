@@ -7,36 +7,71 @@ package com.nfcalarmclock.stayup
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.nfcalarmclock.R
+import com.nfcalarmclock.alarm.NacAlarmViewModel
+import com.nfcalarmclock.log.NacLog
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 /**
+ * The diary's rules that need no screen.
+ */
+object UfgDiaryLogic
+{
+
+	/**
+	 * Whether the diary offers "Set an alarm": only on the present week, with
+	 * no morning in it, and with no alarm saved at all, on or off.
+	 */
+	fun offersAlarm(weeksBack: Int, mornings: Int, alarms: Int): Boolean =
+		(weeksBack == 0) && (mornings == 0) && (alarms == 0)
+
+}
+
+/**
  * The diary: a week as a timetable. One row a day: when the window was
  * closed, and which of the two codes were scanned.
  *
  * It states what happened and nothing else: no streaks, no praise, no blame.
+ *
+ * Up for Good 0.4.0: a room with no door (design/mockups/diary.html).
  */
+@AndroidEntryPoint
 class StayUpDiaryActivity
 	: AppCompatActivity()
 {
 
+	private val alarmViewModel: NacAlarmViewModel by viewModels()
+
 	/** Weeks back from this one. */
 	private var weeksBack = 0
 
+	/** How many alarms are saved, on or off; -1 until read. */
+	private var alarms = -1
+
+	private var large = false
+
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
+		ufgEdgeToEdge(this)
 		super.onCreate(savedInstanceState)
 		setContentView(R.layout.ufg_diary)
 		weeksBack = savedInstanceState?.getInt(STATE_WEEKS) ?: 0
+		large = ufgLargeText(this)
 
-		findViewById<View>(R.id.ufg_diary_back).setOnClickListener { finish() }
+		ufgSidePage(findViewById(R.id.ufg_diary_root), findViewById(R.id.ufg_diary_column))
+		ufgBackKey(this, R.id.ufg_diary_back)
 		findViewById<View>(R.id.ufg_diary_earlier).setOnClickListener {
 			weeksBack = (weeksBack + 1).coerceAtMost(MAX_WEEKS)
 			show()
@@ -44,6 +79,34 @@ class StayUpDiaryActivity
 		findViewById<View>(R.id.ufg_diary_later).setOnClickListener {
 			weeksBack = (weeksBack - 1).coerceAtLeast(0)
 			show()
+		}
+		findViewById<View>(R.id.ufg_diary_set_alarm).setOnClickListener {
+			startActivity(UfgAlarmActivity.intent(this, 0))
+		}
+
+		// At the largest text the In and Out columns widen, and the two keys
+		// stand one above the other
+		if (large)
+		{
+			val cell = resources.getDimensionPixelSize(R.dimen.ufg_diary_cell_large)
+
+			for (id in listOf(R.id.ufg_diary_head_in, R.id.ufg_diary_head_out))
+			{
+				findViewById<View>(id).layoutParams.width = cell
+			}
+
+			(findViewById<View>(R.id.ufg_diary_head_out).layoutParams as ViewGroup.MarginLayoutParams).marginStart =
+				resources.getDimensionPixelSize(R.dimen.ufg_s8)
+			findViewById<LinearLayout>(R.id.ufg_diary_weeks).orientation = LinearLayout.VERTICAL
+
+			for (id in listOf(R.id.ufg_diary_earlier, R.id.ufg_diary_later))
+			{
+				findViewById<View>(id).layoutParams = LinearLayout.LayoutParams(
+					LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+			}
+
+			(findViewById<View>(R.id.ufg_diary_later).layoutParams as ViewGroup.MarginLayoutParams).topMargin =
+				resources.getDimensionPixelSize(R.dimen.ufg_s8)
 		}
 	}
 
@@ -60,6 +123,25 @@ class StayUpDiaryActivity
 		// A morning list whose time is up is written down and let go
 		StayUpStore(this).settleMorning()
 		show()
+
+		// Read again on each return: an alarm may have been set meanwhile
+		lifecycleScope.launch {
+			alarms = try
+			{
+				alarmViewModel.getAllAlarms().size
+			}
+			catch (e: CancellationException)
+			{
+				// The screen is going: nothing more is drawn
+				throw e
+			}
+			catch (e: Exception)
+			{
+				NacLog.w("Up for Good: could not count the alarms: $e")
+				-1
+			}
+			show()
+		}
 	}
 
 	private fun show()
@@ -88,7 +170,6 @@ class StayUpDiaryActivity
 			day.add(Calendar.DAY_OF_MONTH, 1)
 			start
 		}
-		val first = Date(starts[0])
 		val store = StayUpStore(this)
 		val rows = StayUpLogic.entryPerDay(store.entries(), starts).take(7)
 		val shown = rows.filterNotNull()
@@ -98,84 +179,147 @@ class StayUpDiaryActivity
 		// of the one open now. Never what was not done
 		val habitLines = store.habitLines() + listOfNotNull(StayUpHabitLogic.lineOf(store.openMorning(now)))
 		val habits = StayUpHabitLogic.habitsPerDay(habitLines, starts).take(7)
+		val mornings = rows.indices.count { (rows[it] != null) || habits[it].isNotEmpty() }
+		val empty = (mornings == 0)
+		val offersAlarm = UfgDiaryLogic.offersAlarm(weeksBack, mornings, alarms)
 
-		findViewById<TextView>(R.id.ufg_diary_title).text =
-			getString(R.string.ufg_diary_count, shown.sumOf { it.scans }, shown.size * 2)
-		findViewById<TextView>(R.id.ufg_diary_year).text =
-			SimpleDateFormat("yyyy  /  MMM  /", Locale.getDefault()).format(first)
-		findViewById<TextView>(R.id.ufg_diary_week).text = getString(R.string.ufg_diary_week,
-			Calendar.getInstance().apply { time = first }.get(Calendar.WEEK_OF_YEAR))
-		findViewById<View>(R.id.ufg_diary_later).visibility = if (weeksBack > 0) View.VISIBLE else View.INVISIBLE
-		findViewById<View>(R.id.ufg_diary_empty).visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
+		findViewById<TextView>(R.id.ufg_diary_week).text = weekRange(starts[0], starts[6])
+		findViewById<TextView>(R.id.ufg_diary_count).apply {
+			text = getString(R.string.ufg_diary_count_spoken, shown.sumOf { it.scans }, shown.size * 2)
+			visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
+		}
+		findViewById<View>(R.id.ufg_diary_days).visibility = if (empty) View.GONE else View.VISIBLE
+		findViewById<View>(R.id.ufg_diary_empty).visibility = if (empty) View.VISIBLE else View.GONE
+		findViewById<View>(R.id.ufg_diary_empty_note).visibility = if (empty) View.VISIBLE else View.GONE
+		findViewById<View>(R.id.ufg_diary_no_alarm).visibility = if (offersAlarm) View.VISIBLE else View.GONE
+		findViewById<View>(R.id.ufg_diary_set_alarm).visibility = if (offersAlarm) View.VISIBLE else View.GONE
+
+		// The newest week's end is shown unavailable, not hidden
+		findViewById<View>(R.id.ufg_diary_later).isEnabled = (weeksBack > 0)
+		findViewById<View>(R.id.ufg_diary_earlier).isEnabled = (weeksBack < MAX_WEEKS)
 
 		list.removeAllViews()
 
+		if (empty)
+		{
+			return
+		}
+
 		rows.forEachIndexed { i, entry ->
 			val row = LayoutInflater.from(this).inflate(R.layout.ufg_diary_row, list, false)
-			val isAhead = starts[i] > now
-			val dayView = row.findViewById<TextView>(R.id.ufg_row_day)
+			val dayName = dayFormat.format(Date(starts[i]))
+			val dayView = row.findViewById<TextView>(if (large) R.id.ufg_row_day_top else R.id.ufg_row_day)
 			val status = row.findViewById<TextView>(R.id.ufg_row_status)
-			val boxIn = row.findViewById<UfgTickBox>(R.id.ufg_row_in)
-			val boxOut = row.findViewById<UfgTickBox>(R.id.ufg_row_out)
 			val habitsView = row.findViewById<TextView>(R.id.ufg_row_habits)
-			// The dot stays with the name before it, so a wrapped line never
-			// starts with one
-			val done = habits[i].joinToString(" · ")
 
-			dayView.text = dayFormat.format(Date(starts[i]))
-			dayView.setTextColor(ContextCompat.getColor(this,
-				if (((entry == null) && done.isEmpty()) || isAhead) R.color.ufg_faint else R.color.ufg_text))
+			// A name never breaks inside itself; the list wraps between names
+			val done = habits[i].joinToString(", ") { it.replace(' ', '\u00A0') }
+
+			if (large)
+			{
+				fitLarge(row)
+			}
+
+			dayView.text = dayName
+			dayView.visibility = View.VISIBLE
 			habitsView.text = done
 			habitsView.visibility = if (done.isEmpty()) View.GONE else View.VISIBLE
 
 			if (entry == null)
 			{
-				row.findViewById<View>(R.id.ufg_row_time).visibility = View.GONE
-				status.visibility = View.GONE
-				boxIn.visibility = View.INVISIBLE
-				boxOut.visibility = View.INVISIBLE
-				row.contentDescription = listOf(dayView.text, done).filter { it.isNotEmpty() }.joinToString(", ")
+				// A day ahead, or one with no morning: its name alone
+				dayView.setTextColor(ufgColor(this, R.color.ufg_unlit))
+				row.findViewById<View>(R.id.ufg_row_when).visibility = View.GONE
+				row.findViewById<View>(R.id.ufg_row_knobs).visibility = View.GONE
+				row.minimumHeight = resources.getDimensionPixelSize(R.dimen.ufg_s40)
+				row.contentDescription = listOf(dayName, done).filter { it.isNotEmpty() }.joinToString(", ")
+				list.addView(row)
+				return@forEachIndexed
 			}
-			else
+
+			val outcome = getString(when (entry.outcome)
 			{
-				val outcomeNote = getString(when (entry.outcome)
-				{
-					StayUpOutcome.SCANNED_OUTSIDE -> R.string.ufg_outcome_scanned
-					StayUpOutcome.NOT_TODAY -> R.string.ufg_outcome_not_today
-					StayUpOutcome.LEFT_OPEN -> R.string.ufg_outcome_left_open
-					StayUpOutcome.RANG_UNANSWERED -> R.string.ufg_outcome_rang_unanswered
-					StayUpOutcome.ALARM_UNANSWERED -> R.string.ufg_outcome_alarm_unanswered
-				})
+				StayUpOutcome.SCANNED_OUTSIDE -> R.string.ufg_outcome_scanned
+				StayUpOutcome.NOT_TODAY -> R.string.ufg_outcome_not_today
+				StayUpOutcome.LEFT_OPEN -> R.string.ufg_outcome_left_open
+				StayUpOutcome.RANG_UNANSWERED -> R.string.ufg_outcome_rang_unanswered
+				StayUpOutcome.ALARM_UNANSWERED -> R.string.ufg_outcome_alarm_unanswered
+			})
 
-				// A morning on which the alarm was stopped by typing says so, and
-				// its first box stays empty: no code was scanned for it
-				val note = listOf(outcomeNote, if (entry.typed) getString(R.string.ufg_outcome_typed) else "")
-					.filter { it.isNotEmpty() }.joinToString(" · ")
+			// A morning on which nobody answered has no time of getting up:
+			// none is shown or read out, and what happened stands in its place
+			val unanswered = (entry.outcome == StayUpOutcome.ALARM_UNANSWERED)
+				|| (entry.outcome == StayUpOutcome.RANG_UNANSWERED)
 
-				// A morning on which nobody answered has no time of getting up:
-				// none is shown or read out
-				val unanswered = (entry.outcome == StayUpOutcome.ALARM_UNANSWERED)
-					|| (entry.outcome == StayUpOutcome.RANG_UNANSWERED)
-				val time = if (unanswered) "" else ufgTime(this, entry.closedAt)
+			// A morning on which the alarm was stopped by typing says so, and
+			// its In knob stays empty: no code was scanned for it
+			val notes = listOf(if (entry.typed) getString(R.string.ufg_outcome_typed) else "",
+				if (unanswered) "" else outcome).filter { it.isNotEmpty() }
+			val (time, ampm) = if (unanswered) "" to "" else ufgTimeParts(this, entry.closedAt)
 
-				row.findViewById<TextView>(R.id.ufg_row_time).apply {
-					text = time
-					visibility = if (unanswered) View.GONE else View.VISIBLE
-				}
-				status.text = note
-				status.visibility = if (note.isEmpty()) View.GONE else View.VISIBLE
-				boxIn.isChecked = entry.insideScanned
-				boxOut.isChecked = entry.outsideScanned
-
-				// "codes scanned" is said, so that "1 of 2" is not heard as a
-				// count of habits
-				row.contentDescription = listOf(dayView.text, time, note,
-					getString(R.string.ufg_diary_count_spoken, entry.scans, 2), done)
-					.filter { it.isNotEmpty() }.joinToString(", ")
+			dayView.setTextColor(ufgColor(this, R.color.ufg_ink))
+			row.findViewById<View>(R.id.ufg_row_when).visibility = if (unanswered) View.GONE else View.VISIBLE
+			row.findViewById<TextView>(R.id.ufg_row_time).text = time
+			row.findViewById<TextView>(R.id.ufg_row_ampm).apply {
+				text = ampm
+				visibility = if (ampm.isEmpty()) View.GONE else View.VISIBLE
 			}
+			row.findViewById<TextView>(R.id.ufg_row_unanswered).apply {
+				text = outcome
+				visibility = if (unanswered) View.VISIBLE else View.GONE
+			}
+			status.text = notes.joinToString("\n")
+			status.visibility = if (notes.isEmpty()) View.GONE else View.VISIBLE
+			row.findViewById<UfgKnobView>(R.id.ufg_row_in).isChecked = entry.insideScanned
+			row.findViewById<UfgKnobView>(R.id.ufg_row_out).isChecked = entry.outsideScanned
 
+			// "codes scanned" is said, so that "1 of 2" is not heard as a
+			// count of habits
+			row.contentDescription = listOf(dayName, if (unanswered) "" else ufgTime(this, entry.closedAt),
+				(if (unanswered) listOf(outcome) else notes).joinToString(", "),
+				getString(R.string.ufg_diary_count_spoken, entry.scans, 2), done)
+				.filter { it.isNotEmpty() }.joinToString(", ")
 			list.addView(row)
 		}
+	}
+
+	/**
+	 * One day at the largest text: the day's name takes a line of its own,
+	 * the time sits at the start with AM in a column of its own, and the
+	 * knobs keep to the time's line, under their labels.
+	 */
+	private fun fitLarge(row: View)
+	{
+		val cell = resources.getDimensionPixelSize(R.dimen.ufg_diary_cell_large)
+
+		row.findViewById<View>(R.id.ufg_row_day).visibility = View.GONE
+		row.findViewById<View>(R.id.ufg_row_time).layoutParams.width = LinearLayout.LayoutParams.WRAP_CONTENT
+		row.findViewById<View>(R.id.ufg_row_ampm).apply {
+			layoutParams.width = resources.getDimensionPixelSize(R.dimen.ufg_diary_ampm_large)
+			(layoutParams as ViewGroup.MarginLayoutParams).marginStart = resources.getDimensionPixelSize(R.dimen.ufg_s8)
+		}
+		row.findViewById<View>(R.id.ufg_row_knobs).layoutParams.height = LinearLayout.LayoutParams.WRAP_CONTENT
+
+		for (id in listOf(R.id.ufg_row_in_cell, R.id.ufg_row_out_cell))
+		{
+			row.findViewById<View>(id).layoutParams.width = cell
+		}
+
+		(row.findViewById<View>(R.id.ufg_row_out_cell).layoutParams as ViewGroup.MarginLayoutParams).marginStart =
+			resources.getDimensionPixelSize(R.dimen.ufg_s8)
+	}
+
+	/** The week on show: "6 to 12 Dec", or "29 Nov to 5 Dec" across a month. */
+	private fun weekRange(first: Long, last: Long): String
+	{
+		val a = Calendar.getInstance().apply { timeInMillis = first }
+		val b = Calendar.getInstance().apply { timeInMillis = last }
+		val sameMonth = (a.get(Calendar.MONTH) == b.get(Calendar.MONTH))
+		val full = SimpleDateFormat("d MMM", Locale.getDefault())
+		val start = if (sameMonth) SimpleDateFormat("d", Locale.getDefault()).format(Date(first))
+			else full.format(Date(first))
+
+		return getString(R.string.ufg_diary_week_range, start, full.format(Date(last)))
 	}
 
 	companion object

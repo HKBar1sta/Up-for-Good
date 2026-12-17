@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: the words of an outlined, text or round key: ink, on the key tone when
+     chosen, quiet while unavailable. GPL-3.0-or-later. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+	<item android:state_enabled="false" android:color="@color/ufg_quiet" />
+	<item android:state_selected="true" android:color="@color/ufg_key_text" />
+	<item android:color="@color/ufg_ink" />
+</selector>

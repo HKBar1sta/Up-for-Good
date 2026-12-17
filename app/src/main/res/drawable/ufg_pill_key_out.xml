@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: a second key standing outside, outlined in the outside tone. GPL-3.0-or-later. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/ufg_glass_lit">
+	<item><shape><corners android:radius="24dp" /><solid android:color="@android:color/transparent" />
+		<stroke android:width="@dimen/ufg_outline" android:color="@color/ufg_ctl_out" /></shape></item>
+	<item android:id="@android:id/mask"><shape><corners android:radius="24dp" /><solid android:color="#FFFFFF" /></shape></item>
+</ripple>

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: spacing and control sizes (design/DESIGN.md, section 5).
+     One spacing unit, 4 dp; every gap a multiple. GPL-3.0-or-later. -->
+<resources>
+	<!-- Spacing steps -->
+	<dimen name="ufg_s4">4dp</dimen>
+	<dimen name="ufg_s8">8dp</dimen>
+	<dimen name="ufg_s12">12dp</dimen>
+	<dimen name="ufg_s16">16dp</dimen>
+	<dimen name="ufg_s20">20dp</dimen>
+	<dimen name="ufg_s24">24dp</dimen>
+	<dimen name="ufg_s32">32dp</dimen>
+	<dimen name="ufg_s40">40dp</dimen>
+	<dimen name="ufg_s48">48dp</dimen>
+	<dimen name="ufg_margin">24dp</dimen>
+
+	<!-- The column: at most this wide, centred, the room running on to the edges -->
+	<dimen name="ufg_column_max">420dp</dimen>
+
+	<!-- Rows and controls -->
+	<dimen name="ufg_row">64dp</dimen>
+	<dimen name="ufg_row_tight">56dp</dimen>
+	<dimen name="ufg_key_height">52dp</dimen>
+	<dimen name="ufg_field_height">52dp</dimen>
+	<dimen name="ufg_tap">48dp</dimen>
+	<dimen name="ufg_outline">1.5dp</dimen>
+	<dimen name="ufg_knob">22dp</dimen>
+	<!-- A place mark: a square of 14 in a knob's 22 dp slot -->
+	<dimen name="ufg_place">14dp</dimen>
+	<dimen name="ufg_switch_w">44dp</dimen>
+	<dimen name="ufg_switch_h">26dp</dimen>
+	<dimen name="ufg_switch_area_w">52dp</dimen>
+	<dimen name="ufg_switch_area_h">64dp</dimen>
+	<dimen name="ufg_round">40dp</dimen>
+	<dimen name="ufg_round_area">48dp</dimen>
+	<dimen name="ufg_day">40dp</dimen>
+	<dimen name="ufg_day_area">48dp</dimen>
+	<dimen name="ufg_mark">7dp</dimen>
+	<dimen name="ufg_time_column">68dp</dimen>
+	<dimen name="ufg_ampm_column">20dp</dimen>
+	<dimen name="ufg_time_column_large">136dp</dimen>
+	<dimen name="ufg_ampm_column_large">52dp</dimen>
+
+	<!-- The door and its light -->
+	<dimen name="ufg_floor_line">2dp</dimen>
+	<dimen name="ufg_floor_band">4dp</dimen>
+	<dimen name="ufg_door_crack">2dp</dimen>
+	<dimen name="ufg_door_thickness">8dp</dimen>
+	<dimen name="ufg_door_strip">8dp</dimen>
+	<dimen name="ufg_door_gap">28dp</dimen>
+	<dimen name="ufg_door_pull_w">8dp</dimen>
+	<dimen name="ufg_door_pull_h">64dp</dimen>
+	<!-- The ringing door: 232 wide and the crack, 392 tall with its strip -->
+	<dimen name="ufg_door_ring_w">234dp</dimen>
+	<dimen name="ufg_door_ring_h">392dp</dimen>
+	<dimen name="ufg_door_ring_h_large">456dp</dimen>
+	<!-- The main screen's door runs off the top: this tall below the status bar -->
+	<dimen name="ufg_door_main_w">202dp</dimen>
+	<dimen name="ufg_door_main_h">188dp</dimen>
+	<dimen name="ufg_door_main_h_large">256dp</dimen>
+	<!-- One alarm's page: the door at the right, running off the top (204 dp under the status bar, 228 with it,
+	     as drawn); at 200% text, the
+	     whole column wide with its head, under the back key -->
+	<dimen name="ufg_door_alarm_w">218dp</dimen>
+	<dimen name="ufg_door_alarm_h">204dp</dimen>
+	<dimen name="ufg_door_alarm_h_large">264dp</dimen>
+	<!-- The morning plan's small door, 200 dp square with its crack -->
+	<dimen name="ufg_door_plan_w">202dp</dimen>
+	<dimen name="ufg_door_plan_h">200dp</dimen>
+	<!-- A round key at 200% text: drawn 68 in an area of 76; a day, 56 in 64 -->
+	<dimen name="ufg_round_area_large">76dp</dimen>
+	<dimen name="ufg_day_area_large">64dp</dimen>
+	<!-- A printed sheet drawn small, on a code's page; drawn larger, where a code is made -->
+	<dimen name="ufg_sheet_small">112dp</dimen>
+	<dimen name="ufg_sheet_large">192dp</dimen>
+	<dimen name="ufg_sheet_qr_small">72dp</dimen>
+	<dimen name="ufg_sheet_qr_large">144dp</dimen>
+	<!-- The scanner: the camera's square, and the large ring of an answer -->
+	<dimen name="ufg_camera_h">416dp</dimen>
+	<dimen name="ufg_knob_large">32dp</dimen>
+	<!-- "Back" beside a typing key -->
+	<dimen name="ufg_back_narrow">96dp</dimen>
+	<!-- How far the shaft widens on each side, and how long it is -->
+	<dimen name="ufg_shaft_spread">200dp</dimen>
+	<dimen name="ufg_shaft_shut">380dp</dimen>
+	<dimen name="ufg_shaft_ajar">440dp</dimen>
+	<dimen name="ufg_shaft_open">236dp</dimen>
+	<dimen name="ufg_wash_shut">136dp</dimen>
+	<dimen name="ufg_wash_ajar">200dp</dimen>
+	<!-- The fine lit edge along the top of what stands in front -->
+	<dimen name="ufg_lit_edge">1.5dp</dimen>
+	<!-- The window's ruler: the mark, its line and the ticks -->
+	<dimen name="ufg_ruler_h">40dp</dimen>
+	<!-- Outside, the morning list: the yard above the ground line (the line 400 from the top with the
+	     status bar), and at the largest text -->
+	<dimen name="ufg_yard">356dp</dimen>
+	<dimen name="ufg_yard_large">288dp</dimen>
+	<!-- The diary: the column of the In and Out knobs under their labels; at the largest text -->
+	<dimen name="ufg_diary_cell">24dp</dimen>
+	<dimen name="ufg_diary_cell_large">48dp</dimen>
+	<dimen name="ufg_diary_ampm_large">56dp</dimen>
+</resources>

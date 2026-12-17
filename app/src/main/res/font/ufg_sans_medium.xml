@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: Jost at 500, for labels and keys (SIL Open Font License). GPL-3.0-or-later. -->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	xmlns:tools="http://schemas.android.com/tools"
+	tools:ignore="UnusedAttribute">
+	<font android:font="@font/jost" android:fontStyle="normal" android:fontWeight="500" android:fontVariationSettings="'wght' 500"
+		app:font="@font/jost" app:fontStyle="normal" app:fontWeight="500" app:fontVariationSettings="'wght' 500" />
+</font-family>

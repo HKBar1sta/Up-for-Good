@@ -1,15 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Up for Good: colours for the phone's dark setting. GPL-3.0-or-later. -->
+<!-- Up for Good: colours for the phone's dark setting (design/DESIGN.md, section 3).
+     GPL-3.0-or-later. -->
 <resources>
-	<color name="ufg_ground">#1E2024</color>
-	<color name="ufg_raised">#282B30</color>
-	<color name="ufg_sunk">#17191C</color>
-	<color name="ufg_line">#3A3E45</color>
-	<color name="ufg_text">#ECEDEF</color>
-	<color name="ufg_quiet">#A4A9B3</color>
-	<color name="ufg_mark">#8FB0FF</color>
-	<color name="ufg_onmark">#10131A</color>
-	<color name="ufg_ctl">#747A85</color>
-	<color name="ufg_faint">#9297A1</color>
-	<bool name="ufg_light_bars">false</bool>
+	<!-- The room -->
+	<color name="ufg_far">#0C0910</color>
+	<color name="ufg_wall">#18121F</color>
+	<color name="ufg_near">#262A45</color>
+	<color name="ufg_floor_hi">#130E19</color>
+	<color name="ufg_floor">#130E19</color>
+	<color name="ufg_page_hi">#18121F</color>
+	<color name="ufg_door_hi">#221A2C</color>
+	<color name="ufg_door_lo">#23304F</color>
+	<color name="ufg_edge">#4C7FB4</color>
+	<!-- The daylight -->
+	<color name="ufg_sun">#CDE7FB</color>
+	<color name="ufg_day">#2367A3</color>
+	<!-- Outside -->
+	<color name="ufg_sky_hi">#0F3754</color>
+	<color name="ufg_sky_lo">#1D5C8A</color>
+	<color name="ufg_out_ground">#27628F</color>
+	<color name="ufg_out_ground_lo">#1C4B73</color>
+	<!-- Shadow, line, glass -->
+	<color name="ufg_shade">#99000000</color>
+	<color name="ufg_pane_shade">#80000000</color>
+	<color name="ufg_pull">#463C5C</color>
+	<color name="ufg_floor_line">#57F1EDF7</color>
+	<color name="ufg_glass">#12C4B8E4</color>
+	<color name="ufg_glass_lit">#2478AAE1</color>
+	<color name="ufg_glass_dense">#E6211B2B</color>
+	<color name="ufg_glass_edge">#8CAAD0F5</color>
+	<color name="ufg_glass_dim">#14C4B8E4</color>
+	<color name="ufg_raised">#2A2336</color>
+	<color name="ufg_scrim">#9E040308</color>
+	<!-- Text and controls -->
+	<color name="ufg_ink">#F1EDF7</color>
+	<color name="ufg_quiet">#C8BFD9</color>
+	<color name="ufg_quiet_out">#D3E5F1</color>
+	<color name="ufg_unlit">#C8BFD9</color>
+	<color name="ufg_hint">#ADA3C2</color>
+	<color name="ufg_place_in">#A098C5</color>
+	<color name="ufg_place_out">#CDE7FB</color>
+	<color name="ufg_ctl">#B0A6C6</color>
+	<color name="ufg_ctl_out">#A9C8DD</color>
+	<color name="ufg_key">#CEC6DD</color>
+	<color name="ufg_key_text">#1D1830</color>
+	<color name="ufg_paper">#ECE8F2</color>
+	<bool name="ufg_room_light_bars">false</bool>
 </resources>

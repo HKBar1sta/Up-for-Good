@@ -1,0 +1,182 @@
+/*
+ * Up for Good 0.4.0: tests of the main screen's rules and of the second ring's
+ * time.
+ * Added in 2026 to a fork of NFC Alarm Clock. GPL-3.0-or-later.
+ */
+package com.nfcalarmclock.stayup
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UfgMainLogicTest
+{
+
+	private val names = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+	private val words = UfgDayWords("Every day", "Once", { a, b -> "$a to $b" }, { a, b -> "$a and $b" })
+
+	private fun days(vararg on: Int): List<Boolean> = (0 until 7).map { it in on }
+
+	@Test
+	fun theWindowComesFirstThenTheMorning()
+	{
+		assertEquals(UfgMainDoor.AJAR, UfgMainLogic.door(windowOpen = true, ringing = false, morningOpen = true))
+		assertEquals(UfgMainDoor.OPEN, UfgMainLogic.door(windowOpen = false, ringing = false, morningOpen = true))
+		assertEquals(UfgMainDoor.SHUT, UfgMainLogic.door(windowOpen = false, ringing = false, morningOpen = false))
+		assertEquals(UfgMainDoor.SHUT, UfgMainLogic.door(windowOpen = true, ringing = true, morningOpen = true))
+	}
+
+	@Test
+	fun daysAreWrittenInWords()
+	{
+		assertEquals("Mon to Fri", UfgMainLogic.daysInWords(days(0, 1, 2, 3, 4), names, words))
+		assertEquals("Sat and Sun", UfgMainLogic.daysInWords(days(5, 6), names, words))
+		assertEquals("Wed", UfgMainLogic.daysInWords(days(2), names, words))
+		assertEquals("Mon and Wed", UfgMainLogic.daysInWords(days(0, 2), names, words))
+		assertEquals("Mon, Wed, Fri", UfgMainLogic.daysInWords(days(0, 2, 4), names, words))
+		assertEquals("Mon to Wed, Sat, Sun", UfgMainLogic.daysInWords(days(0, 1, 2, 5, 6), names, words))
+		assertEquals("Every day", UfgMainLogic.daysInWords(days(0, 1, 2, 3, 4, 5, 6), names, words))
+		assertEquals("Once", UfgMainLogic.daysInWords(days(), names, words))
+	}
+
+	@Test
+	fun habitsAreCutAtAWholeName()
+	{
+		val habits = listOf("A glass of water", "A walk outside", "Daylight", "Breakfast")
+		val more = { shown: String, rest: Int -> "$shown and $rest more" }
+
+		assertEquals("A glass of water, A walk outside, Daylight, Breakfast",
+			UfgMainLogic.namesThatFit(habits, { true }, more))
+		assertEquals("A glass of water, A walk outside and 2 more",
+			UfgMainLogic.namesThatFit(habits, { it.length <= 44 }, more))
+
+		// As many names as fit, not one fewer (here every line fits but the whole list)
+		assertEquals("A glass of water, A walk outside, Daylight and 1 more",
+			UfgMainLogic.namesThatFit(habits, { it.endsWith("more") }, more))
+		assertEquals("A glass of water and 3 more", UfgMainLogic.namesThatFit(habits, { false }, more))
+		assertEquals("", UfgMainLogic.namesThatFit(emptyList(), { true }, more))
+	}
+
+	@Test
+	fun theSecondRingIsShownOnlyForItsOwnWindow()
+	{
+		val window = StayUpWindow(openedAt = 1_000L, deadline = 1_000L + 20 * 60_000L, alarmId = 1)
+
+		assertEquals(5_000_000L, StayUpLogic.secondRingFor(window, StayUpSecondRing(1_000L, 5_000_000L)))
+		assertNull(StayUpLogic.secondRingFor(window, StayUpSecondRing(999L, 5_000_000L)))
+		assertNull(StayUpLogic.secondRingFor(window, null))
+		assertNull(StayUpLogic.secondRingFor(StayUpWindow(), StayUpSecondRing(0L, 5_000_000L)))
+	}
+
+	@Test
+	fun theLateLineSaysTheTimeShortlyOrNothing()
+	{
+		val window = StayUpWindow(openedAt = 1_000L, deadline = 1_000L + 20 * 60_000L, alarmId = 1)
+
+		assertEquals(StayUpLateLine.AT, StayUpLogic.lateLine(window, StayUpSecondRing(1_000L, 5_000_000L)))
+		assertEquals(StayUpLateLine.SHORTLY, StayUpLogic.lateLine(window, null))
+		assertEquals(StayUpLateLine.SHORTLY, StayUpLogic.lateLine(window, StayUpSecondRing(999L, 5_000_000L)))
+		assertEquals(StayUpLateLine.NONE, StayUpLogic.lateLine(window, StayUpSecondRing(1_000L, 0L, refused = true)))
+
+		// A refusal for an earlier window says nothing of this one
+		assertEquals(StayUpLateLine.SHORTLY, StayUpLogic.lateLine(window, StayUpSecondRing(999L, 0L, refused = true)))
+
+		// A refused one has no time to show
+		assertNull(StayUpLogic.secondRingFor(window, StayUpSecondRing(1_000L, 0L, refused = true)))
+	}
+
+	@Test
+	fun theDiaryOffersAnAlarmOnlyWhenNoneIsSaved()
+	{
+		assertTrue(UfgDiaryLogic.offersAlarm(weeksBack = 0, mornings = 0, alarms = 0))
+		assertFalse(UfgDiaryLogic.offersAlarm(weeksBack = 0, mornings = 0, alarms = 1))
+		assertFalse(UfgDiaryLogic.offersAlarm(weeksBack = 1, mornings = 0, alarms = 0))
+		assertFalse(UfgDiaryLogic.offersAlarm(weeksBack = 0, mornings = 2, alarms = 0))
+
+		// Not yet read
+		assertFalse(UfgDiaryLogic.offersAlarm(weeksBack = 0, mornings = 0, alarms = -1))
+	}
+
+	@Test
+	fun theMakerSwapsItsKeysOnlyOnceThisCodeIsPrinted()
+	{
+		assertTrue(UfgMakeLogic.printed("UFG:inside:K7M2", "UFG:inside:K7M2"))
+		assertFalse(UfgMakeLogic.printed("UFG:inside:K7M2", "UFG:inside:Q9X1"))
+		assertFalse(UfgMakeLogic.printed("", ""))
+	}
+
+	// ---------------------------------------- an alarm waiting to be deleted (0.4.0)
+
+	/** An alarm as the rule sees it: its id and, for the next alarm, its time of day in minutes. */
+	private data class Row(val id: Long, val at: Int)
+
+	private val rows = listOf(Row(1, 6 * 60 + 30), Row(2, 7 * 60 + 15), Row(3, 8 * 60 + 30))
+
+	private fun shown(waiting: Set<Long>) = UfgMainLogic.alarmsShown(rows, waiting, { it.id }) { list ->
+		list.minOfOrNull { it.at }
+	}
+
+	@Test
+	fun anAlarmWaitingToBeDeletedIsLeftOutOfTheListAndTheNextAlarm()
+	{
+		assertEquals(listOf(1L, 3L), shown(setOf(2L)).rows.map { it.id })
+		assertEquals(7 * 60 + 15, shown(setOf(1L)).next)
+		assertFalse(shown(setOf(1L)).empty)
+
+		// Nothing waiting: all of them
+		assertEquals(rows, shown(emptySet()).rows)
+		assertEquals(6 * 60 + 30, shown(emptySet()).next)
+	}
+
+	@Test
+	fun theOnlyAlarmWaitingToBeDeletedLeavesNoAlarms()
+	{
+		val one = UfgMainLogic.alarmsShown(listOf(Row(5, 400)), setOf(5L), { it.id }) { list -> list.firstOrNull() }
+
+		assertTrue(one.rows.isEmpty())
+		assertNull(one.next)
+		assertTrue(one.empty)
+	}
+
+	@Test
+	fun undoKeepsTheAlarmWhateverItIsNow()
+	{
+		assertEquals(UfgOfferResult.KEPT, UfgMainLogic.offerResult(UfgOfferEnd.UNDO, exists = true, locked = false))
+		assertEquals(UfgOfferResult.KEPT, UfgMainLogic.offerResult(UfgOfferEnd.UNDO, exists = true, locked = true))
+		assertEquals(UfgOfferResult.KEPT, UfgMainLogic.offerResult(UfgOfferEnd.UNDO, exists = false, locked = false))
+	}
+
+	@Test
+	fun anyOtherEndDeletesTheAlarmUnlessItRingsOrItsWindowIsOpen()
+	{
+		val timedOut = UfgOfferEnd.TIMED_OUT
+		val stopped = UfgOfferEnd.STOPPED
+		val displaced = UfgOfferEnd.DISPLACED
+
+		assertEquals(UfgOfferResult.DELETED, UfgMainLogic.offerResult(timedOut, exists = true, locked = false))
+		assertEquals(UfgOfferResult.DELETED, UfgMainLogic.offerResult(stopped, exists = true, locked = false))
+		assertEquals(UfgOfferResult.DELETED, UfgMainLogic.offerResult(displaced, exists = true, locked = false))
+
+		// Ringing, active, or its window open (UfgAlarmActivity.isLocked)
+		assertEquals(UfgOfferResult.REFUSED, UfgMainLogic.offerResult(timedOut, exists = true, locked = true))
+		assertEquals(UfgOfferResult.REFUSED, UfgMainLogic.offerResult(stopped, exists = true, locked = true))
+		assertEquals(UfgOfferResult.REFUSED, UfgMainLogic.offerResult(displaced, exists = true, locked = true))
+
+		// Gone already
+		assertEquals(UfgOfferResult.GONE, UfgMainLogic.offerResult(timedOut, exists = false, locked = false))
+		assertEquals(UfgOfferResult.GONE, UfgMainLogic.offerResult(stopped, exists = false, locked = false))
+		assertEquals(UfgOfferResult.GONE, UfgMainLogic.offerResult(displaced, exists = false, locked = false))
+	}
+
+	@Test
+	fun anOfferOutlivesATurnOfThePhoneOnlyInTheSameProcessBeforeItEnds()
+	{
+		assertTrue(UfgMainLogic.offerSurvives(sameProcess = true, endsAt = 5_000L, now = 4_000L))
+		assertTrue(UfgMainLogic.offerSurvives(sameProcess = true, endsAt = Long.MAX_VALUE, now = 4_000L))
+		assertFalse(UfgMainLogic.offerSurvives(sameProcess = true, endsAt = 5_000L, now = 5_000L))
+		assertFalse(UfgMainLogic.offerSurvives(sameProcess = false, endsAt = 5_000L, now = 4_000L))
+	}
+
+}

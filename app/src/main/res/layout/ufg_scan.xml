@@ -1,8 +1,96 @@
-<?xml version="1.0" ?>
-<!-- Up for Good: the code scanner. GPL-3.0-or-later. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/ufg_ground" android:fitsSystemWindows="true">
-	<TextView style="@style/Ufg.Body" android:id="@+id/ufg_scan_message" android:layout_width="match_parent" android:minHeight="88dp" android:gravity="center_vertical" android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="16dp" android:paddingBottom="16dp" android:textSize="17sp"/>
-	<com.journeyapps.barcodescanner.DecoratedBarcodeView android:id="@+id/ufg_scanner" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:visibility="invisible"/>
-	<TextView style="@style/Ufg.Key.Go" android:id="@+id/ufg_scan_type" android:text="@string/ufg_scan_type" android:layout_width="match_parent" android:layout_marginStart="28dp" android:layout_marginEnd="28dp" android:layout_marginTop="20dp" android:visibility="gone"/>
-	<TextView style="@style/Ufg.Key" android:id="@+id/ufg_scan_cancel" android:text="@string/ufg_scan_cancel" android:layout_width="match_parent" android:layout_margin="28dp" android:layout_marginTop="14dp"/>
-</LinearLayout>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: the scanner (design/mockups/scanner.html, camera.html): a room with no
+     door. The camera's square, set apart by its own dark and a pane's lit edge, with four
+     corners to aim by; after trying a code, the answer stands in its place; with the camera
+     refused, a pane of denser glass says so, and the way forward is the phone's settings.
+     GPL-3.0-or-later. -->
+<com.nfcalarmclock.stayup.UfgRoomLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:id="@+id/ufg_scan_root"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	app:ufgRoomKind="side">
+
+	<ScrollView
+		android:id="@+id/ufg_scan_scroll"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent"
+		android:fillViewport="true"
+		android:overScrollMode="never">
+
+		<com.nfcalarmclock.stayup.UfgColumnLayout
+			android:id="@+id/ufg_scan_column"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_gravity="center_horizontal"
+			android:orientation="vertical"
+			android:clipChildren="false"
+			android:paddingStart="@dimen/ufg_margin"
+			android:paddingEnd="@dimen/ufg_margin"
+			android:paddingTop="@dimen/ufg_s20"
+			android:paddingBottom="@dimen/ufg_s20">
+
+			<TextView style="@style/Ufg.T.Lead" android:id="@+id/ufg_scan_message"
+				android:layout_width="match_parent" android:layout_marginBottom="@dimen/ufg_s16"
+				android:accessibilityLiveRegion="polite" />
+
+			<FrameLayout android:id="@+id/ufg_scan_square" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:layout_marginStart="-16dp"
+				android:layout_marginEnd="-16dp" android:clipChildren="false">
+
+				<!-- The camera -->
+				<com.nfcalarmclock.stayup.UfgPaneLayout android:id="@+id/ufg_scan_camera"
+					android:layout_width="match_parent" android:layout_height="@dimen/ufg_camera_h"
+					app:ufgPaneFill="camera">
+					<FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
+						<com.journeyapps.barcodescanner.DecoratedBarcodeView android:id="@+id/ufg_scanner"
+							android:layout_width="match_parent" android:layout_height="match_parent"
+							android:visibility="invisible" />
+						<com.nfcalarmclock.stayup.UfgAimView android:layout_width="match_parent"
+							android:layout_height="match_parent" />
+					</FrameLayout>
+				</com.nfcalarmclock.stayup.UfgPaneLayout>
+
+				<!-- The answer after trying a code, or the camera refused -->
+				<com.nfcalarmclock.stayup.UfgPaneLayout android:id="@+id/ufg_scan_answer"
+					android:layout_width="match_parent" android:layout_height="wrap_content"
+					android:minHeight="@dimen/ufg_camera_h" android:gravity="center"
+					android:paddingStart="@dimen/ufg_s16" android:paddingEnd="@dimen/ufg_s16"
+					android:paddingTop="@dimen/ufg_s20" android:paddingBottom="@dimen/ufg_s20"
+					android:visibility="gone" android:focusable="true" app:ufgPaneFill="dense">
+					<com.nfcalarmclock.stayup.UfgKnobView android:id="@+id/ufg_scan_knob"
+						android:layout_width="@dimen/ufg_knob_large" android:layout_height="@dimen/ufg_knob_large"
+						android:layout_marginBottom="@dimen/ufg_s12" />
+					<TextView style="@style/Ufg.T.Name.Says" android:id="@+id/ufg_scan_answer_says"
+						android:layout_width="match_parent" />
+					<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_scan_answer_place"
+						android:layout_width="match_parent" />
+				</com.nfcalarmclock.stayup.UfgPaneLayout>
+			</FrameLayout>
+
+			<TextView style="@style/Ufg.T.InFront" android:id="@+id/ufg_scan_wrong"
+				android:layout_marginTop="@dimen/ufg_s16" android:visibility="gone"
+				android:accessibilityLiveRegion="polite" />
+			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_scan_note"
+				android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s16"
+				android:textColor="@color/ufg_unlit" android:visibility="gone" />
+
+			<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+				android:minHeight="@dimen/ufg_s16" />
+
+			<TextView style="@style/Ufg.T.MainKey" android:id="@+id/ufg_scan_main"
+				android:layout_height="wrap_content" android:layout_marginBottom="@dimen/ufg_s8"
+				android:visibility="gone" />
+			<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:orientation="horizontal">
+				<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_scan_type"
+					android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+					android:layout_marginEnd="@dimen/ufg_s8" android:visibility="gone" />
+				<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_scan_cancel"
+					android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+					android:text="@string/ufg_scan_cancel" />
+			</LinearLayout>
+		</com.nfcalarmclock.stayup.UfgColumnLayout>
+	</ScrollView>
+</com.nfcalarmclock.stayup.UfgRoomLayout>

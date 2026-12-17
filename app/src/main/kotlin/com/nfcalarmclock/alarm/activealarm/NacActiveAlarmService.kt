@@ -32,6 +32,7 @@ import com.nfcalarmclock.stayup.StayUp
 import com.nfcalarmclock.stayup.StayUpGate
 import com.nfcalarmclock.stayup.StayUpLogic
 import com.nfcalarmclock.stayup.StayUpOutcome
+import com.nfcalarmclock.stayup.StayUpSecondRingCheck
 import com.nfcalarmclock.stayup.StayUpStore
 import com.nfcalarmclock.statistics.NacAlarmStatisticRepository
 import com.nfcalarmclock.system.NacLifecycleService
@@ -142,8 +143,19 @@ class NacActiveAlarmService
 	/** Up for Good: a dismissal is under way. */
 	private var isDismissing: Boolean = false
 
-	/** Up for Good: the start in hand is the ring for a window that ran out. */
-	private var isStayUpReRingStart: Boolean = false
+	/**
+	 * Up for Good 0.4.0: the window whose second ring an ordinary alarm took
+	 * over, or 0. Its ring is used up, so it is set again when that alarm has
+	 * been dismissed, if the window is still open.
+	 */
+	private var stayUpDisplacedReRing: Long = 0
+
+	/**
+	 * Up for Good 0.4.0: the service refused a second ring before it had any
+	 * alarm and is stopping without ringing. Nothing to stop on screen, and no
+	 * alarm to write.
+	 */
+	private var isStayUpQuietStop: Boolean = false
 
 	fun attemptSnooze()
 	{
@@ -223,6 +235,9 @@ class NacActiveAlarmService
 		// Up for Good: while the two codes are in use, the alarm only stops for
 		// the right code (or for "not today" once the window is open). An alarm
 		// that rings out unanswered is still let through
+		// Up for Good 0.4.0: the window this ring was accepted for, if it is a
+		// second ring, read once with the gate
+		val stayUpReRing = StayUp.reRingWindow
 		val stayUpGate = StayUp.gate(this)
 
 		if (!wasMissed && StayUpLogic.refusesDismiss(stayUpGate,
@@ -239,14 +254,14 @@ class NacActiveAlarmService
 		// Up for Good: the ring for a window that ran out. The alarm's own
 		// bookkeeping was done when it was first stopped; doing it again would
 		// move its next time on twice. Close the window and stop
-		if (StayUp.isReRinging)
+		if (stayUpReRing != 0L)
 		{
 			lifecycleScope.launch {
 				NacLog.i("Up for Good: dismissing the ring for a missed window")
 				StayUp.isRinging = false; StayUp.ringingAlarmId = 0; StayUp.ringingSince = 0
-				StayUp.isReRinging = false
+				StayUp.reRingWindow = 0
 				StayUp.onAlarmDismissed(this@NacActiveAlarmService, alarm!!, wasMissed,
-					stayUpGate, stayUpOutcome)
+					stayUpGate, stayUpReRing, stayUpOutcome)
 				restartOtherActiveAlarmOrStop(R.string.message_alarm_dismiss)
 			}
 			return
@@ -297,7 +312,19 @@ class NacActiveAlarmService
 			// ringing, so the window's screen may show
 			StayUp.isRinging = false; StayUp.ringingAlarmId = 0; StayUp.ringingSince = 0
 			StayUp.onAlarmDismissed(this@NacActiveAlarmService, alarm!!, wasMissed,
-				stayUpGate, stayUpOutcome)
+				stayUpGate, stayUpReRing, stayUpOutcome)
+
+			// Up for Good 0.4.0: this alarm took over a second ring and used it
+			// up. Set that ring again if its window is still open (a window this
+			// dismissal has just opened is another one, and is not touched)
+			val displaced = stayUpDisplacedReRing
+			stayUpDisplacedReRing = 0
+
+			if (displaced != 0L)
+			{
+				StayUp.ringAgain(this@NacActiveAlarmService, displaced,
+					findAlarm = { alarmRepository.findAlarm(it) })
+			}
 
 			// Set the NFC just scanned flag
 			sharedPreferences.wasNfcJustScannedToDismiss = usedNfc
@@ -394,13 +421,15 @@ class NacActiveAlarmService
 
 		NacLog.i("Destroying the active alarm service")
 		StayUp.isRinging = false; StayUp.ringingAlarmId = 0; StayUp.ringingSince = 0
-		StayUp.isReRinging = false
+		StayUp.reRingWindow = 0
 
 		// Disable the activity alias so that tapping an NFC tag will not do anything
 		disableActivityAlias(this)
 
 		// Skip the service, so just run the cleanup and return
-		if (intentAction == ACTION_SKIP_SERVICE)
+		// Up for Good 0.4.0: likewise when a second ring was refused before any
+		// alarm was taken: no ringing screen to stop, no alarm to write
+		if ((intentAction == ACTION_SKIP_SERVICE) || isStayUpQuietStop)
 		{
 			cleanup()
 			return
@@ -433,27 +462,31 @@ class NacActiveAlarmService
 
 		NacLog.i("Starting the active alarm service")
 
+		// Up for Good 0.4.0: a second ring rings only for the window it was set
+		// for. Judged before the delivered alarm is taken, so that a refused one
+		// touches nothing of a ring in hand
+		var stayUpReRing = 0L
+
+		if ((intent != null) && (intent.action == ACTION_START_SERVICE)
+			&& intent.getBooleanExtra(StayUp.EXTRA_RERING, false))
+		{
+			val carried = intent.getLongExtra(StayUp.EXTRA_WINDOW, 0L)
+			val check = StayUp.judgeSecondRing(this, carried)
+
+			if (check != StayUpSecondRingCheck.ACCEPTED)
+			{
+				return refuseSecondRing(check, carried)
+			}
+
+			stayUpReRing = carried
+		}
+
 		// Setup the service
 		setupActiveAlarmService(intent)
 
 		// Up for Good: no option that the screens no longer show may act on a
 		// ringing alarm: no NFC tag, no snooze, no dismissal by a volume key
 		alarm?.let { com.nfcalarmclock.stayup.UfgAlarms.normalise(it) }
-
-		// Up for Good: this is the alarm that rings when a stay-up window was
-		// missed, but the window has been closed since. Do not ring
-		if ((intentAction == ACTION_START_SERVICE)
-			&& (intent?.getBooleanExtra(StayUp.EXTRA_RERING, false) == true)
-			&& !StayUpStore(this).window.isOpen)
-		{
-			NacLog.i("Up for Good: window already closed. Not ringing again")
-			intentAction = ACTION_STOP_SERVICE
-		}
-
-		if (intentAction == ACTION_START_SERVICE)
-		{
-			isStayUpReRingStart = (intent?.getBooleanExtra(StayUp.EXTRA_RERING, false) == true)
-		}
 
 		// Clear the upcoming reminder notification. Normally this would only show up if not
 		// skipping, but if airplane mode can skip alarms, it is possible that an upcoming
@@ -475,6 +508,14 @@ class NacActiveAlarmService
 			// Alarms are equal. Start the alarm activity
 			ACTION_EQUAL_ALARMS ->
 			{
+				// Up for Good 0.4.0: a second ring swallowed by the ring in hand
+				// is used up. Set it again once the ring in hand is dismissed
+				// (not when the ring in hand is that window's own second ring)
+				if ((stayUpReRing != 0L) && (StayUp.reRingWindow != stayUpReRing))
+				{
+					stayUpDisplacedReRing = stayUpReRing
+				}
+
 				NacActiveAlarmActivity.startAlarmActivity(this, alarm!!)
 				return START_STICKY
 
@@ -506,7 +547,7 @@ class NacActiveAlarmService
 			// Start the service
 			ACTION_START_SERVICE ->
 			{
-				startActiveAlarmService()
+				startActiveAlarmService(stayUpReRing)
 				return START_STICKY
 			}
 
@@ -527,6 +568,17 @@ class NacActiveAlarmService
 				val outside = (intent?.getBooleanExtra(EXTRA_OUTSIDE, false) == true)
 
 				val typed = (intent?.getBooleanExtra(EXTRA_TYPED, false) == true)
+
+				// Up for Good 0.4.0: while a second ring is in hand, an outside
+				// result or "not today" counts only if it was asked for that
+				// ring's window. An older one is ignored and the ring goes on
+				val carried = intent?.getLongExtra(StayUp.EXTRA_WINDOW, 0L) ?: 0L
+
+				if ((outside || notToday) && (StayUp.reRingWindow != 0L) && (carried != StayUp.reRingWindow))
+				{
+					NacLog.i("Up for Good: a result for another ring. carried=$carried ring=${StayUp.reRingWindow}")
+					return START_STICKY
+				}
 
 				// Typing in place of the inside code counts only once the alarm
 				// has rung for the set time, whatever screen asked for it
@@ -559,6 +611,37 @@ class NacActiveAlarmService
 			else -> stopThisService()
 
 		}
+
+		return START_NOT_STICKY
+	}
+
+	/**
+	 * Up for Good 0.4.0: a second ring that is not to ring. A ring in hand is
+	 * left wholly alone. Without one the service still goes to the foreground,
+	 * as it was started as a foreground service, but quietly, and stops.
+	 */
+	private fun refuseSecondRing(check: StayUpSecondRingCheck, carried: Long): Int
+	{
+		// The ring in hand goes on: its alarm, screen, handlers and action are
+		// not touched. Its own notification is shown again, as for every
+		// command, in case this start still owes the foreground
+		if (alarm != null)
+		{
+			NacLog.i("Up for Good: second ring refused while a ring is in hand. check=$check carried=$carried")
+			showActiveAlarmNotification()
+			return START_STICKY
+		}
+
+		NacLog.i("Up for Good: second ring refused with no ring in hand. check=$check carried=$carried")
+
+		val notification = StayUp.quietServiceNotification(this)
+
+		showForegroundNotification {
+			startForeground(StayUp.NOTIFICATION_QUIET_SERVICE, notification)
+		}
+
+		isStayUpQuietStop = true
+		stopThisService()
 
 		return START_NOT_STICKY
 	}
@@ -776,16 +859,34 @@ class NacActiveAlarmService
 
 	/**
 	 * Start the service.
+	 *
+	 * @param stayUpReRing Up for Good 0.4.0: the window this ring was accepted
+	 *                     for, when it is a second ring, or 0.
 	 */
 	@UnstableApi
-	private fun startActiveAlarmService()
+	private fun startActiveAlarmService(stayUpReRing: Long)
 	{
 		// Cleanup any resources
 		cleanup()
 
+		// Up for Good 0.4.0: an ordinary alarm that takes over a second ring
+		// uses it up. Remember its window, so that it is set again when this
+		// alarm is dismissed
+		if ((stayUpReRing == 0L) && (StayUp.reRingWindow != 0L))
+		{
+			stayUpDisplacedReRing = StayUp.reRingWindow
+		}
+
+		isStayUpQuietStop = false
+
 		// Up for Good: write off a window that was left open long ago, and let
 		// the other screens know that an alarm is ringing
-		StayUp.onAlarmStarting(this)
+		// Up for Good 0.4.0: for a second ring this was judged when it came in
+		if (stayUpReRing == 0L)
+		{
+			StayUp.onAlarmStarting(this)
+		}
+
 		StayUp.isRinging = true
 		StayUp.ringingAlarmId = alarm!!.id
 		StayUp.ringingSince = android.os.SystemClock.elapsedRealtime()
@@ -795,7 +896,8 @@ class NacActiveAlarmService
 		{
 			alarm!!.shouldVibrate = true
 		}
-		StayUp.isReRinging = isStayUpReRingStart && StayUpStore(this).window.isOpen
+		// Up for Good 0.4.0: a second ring only from the identity accepted
+		StayUp.reRingWindow = stayUpReRing
 		isDismissing = false
 
 		// Acquire the wakelock
@@ -1049,12 +1151,17 @@ class NacActiveAlarmService
 		 * because "not today" was typed while the stay-up window was open.
 		 *
 		 * The service is not exported, so only this app can send this.
+		 *
+		 * Up for Good 0.4.0: window is the identity of the second ring the
+		 * result was asked for (StayUp.reRingWindow when the scan or "not
+		 * today" was started), or 0 on a first ring.
 		 */
 		fun dismissAlarmServiceWithCode(
 			context: Context,
 			alarm: NacAlarm?,
 			outside: Boolean,
 			notToday: Boolean,
+			window: Long,
 			typed: Boolean = false)
 		{
 			val intent = Intent(ACTION_DISMISS_ALARM_WITH_CODE, null, context, NacActiveAlarmService::class.java)
@@ -1062,6 +1169,7 @@ class NacActiveAlarmService
 				.putExtra(EXTRA_OUTSIDE, outside)
 				.putExtra(EXTRA_NOT_TODAY, notToday)
 				.putExtra(EXTRA_TYPED, typed)
+				.putExtra(StayUp.EXTRA_WINDOW, window)
 
 			context.startService(intent)
 		}

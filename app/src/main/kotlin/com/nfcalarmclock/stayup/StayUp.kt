@@ -36,6 +36,13 @@ object StayUp
 	/** Marks the start intent of the alarm that rings when the window was missed. */
 	const val EXTRA_RERING = "com.nfcalarmclock.stayup.EXTRA_RERING"
 
+	/**
+	 * The window a delivery was set for: its openedAt (0.4.0). Carried by the
+	 * nudge, the second ring and the ringing screen's results, so that one
+	 * already on its way when its window closes acts on no other.
+	 */
+	const val EXTRA_WINDOW = "com.nfcalarmclock.stayup.EXTRA_WINDOW"
+
 	/** True while the alarm service is ringing. Same process, so a plain flag will do. */
 	@Volatile
 	var isRinging: Boolean = false
@@ -56,18 +63,38 @@ object StayUp
 	@Volatile
 	var typedStop: Boolean = false
 
-	/** True while the ring in progress is the one scheduled for a window that ran out. */
+	/**
+	 * The window whose second ring is the ring in progress (its openedAt), or 0
+	 * when the ring in progress is not a second ring (0.4.0). Set only once the
+	 * alarm service has accepted the ring for that window.
+	 */
 	@Volatile
-	var isReRinging: Boolean = false
+	var reRingWindow: Long = 0
 
-	/** The window whose alarm was set again after the app was reopened. Once per process. */
-	private var rearmedWindow: Long = 0
+	/** True while the ring in progress is the one scheduled for a window that ran out. */
+	val isReRinging: Boolean
+		get() = (reRingWindow != 0L)
+
+	/**
+	 * When the alarm was set to ring again, and for which window, as [schedule]
+	 * set it; kept in memory only, so the window's screen can say the time
+	 * (StayUpLogic.secondRingFor, lateLine), or that setting it was refused,
+	 * when the screen names no time. Let go when the window's alarms are
+	 * cancelled. After a restart it is not known until the window is
+	 * scheduled again, and the screen says "shortly".
+	 */
+	@Volatile
+	var secondRing: StayUpSecondRing? = null
 
 	private const val REQUEST_RERING = 918_273
 	private const val REQUEST_NUDGE = 918_274
 	private const val REQUEST_SHOW = 918_275
 	private const val NOTIFICATION_WINDOW = 918_276
 	private const val NOTIFICATION_NUDGE = 918_277
+
+	/** The alarm service's notification while it stops without ringing (0.4.0). */
+	const val NOTIFICATION_QUIET_SERVICE = 918_278
+
 	private const val CHANNEL_WINDOW = "up_for_good_window"
 	private const val CHANNEL_NUDGE = "up_for_good_nudge"
 
@@ -77,7 +104,11 @@ object StayUp
 	fun gate(context: Context): StayUpGate
 	{
 		val store = StayUpStore(context)
-		return StayUpLogic.gate(store.config, store.window, isReRinging)
+		val window = store.window
+
+		// Up for Good 0.4.0: a second ring asks for the outside code only for
+		// the window it was accepted for
+		return StayUpLogic.gate(store.config, window, StayUpLogic.deliveryIsFor(window, reRingWindow))
 	}
 
 	/**
@@ -86,12 +117,43 @@ object StayUp
 	 */
 	fun onAlarmStarting(context: Context, now: Long = System.currentTimeMillis())
 	{
-		val store = StayUpStore(context)
+		val window = StayUpStore(context).window
 
-		if (StayUpLogic.isStale(store.window, now, StayUpLogic.STALE_AT_RING_MS))
+		if (StayUpLogic.isStale(window, now, StayUpLogic.STALE_AT_RING_MS))
 		{
-			closeWindow(context, StayUpOutcome.LEFT_OPEN, now)
+			closeWindow(context, StayUpOutcome.LEFT_OPEN, now, openedAt = window.openedAt)
 		}
+	}
+
+	/**
+	 * Judge a second ring that has just been delivered (0.4.0): it rings only
+	 * for the window it was set for. A window that was left open long ago is
+	 * written off first, and its ring does not go on as an ordinary alarm.
+	 *
+	 * @param carried The openedAt the ring was set for (EXTRA_WINDOW).
+	 */
+	fun judgeSecondRing(
+		context: Context,
+		carried: Long,
+		now: Long = System.currentTimeMillis()): StayUpSecondRingCheck
+	{
+		val window = StayUpStore(context).window
+
+		// A ring for another window must never write off the one that is open
+		if (!StayUpLogic.deliveryIsFor(window, carried))
+		{
+			NacLog.i("Up for Good: a second ring for another window. carried=$carried open=${window.openedAt}")
+			return StayUpSecondRingCheck.NOT_THIS_WINDOW
+		}
+
+		if (StayUpLogic.isStale(window, now, StayUpLogic.STALE_AT_RING_MS))
+		{
+			NacLog.i("Up for Good: a second ring for a window left open long ago. carried=$carried")
+			closeWindow(context, StayUpOutcome.LEFT_OPEN, now, openedAt = window.openedAt)
+			return StayUpSecondRingCheck.WINDOW_STALE
+		}
+
+		return StayUpSecondRingCheck.ACCEPTED
 	}
 
 	/**
@@ -119,7 +181,7 @@ object StayUp
 
 		if (StayUpLogic.isStale(window, now, StayUpLogic.STALE_AT_OPEN_MS))
 		{
-			closeWindow(context, StayUpOutcome.LEFT_OPEN, now)
+			closeWindow(context, StayUpOutcome.LEFT_OPEN, now, openedAt = window.openedAt)
 			return
 		}
 
@@ -134,12 +196,11 @@ object StayUp
 			return
 		}
 
-		// A force stop cancels what was scheduled. Set it again, once: doing it
-		// on every visit would keep pushing a late alarm further back
-		if ((alarm != null) && (rearmedWindow != window.openedAt))
+		// A force stop cancels what was scheduled. Set it again, but leave a
+		// ring already set for this window as it is: setting it on every visit
+		// would keep pushing a late alarm further back
+		if ((alarm != null) && schedule(context, alarm, window, now, keepWhatIsSet = true))
 		{
-			rearmedWindow = window.openedAt
-			schedule(context, alarm, window, now)
 			showWindowNotification(context, window)
 		}
 
@@ -167,6 +228,8 @@ object StayUp
 	 * own bookkeeping.
 	 *
 	 * @param gateBefore The gate as it was when the dismiss was requested.
+	 * @param reRingFor The window the ring was accepted for, when it was a
+	 *                  second ring, or 0. That window is closed, and no other.
 	 * @param outcome Set when the person chose "not today".
 	 */
 	fun onAlarmDismissed(
@@ -174,6 +237,7 @@ object StayUp
 		alarm: NacAlarm,
 		wasMissed: Boolean,
 		gateBefore: StayUpGate,
+		reRingFor: Long,
 		outcome: StayUpOutcome? = null,
 		now: Long = System.currentTimeMillis())
 	{
@@ -190,7 +254,7 @@ object StayUp
 					else -> outcome ?: StayUpOutcome.SCANNED_OUTSIDE
 				}
 
-				if (closeWindow(context, result, now) == StayUpClosed.LIST_STORED)
+				if (closeWindow(context, result, now, openedAt = reRingFor) == StayUpClosed.LIST_STORED)
 				{
 					showMorning(context)
 				}
@@ -235,10 +299,14 @@ object StayUp
 
 		NacLog.i("Up for Good: opening the stay-up window for $minutes min")
 
-		store.window = window
+		// One step, so that nothing can close the window between storing it and
+		// setting its nudge and second ring
+		store.withLock {
+			store.window = window
+			schedule(context, alarm, window, now, keepWhatIsSet = false)
+		}
+
 		lastShownWindow = window.openedAt
-		rearmedWindow = window.openedAt
-		schedule(context, alarm, window, now)
 		showWindowNotification(context, window)
 
 		// Show the window. The alarm screen is still in front, so the app is
@@ -271,7 +339,8 @@ object StayUp
 	{
 		val store = StayUpStore(context)
 
-		// One step, so that two callers cannot both close the same window
+		// One step, so that two callers cannot both close the same window, and
+		// so that nothing can set the window's alarms again once it is closed
 		val window = store.withLock {
 			val open = store.window
 
@@ -283,13 +352,12 @@ object StayUp
 			{
 				store.window = StayUpWindow()
 				store.addEntry(StayUpEntry(open.openedAt, now, outcome, typed = open.typed))
+				cancelSchedule(context)
 				open
 			}
 		} ?: return StayUpClosed.NO_WINDOW
 
 		NacLog.i("Up for Good: closed the stay-up window. outcome=$outcome")
-
-		cancelSchedule(context)
 
 		val manager = NotificationManagerCompat.from(context)
 		manager.cancel(NOTIFICATION_WINDOW)
@@ -350,19 +418,88 @@ object StayUp
 
 		if ((alarm == null) || StayUpLogic.isStale(window, now, StayUpLogic.STALE_AT_RING_MS))
 		{
-			closeWindow(context, StayUpOutcome.LEFT_OPEN, now)
+			closeWindow(context, StayUpOutcome.LEFT_OPEN, now, openedAt = window.openedAt)
 			return
 		}
 
 		NacLog.i("Up for Good: restart during an open window. Scheduling the alarm again")
-		schedule(context, alarm, window, now)
+		schedule(context, alarm, window, now, keepWhatIsSet = true)
 	}
 
 	/**
-	 * Schedule the nudge at the deadline and the alarm two minutes later.
+	 * An ordinary alarm used up the second ring of a window that is still open
+	 * (it took the ring over, 0.4.0): set that ring again, no sooner than half
+	 * a minute on. The window's own alarm is looked up afresh; if it is gone,
+	 * nothing is set.
+	 *
+	 * @param openedAt The window whose second ring was used up.
+	 * @param findAlarm Looks an alarm up by its ID.
+	 */
+	suspend fun ringAgain(
+		context: Context,
+		openedAt: Long,
+		findAlarm: suspend (Long) -> NacAlarm?,
+		now: Long = System.currentTimeMillis())
+	{
+		val window = StayUpStore(context).window
+
+		if (!StayUpLogic.deliveryIsFor(window, openedAt))
+		{
+			return
+		}
+
+		val alarm = findAlarm(window.alarmId) ?: return
+
+		NacLog.i("Up for Good: another alarm used up the second ring. Setting it again")
+		schedule(context, alarm, window, now, keepWhatIsSet = false)
+	}
+
+	/**
+	 * Schedule the nudge at the deadline and the alarm two minutes later, if
+	 * the window is still the one stored (0.4.0: checked and set as one step,
+	 * so that a late setting can never set a ring for a window just closed).
+	 *
+	 * @param keepWhatIsSet Setting again (after a restart, an update or the
+	 *                      app's opening): leave a second ring already set for
+	 *                      this window as it is. One that was refused is tried
+	 *                      again.
+	 *
+	 * @return Whether anything was set (or tried and refused by the system).
+	 */
+	private fun schedule(
+		context: Context,
+		alarm: NacAlarm,
+		window: StayUpWindow,
+		now: Long,
+		keepWhatIsSet: Boolean): Boolean
+	{
+		val store = StayUpStore(context)
+
+		return store.withLock {
+			val stored = store.window
+
+			when
+			{
+				// Closed since it was read, or another window opened
+				!stored.isOpen || (stored.openedAt != window.openedAt) -> false
+
+				keepWhatIsSet && (StayUpLogic.secondRingFor(stored, secondRing) != null) -> false
+
+				else ->
+				{
+					setAlarms(context, alarm, stored, now)
+					true
+				}
+			}
+		}
+	}
+
+	/**
+	 * Set the nudge and the second ring with the system, each carrying the
+	 * window's identity. Called under the store's lock.
 	 */
 	@OptIn(UnstableApi::class)
-	private fun schedule(context: Context, alarm: NacAlarm, window: StayUpWindow, now: Long)
+	private fun setAlarms(context: Context, alarm: NacAlarm, window: StayUpWindow, now: Long)
 	{
 		val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 		val immutable = PendingIntent.FLAG_IMMUTABLE
@@ -375,7 +512,8 @@ object StayUp
 		{
 			// The nudge
 			val nudge = PendingIntent.getBroadcast(context, REQUEST_NUDGE,
-				Intent(context, StayUpNudgeReceiver::class.java),
+				Intent(context, StayUpNudgeReceiver::class.java)
+					.putExtra(EXTRA_WINDOW, window.openedAt),
 				PendingIntent.FLAG_CANCEL_CURRENT or immutable)
 
 			// Once the deadline has gone the nudge has been given (or the phone
@@ -390,6 +528,7 @@ object StayUp
 			// its own, so it never replaces the alarm's ordinary schedule
 			val ringIntent = NacActiveAlarmService.getStartIntent(context, alarm)
 				.putExtra(EXTRA_RERING, true)
+				.putExtra(EXTRA_WINDOW, window.openedAt)
 			val flags = PendingIntent.FLAG_CANCEL_CURRENT or immutable
 			val ring = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
 			{
@@ -404,10 +543,16 @@ object StayUp
 				PendingIntent.FLAG_UPDATE_CURRENT or immutable)
 
 			manager.setAlarmClock(AlarmManager.AlarmClockInfo(ringAt, show), ring)
+
+			// Up for Good 0.4.0: only what was set is kept, for the screen to show
+			secondRing = StayUpSecondRing(window.openedAt, ringAt)
 		}
 		catch (e: SecurityException)
 		{
 			NacLog.e("Up for Good: not allowed to schedule the window's alarm: $e")
+
+			// Up for Good 0.4.0: the screen then names no time for it
+			secondRing = StayUpSecondRing(window.openedAt, 0L, refused = true)
 		}
 	}
 
@@ -417,6 +562,9 @@ object StayUp
 	@OptIn(UnstableApi::class)
 	private fun cancelSchedule(context: Context)
 	{
+		// Up for Good 0.4.0: the time kept for the screen goes with them
+		secondRing = null
+
 		val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 		val flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
 
@@ -491,6 +639,25 @@ object StayUp
 		notify(context, NOTIFICATION_NUDGE, notification)
 	}
 
+	/**
+	 * The notification the alarm service shows while it stops at once, having
+	 * refused a second ring for another window (0.4.0). It must go to the
+	 * foreground, as it was started as a foreground service; deferred, so that
+	 * on Android 12 and later it is in practice never seen.
+	 */
+	fun quietServiceNotification(context: Context): android.app.Notification
+	{
+		createChannels(context)
+
+		return NotificationCompat.Builder(context, CHANNEL_WINDOW)
+			.setSmallIcon(R.drawable.alarm)
+			.setContentTitle(context.getString(R.string.app_name))
+			.setPriority(NotificationCompat.PRIORITY_LOW)
+			.setSilent(true)
+			.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+			.build()
+	}
+
 	private val NUDGE_VIBRATION = longArrayOf(0, 300, 400, 300, 400, 300)
 
 	private fun notify(context: Context, id: Int, notification: android.app.Notification)
@@ -549,6 +716,21 @@ enum class StayUpClosed
 }
 
 /**
+ * What the alarm service is to do with a second ring just delivered (0.4.0).
+ */
+enum class StayUpSecondRingCheck
+{
+	/** It was set for the window that is open: it rings. */
+	ACCEPTED,
+
+	/** It was set for another window, or for none: it does not ring. */
+	NOT_THIS_WINDOW,
+
+	/** Its window was left open long ago and has just been written off: it does not ring. */
+	WINDOW_STALE
+}
+
+/**
  * Receives the nudge at the window's deadline.
  */
 class StayUpNudgeReceiver
@@ -557,8 +739,9 @@ class StayUpNudgeReceiver
 
 	override fun onReceive(context: Context, intent: Intent)
 	{
-		// Only nudge while a window is open
-		if (StayUpStore(context).window.isOpen)
+		// Only nudge for the window it was set for (0.4.0)
+		if (StayUpLogic.deliveryIsFor(StayUpStore(context).window,
+				intent.getLongExtra(StayUp.EXTRA_WINDOW, 0L)))
 		{
 			StayUp.showNudgeNotification(context)
 		}

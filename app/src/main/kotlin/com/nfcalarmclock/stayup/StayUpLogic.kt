@@ -260,6 +260,17 @@ object StayUpLogic
 	}
 
 	/**
+	 * Whether a delivery (the nudge, the second ring, a result from the ringing
+	 * screen) carries the identity of the window that is open (0.4.0). One that
+	 * carries none (0) is refused: it was set by an earlier version, or for no
+	 * window at all.
+	 *
+	 * @param carried The openedAt of the window the delivery was set for.
+	 */
+	fun deliveryIsFor(window: StayUpWindow, carried: Long): Boolean =
+		window.isOpen && (carried != 0L) && (carried == window.openedAt)
+
+	/**
 	 * Whether a dismiss request should be refused.
 	 *
 	 * @param alarmUsesNfc The alarm has its own NFC tag requirement.
@@ -299,6 +310,56 @@ object StayUpLogic
 	fun isInsideCode(config: StayUpConfig, hash: String): Boolean
 	{
 		return hash.isNotEmpty() && (hash == config.insideHash)
+	}
+
+	/**
+	 * Whether "Undo" may put a code back in the slot it was just taken out of
+	 * (0.4.0): not while the page is locked, not once the slot holds a code
+	 * again, and not once the code is in use anywhere else, the stored
+	 * morning list included.
+	 *
+	 * @param storedList The morning list as stored, open or not yet settled.
+	 * @return null if it may go back, or why not.
+	 */
+	fun slotRestoreRefusal(
+		config: StayUpConfig,
+		habits: List<Habit>,
+		storedList: MorningList?,
+		slot: StayUpSlot,
+		hash: String,
+		locked: Boolean): StayUpUndoRefusal?
+	{
+		return when
+		{
+			locked -> StayUpUndoRefusal.LOCKED
+			config.hash(slot).isNotEmpty() -> StayUpUndoRefusal.SLOT_TAKEN
+			StayUpHabitLogic.codeClash(config, habits, storedList, hash, exceptSlot = slot) ->
+				StayUpUndoRefusal.CODE_IN_USE
+			else -> null
+		}
+	}
+
+	/**
+	 * The time the alarm rings again for this window, if the one kept in
+	 * memory was set for it; a time kept for an earlier window is not this
+	 * window's (0.4.0).
+	 */
+	fun secondRingFor(window: StayUpWindow, kept: StayUpSecondRing?): Long?
+	{
+		return kept?.takeIf { window.isOpen && (it.openedAt == window.openedAt) && !it.refused }?.at
+	}
+
+	/**
+	 * What the window's screen says once its time is up (0.4.0): the time the
+	 * alarm rings again, when it was set for this window; nothing about it
+	 * when setting it was refused for this window; else that it rings again
+	 * shortly (after a restart the time is not known until it is set again).
+	 */
+	fun lateLine(window: StayUpWindow, kept: StayUpSecondRing?): StayUpLateLine = when
+	{
+		(kept == null) || !window.isOpen || (kept.openedAt != window.openedAt) -> StayUpLateLine.SHORTLY
+		kept.refused -> StayUpLateLine.NONE
+		else -> StayUpLateLine.AT
 	}
 
 	/**
@@ -537,4 +598,63 @@ object StayUpLogic
 		}
 	}
 
+}
+
+/**
+ * When the alarm was set to ring again after a missed window, and for which
+ * window (its openedAt); or that the system refused to set it for that
+ * window. Kept in memory only (0.4.0).
+ */
+data class StayUpSecondRing(val openedAt: Long, val at: Long, val refused: Boolean = false)
+
+/**
+ * A slot's code as "Remove this code" took it out: kept in the page's memory
+ * while "Undo" is offered, and nowhere else (0.4.0).
+ */
+data class StayUpSlotCode(val hash: String, val label: String, val text: String)
+
+/** Why "Undo" could not put back what was just removed (0.4.0). */
+enum class StayUpUndoRefusal
+{
+
+	/** A window is open or an alarm is ringing. */
+	LOCKED,
+
+	/** The slot holds a code again. */
+	SLOT_TAKEN,
+
+	/** The code is in use elsewhere now: a slot, a habit or the stored morning list. */
+	CODE_IN_USE,
+
+	/** There are as many habits as there can be. */
+	LIST_FULL,
+
+	/** Another habit has that name now. */
+	SAME_NAME,
+
+	/** Another habit has that number now. */
+	SAME_ID,
+
+	/** The habit is gone. */
+	HABIT_GONE,
+
+	/** The habit has a code again. */
+	HAS_CODE,
+
+	/** A new code has been made for the habit since. */
+	NEW_DRAFT
+
+}
+
+/** What the window's screen says once its time is up (StayUpLogic.lateLine). */
+enum class StayUpLateLine
+{
+	/** "The alarm rings again at 6:54 AM." */
+	AT,
+
+	/** "The alarm rings again shortly." */
+	SHORTLY,
+
+	/** Nothing of the alarm: setting it was refused. */
+	NONE
 }

@@ -11,14 +11,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.timepicker.MaterialTimePicker
@@ -52,6 +53,9 @@ class UfgAlarmActivity
 	private var minutes = StayUpConfig.DEFAULT_WINDOW_MINUTES
 	private var isNew = false
 	private var isSaving = false
+
+	/** Text at its largest: the door stands under the back key, its head showing (DESIGN.md, section 8). */
+	private var large = false
 
 	private val soundPicker =
 		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -87,13 +91,16 @@ class UfgAlarmActivity
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
 		super.onCreate(savedInstanceState)
+		ufgEdgeToEdge(this)
 		setContentView(R.layout.ufg_alarm)
 		store = StayUpStore(this)
+		large = ufgLargeText(this)
 
 		val id = intent.getLongExtra(EXTRA_ID, 0)
 
 		isNew = (id == 0L)
-		findViewById<View>(R.id.ufg_alarm_back).setOnClickListener { finish() }
+		ufgBackKey(this, R.id.ufg_alarm_back)
+		setUpDoor()
 		findViewById<View>(R.id.ufg_alarm_delete).visibility = if (isNew) View.GONE else View.VISIBLE
 
 		val saved: NacAlarm? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
@@ -138,6 +145,71 @@ class UfgAlarmActivity
 			outState.putParcelable(STATE_ALARM, it)
 			outState.putInt(STATE_MINUTES, minutes)
 		}
+	}
+
+	/**
+	 * The door: at the right, running off the top, the back key on the wall at
+	 * its hinge side; at the largest text, the column's width under the back
+	 * key, its head showing.
+	 */
+	private fun setUpDoor()
+	{
+		val door = findViewById<UfgDoorView>(R.id.ufg_door)
+		val back = findViewById<TextView>(R.id.ufg_alarm_back)
+
+		if (large)
+		{
+			val top = findViewById<LinearLayout>(R.id.ufg_alarm_top)
+
+			top.orientation = LinearLayout.VERTICAL
+			findViewById<View>(R.id.ufg_alarm_top_gap).visibility = View.GONE
+			(back.layoutParams as ViewGroup.MarginLayoutParams).topMargin = 0
+			door.layoutParams = (door.layoutParams as LinearLayout.LayoutParams).apply {
+				width = ViewGroup.LayoutParams.MATCH_PARENT
+				height = resources.getDimensionPixelSize(R.dimen.ufg_door_alarm_h_large)
+				topMargin = resources.getDimensionPixelSize(R.dimen.ufg_s8)
+			}
+			ufgPadBy(findViewById(R.id.ufg_alarm_column), PAD_LAYOUT, top = resources.getDimensionPixelSize(R.dimen.ufg_s8))
+
+			// The stepper takes a line of its own under its words, its round
+			// keys drawn 68 in 76 so their 40 sp glyphs stand clear of the ring
+			val area = resources.getDimensionPixelSize(R.dimen.ufg_round_area_large)
+
+			findViewById<LinearLayout>(R.id.ufg_alarm_stay_row).apply {
+				orientation = LinearLayout.VERTICAL
+				gravity = android.view.Gravity.NO_GRAVITY
+				setPadding(0, resources.getDimensionPixelSize(R.dimen.ufg_s8), 0,
+					resources.getDimensionPixelSize(R.dimen.ufg_s8))
+			}
+			findViewById<TextView>(R.id.ufg_alarm_stay_label).layoutParams =
+				LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+			(findViewById<View>(R.id.ufg_alarm_stepper).layoutParams as LinearLayout.LayoutParams).topMargin =
+				resources.getDimensionPixelSize(R.dimen.ufg_s4)
+			findViewById<TextView>(R.id.ufg_alarm_minutes).minWidth = (112 * resources.displayMetrics.density).toInt()
+
+			for (id in listOf(R.id.ufg_alarm_less, R.id.ufg_alarm_more))
+			{
+				findViewById<TextView>(id).apply {
+					layoutParams = LinearLayout.LayoutParams(area, area)
+					setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 40f)
+				}
+			}
+		}
+		else
+		{
+			door.runsOffTop = true
+		}
+
+		ufgDoorScreen(
+			root = findViewById(R.id.ufg_alarm_root),
+			scroll = findViewById(R.id.ufg_alarm_scroll),
+			room = findViewById(R.id.ufg_alarm_room),
+			column = findViewById(R.id.ufg_alarm_column),
+			bar = findViewById(R.id.ufg_alarm_bar),
+			door = door,
+			besideDoor = back,
+			withKeyboard = true,
+			barInFront = { findViewById<View>(R.id.ufg_alarm_locked).visibility == View.VISIBLE })
 	}
 
 	/**
@@ -187,25 +259,26 @@ class UfgAlarmActivity
 				show()
 			}
 		}
-		findViewById<View>(R.id.ufg_alarm_locked).visibility = if (locked) View.VISIBLE else View.GONE
-		findViewById<View>(R.id.ufg_alarm_save).visibility = if (locked) View.GONE else View.VISIBLE
-		findViewById<View>(R.id.ufg_alarm_delete).visibility = if (locked || isNew) View.GONE else View.VISIBLE
 
 		// The keys are wired up even if the alarm is ringing now: this screen
 		// may still be open when it has stopped. Saving and deleting look at
 		// the alarm afresh
 		findViewById<View>(R.id.ufg_alarm_time).setOnClickListener { pickTime(alarm) }
-		findViewById<View>(R.id.ufg_alarm_sound).setOnClickListener { pickSound(alarm) }
-		findViewById<UfgTickBox>(R.id.ufg_alarm_vibrate).setOnClickListener {
+		findViewById<View>(R.id.ufg_alarm_sound_row).setOnClickListener { pickSound(alarm) }
+		// The switch and its whole row turn vibration on and off
+		val vibrate = View.OnClickListener {
 			alarm.shouldVibrate = !alarm.shouldVibrate
 			show()
 		}
+
+		findViewById<View>(R.id.ufg_alarm_vibrate_row).setOnClickListener(vibrate)
+		findViewById<View>(R.id.ufg_alarm_vibrate).setOnClickListener(vibrate)
 		findViewById<View>(R.id.ufg_alarm_less).setOnClickListener {
-			minutes = StayUpLogic.clampMinutes(minutes - 5)
+			minutes = StayUpLogic.clampMinutes(minutes - WINDOW_STEP)
 			show()
 		}
 		findViewById<View>(R.id.ufg_alarm_more).setOnClickListener {
-			minutes = StayUpLogic.clampMinutes(minutes + 5)
+			minutes = StayUpLogic.clampMinutes(minutes + WINDOW_STEP)
 			show()
 		}
 		findViewById<View>(R.id.ufg_alarm_save).setOnClickListener { save(alarm) }
@@ -214,71 +287,160 @@ class UfgAlarmActivity
 		show()
 	}
 
-	/**
-	 * An alarm that is ringing, or whose window is open, is left alone.
-	 */
-	private fun isLocked(alarm: NacAlarm): Boolean
-	{
-		return alarm.isActive
-			|| (!isNew && StayUp.isRinging)
-			|| (store.window.isOpen && (store.window.alarmId == alarm.id) && !isNew)
-	}
+	private fun isLocked(alarm: NacAlarm): Boolean = isLocked(alarm, store, isNew = isNew)
 
 	/**
-	 * Draw the alarm as it stands.
+	 * Draw the alarm as it stands. While it is locked, every control is drawn
+	 * unavailable and does nothing, and the reason stands in front at the foot
+	 * with the two keys (DESIGN.md, section 8; plan, section 5).
 	 */
 	private fun show()
 	{
 		val alarm = alarm ?: return
-		val days = findViewById<LinearLayout>(R.id.ufg_alarm_days)
-		val density = resources.displayMetrics.density
 		val locked = isLocked(alarm)
+		val ink = ufgColor(this, R.color.ufg_ink)
+		val quiet = ufgColor(this, R.color.ufg_quiet)
+		val (time, ampm) = ufgTimeParts(this, alarm.hour, alarm.minute)
+		val name = alarm.name.trim()
 
-		findViewById<TextView>(R.id.ufg_alarm_time).text = ufgTime(this, alarm.hour, alarm.minute)
-		findViewById<TextView>(R.id.ufg_alarm_sound).text = when
-		{
-			alarm.mediaPath.isEmpty() -> getString(R.string.ufg_alarm_sound_none)
-			else -> alarm.mediaTitle.ifBlank { getString(R.string.ufg_alarm_sound_default) }
+		findViewById<TextView>(R.id.ufg_alarm_time_text).text = time
+		findViewById<TextView>(R.id.ufg_alarm_ampm).apply {
+			text = ampm
+			visibility = if (ampm.isEmpty()) View.GONE else View.VISIBLE
 		}
-		findViewById<View>(R.id.ufg_alarm_locked).visibility = if (locked) View.VISIBLE else View.GONE
-		findViewById<View>(R.id.ufg_alarm_save).visibility = if (locked) View.GONE else View.VISIBLE
-		findViewById<View>(R.id.ufg_alarm_delete).visibility = if (locked || isNew) View.GONE else View.VISIBLE
-		findViewById<UfgTickBox>(R.id.ufg_alarm_vibrate).isChecked = alarm.shouldVibrate
-		findViewById<TextView>(R.id.ufg_alarm_minutes).text = getString(R.string.ufg_alarm_minutes, minutes)
+		findViewById<View>(R.id.ufg_alarm_time).apply {
+			isEnabled = !locked
+			contentDescription = getString(R.string.ufg_alarm_change_time, ufgTime(this@UfgAlarmActivity, alarm.hour, alarm.minute))
+		}
+		findViewById<ImageView>(R.id.ufg_alarm_time_mark).apply {
+			setImageDrawable(if (locked) null else UfgMarkDrawable(context, ink))
+			visibility = if (locked) View.GONE else View.VISIBLE
+		}
+		findViewById<TextView>(R.id.ufg_alarm_door_name).apply {
+			text = name
+			visibility = if (name.isEmpty()) View.INVISIBLE else View.VISIBLE
+		}
 
-		days.removeAllViews()
+		// Its days, in words over the keys
+		val order = UfgAlarms.weekFromMonday()
+		val chosen = order.map { alarm.days.contains(it) }
 
-		UfgAlarms.weekOrder().forEachIndexed { i, day ->
-			val on = alarm.days.contains(day)
-			val key = TextView(this)
-			val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+		findViewById<TextView>(R.id.ufg_alarm_days_label).text = when (chosen.count { it })
+		{
+			0 -> getString(R.string.ufg_alarm_rings_once)
+			7 -> getString(R.string.ufg_alarm_rings_every_day)
+			else -> getString(R.string.ufg_alarm_rings_on, UfgMainLogic.daysInWords(chosen,
+				order.map { UfgAlarms.shortName(it) }, dayWords()))
+		}
+		showDays(alarm, locked)
 
-			params.marginStart = if (i == 0) 0 else (3 * density).toInt()
-			key.layoutParams = params
-			key.gravity = android.view.Gravity.CENTER
-			key.minHeight = (48 * density).toInt()
-			key.maxLines = 1
-			key.text = UfgAlarms.shortName(day)
-			key.textSize = 13f
-			key.typeface = androidx.core.content.res.ResourcesCompat.getFont(this, R.font.ufg_sans)
-			key.paint.isFakeBoldText = on
-			key.setTextColor(ContextCompat.getColor(this, if (on) R.color.ufg_ground else R.color.ufg_quiet))
-			key.setBackgroundResource(if (on) R.drawable.ufg_key_on else R.drawable.ufg_key_dashed)
-			key.isSelected = on
-			key.contentDescription = java.text.DateFormatSymbols.getInstance().weekdays[
-				listOf(Day.SUNDAY, Day.MONDAY, Day.TUESDAY, Day.WEDNESDAY, Day.THURSDAY, Day.FRIDAY,
-					Day.SATURDAY).indexOf(day) + 1]
-
-			if (!locked)
+		findViewById<EditText>(R.id.ufg_alarm_name).isEnabled = !locked
+		findViewById<TextView>(R.id.ufg_alarm_sound).apply {
+			text = when
 			{
-				key.setOnClickListener {
-					if (on) alarm.days.remove(day) else alarm.days.add(day)
-					show()
-				}
+				alarm.mediaPath.isEmpty() -> getString(R.string.ufg_alarm_sound_none)
+				else -> alarm.mediaTitle.ifBlank { getString(R.string.ufg_alarm_sound_default) }
+			}
+			setTextColor(if (locked) quiet else ink)
+		}
+		findViewById<View>(R.id.ufg_alarm_sound_row).isEnabled = !locked
+		findViewById<ImageView>(R.id.ufg_alarm_sound_mark).apply {
+			setImageDrawable(if (locked) null else UfgMarkDrawable(context, ufgColor(context, R.color.ufg_ctl)))
+			visibility = if (locked) View.GONE else View.VISIBLE
+		}
+
+		findViewById<View>(R.id.ufg_alarm_vibrate_row).isEnabled = !locked
+		findViewById<TextView>(R.id.ufg_alarm_vibrate_label).setTextColor(if (locked) quiet else ink)
+		findViewById<UfgSwitchView>(R.id.ufg_alarm_vibrate).apply {
+			isChecked = alarm.shouldVibrate
+			isEnabled = !locked
+		}
+
+		// One step of five minutes; an end that cannot go further is unavailable
+		findViewById<TextView>(R.id.ufg_alarm_stay_label).setTextColor(if (locked) quiet else ink)
+		findViewById<TextView>(R.id.ufg_alarm_minutes).apply {
+			text = getString(R.string.ufg_alarm_minutes, minutes)
+			setTextColor(if (locked) quiet else ink)
+		}
+		findViewById<View>(R.id.ufg_alarm_less).isEnabled =
+			!locked && (StayUpLogic.clampMinutes(minutes - WINDOW_STEP) != minutes)
+		findViewById<View>(R.id.ufg_alarm_more).isEnabled =
+			!locked && (StayUpLogic.clampMinutes(minutes + WINDOW_STEP) != minutes)
+
+		findViewById<View>(R.id.ufg_alarm_locked).visibility = if (locked) View.VISIBLE else View.GONE
+		findViewById<View>(R.id.ufg_alarm_save).isEnabled = !locked
+		findViewById<View>(R.id.ufg_alarm_delete).apply {
+			isEnabled = !locked
+			visibility = if (isNew) View.GONE else View.VISIBLE
+		}
+	}
+
+	/** The words for a set of days, as the main screen writes them. */
+	private fun dayWords(): UfgDayWords = UfgDayWords(getString(R.string.ufg_alarm_every_day),
+		getString(R.string.ufg_alarm_once_word),
+		{ a, b -> getString(R.string.ufg_alarm_days_range, a, b) },
+		{ a, b -> getString(R.string.ufg_alarm_days_pair, a, b) })
+
+	/**
+	 * The seven days, each a round key drawn 40 in an area of 48, in one row
+	 * from the week's first day; at the largest text, 56 in 64, in as many rows
+	 * as the column needs.
+	 */
+	private fun showDays(alarm: NacAlarm, locked: Boolean)
+	{
+		val holder = findViewById<LinearLayout>(R.id.ufg_alarm_days)
+		val days = UfgAlarms.weekOrder()
+		val area = resources.getDimensionPixelSize(if (large) R.dimen.ufg_day_area_large else R.dimen.ufg_day_area)
+		val gap = if (large) resources.getDimensionPixelSize(R.dimen.ufg_s8) else 0
+		val names = java.text.DateFormatSymbols.getInstance().weekdays
+		val perRow = if (large) daysPerRow(area, gap) else days.size
+		var row: LinearLayout? = null
+
+		holder.removeAllViews()
+
+		if (large)
+		{
+			(holder.layoutParams as ViewGroup.MarginLayoutParams).apply {
+				marginStart = 0
+				marginEnd = 0
+			}
+		}
+
+		days.forEachIndexed { i, day ->
+			if (i % perRow == 0)
+			{
+				row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+				holder.addView(row)
 			}
 
-			days.addView(key)
+			val on = alarm.days.contains(day)
+			val key = layoutInflater.inflate(R.layout.ufg_day_key, row, false) as TextView
+
+			key.layoutParams = LinearLayout.LayoutParams(area, area).apply {
+				marginStart = if (i % perRow == 0) 0 else gap
+			}
+
+			// Two letters, as drawn: the whole name is read out
+			key.text = UfgAlarms.shortName(day).take(2)
+			key.isSelected = on
+			key.isEnabled = !locked
+			key.contentDescription = names[SUNDAY_FIRST.indexOf(day) + 1]
+			key.setOnClickListener {
+				if (on) alarm.days.remove(day) else alarm.days.add(day)
+				show()
+			}
+			row?.addView(key)
 		}
+	}
+
+	/** How many days stand in a row at the largest text: as many as the column holds. */
+	private fun daysPerRow(area: Int, gap: Int): Int
+	{
+		val column = resources.getDimensionPixelSize(R.dimen.ufg_column_max)
+			.coerceAtMost((resources.configuration.screenWidthDp * resources.displayMetrics.density).toInt()) -
+			2 * resources.getDimensionPixelSize(R.dimen.ufg_margin)
+
+		return ((column + gap) / (area + gap)).coerceIn(1, 7)
 	}
 
 	private fun pickTime(alarm: NacAlarm)
@@ -462,6 +624,12 @@ class UfgAlarmActivity
 		}
 	}
 
+	/**
+	 * "Delete" changes nothing stored here (0.4.0): the page closes with the
+	 * alarm's id, and the main screen offers "Undo" and deletes it once that
+	 * offer ends. An alarm that is gone, ringing or has its window open is
+	 * refused, as before.
+	 */
 	private fun delete(alarm: NacAlarm)
 	{
 		if (isSaving)
@@ -470,9 +638,6 @@ class UfgAlarmActivity
 		}
 
 		isSaving = true
-
-		val context = applicationContext
-		val repository = alarmViewModel.alarmRepository
 
 		lifecycleScope.launch {
 			val target = current(alarm)
@@ -483,12 +648,7 @@ class UfgAlarmActivity
 				return@launch
 			}
 
-			withContext(NonCancellable) {
-				repository.delete(target)
-			}
-
-			NacScheduler.cancel(context, target)
-			store.clearMinutesFor(target.id)
+			setResult(RESULT_OK, Intent().putExtra(EXTRA_DELETED, target.id))
 			finish()
 		}
 	}
@@ -496,9 +656,32 @@ class UfgAlarmActivity
 	companion object
 	{
 		private const val EXTRA_ID = "alarm_id"
+
+		/** In the result: the alarm whose "Delete" was tapped, to be deleted by the main screen. */
+		const val EXTRA_DELETED = "deleted_alarm_id"
 		private const val STATE_ALARM = "alarm"
 		private const val STATE_MINUTES = "minutes"
 		private const val TAG_TIME = "time"
+
+		/** The stay-up window changes five minutes at a time. */
+		private const val WINDOW_STEP = 5
+
+		/** The week as DateFormatSymbols numbers it, from 1. */
+		private val SUNDAY_FIRST = listOf(Day.SUNDAY, Day.MONDAY, Day.TUESDAY, Day.WEDNESDAY, Day.THURSDAY,
+			Day.FRIDAY, Day.SATURDAY)
+
+		/**
+		 * An alarm that is ringing, or whose window is open, is left alone:
+		 * by its page, and by the main screen just before it deletes it.
+		 *
+		 * @param isNew An alarm not saved yet, which nothing can be ringing for.
+		 */
+		fun isLocked(alarm: NacAlarm, store: StayUpStore, isNew: Boolean = false): Boolean
+		{
+			return alarm.isActive
+				|| (!isNew && StayUp.isRinging)
+				|| (store.window.isOpen && (store.window.alarmId == alarm.id) && !isNew)
+		}
 
 		/**
 		 * @param id The alarm to change, or 0 for a new one.

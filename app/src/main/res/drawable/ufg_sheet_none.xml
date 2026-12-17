@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: where a printed sheet will lie, before one is paired: a dashed frame,
+     square (it is a place). GPL-3.0-or-later. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="@android:color/transparent" />
+	<stroke android:width="@dimen/ufg_outline" android:color="@color/ufg_ctl" android:dashWidth="6dp" android:dashGap="4dp" /></shape>

@@ -1,0 +1,2586 @@
+/*
+ * Up for Good 0.4.0: the light of "Inside, outside", drawn as "dim room, bright
+ * morning" (design/DESIGN.md, sections 2 to 5): the room, the door, and the
+ * things touched (the knob, the switch, the row mark), with the helpers for
+ * edge to edge and the column's width.
+ * Added in 2026 to a fork of NFC Alarm Clock. GPL-3.0-or-later.
+ */
+package com.nfcalarmclock.stayup
+
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.util.AttributeSet
+import android.util.TypedValue
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Checkable
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.nfcalarmclock.R
+import com.nfcalarmclock.log.NacLog
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/* ------------------------------------------------------------------------ */
+/* Colours                                                                   */
+/* ------------------------------------------------------------------------ */
+
+/** A colour of the theme. */
+fun ufgColor(context: Context, id: Int): Int = ContextCompat.getColor(context, id)
+
+/** CSS color-mix(in srgb, a share, b): share of a, the rest of b, alpha included. */
+fun ufgMix(a: Int, b: Int, share: Float): Int
+{
+	fun ch(shift: Int): Int
+	{
+		val x = (a shr shift) and 0xFF
+		val y = (b shr shift) and 0xFF
+		return (x * share + y * (1 - share)).roundToInt().coerceIn(0, 255)
+	}
+
+	return (ch(24) shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+}
+
+/** A colour at a share of its own alpha. */
+fun ufgFade(color: Int, share: Float): Int
+{
+	val alpha = (Color.alpha(color) * share).roundToInt().coerceIn(0, 255)
+	return (color and 0x00FFFFFF) or (alpha shl 24)
+}
+
+/** The phone is set to dark. */
+fun ufgIsNight(context: Context): Boolean =
+	(context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+/**
+ * Text at the phone's largest sizes: the layouts drawn at 200% (DESIGN.md,
+ * section 5) take over from here. Android's own scale reports 2.0 at its
+ * largest setting.
+ */
+fun ufgLargeText(context: Context): Boolean = context.resources.configuration.fontScale >= LARGE_TEXT_SCALE
+
+private const val LARGE_TEXT_SCALE = 1.5f
+
+/* ------------------------------------------------------------------------ */
+/* Edge to edge, insets and the column                                       */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * The bars are transparent and the room runs on behind them; their icons are
+ * dark on a pale ground and light on a dark one (ufg_room_light_bars). Called
+ * before the screen's content is set; on the ringing screen after
+ * requestWindowFeature.
+ */
+fun ufgEdgeToEdge(activity: ComponentActivity)
+{
+	val style = if (activity.resources.getBoolean(R.bool.ufg_room_light_bars))
+		SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+	else
+		SystemBarStyle.dark(Color.TRANSPARENT)
+
+	activity.enableEdgeToEdge(style, style)
+}
+
+/** The room a screen has to keep clear: the bars, the camera cut-out and, where asked, the keyboard. */
+data class UfgInsets(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+/**
+ * Listen for the system's insets on a screen's root, and hand them to the
+ * screen, which says where each goes (DESIGN.md, section 5; plan, section 10).
+ */
+fun ufgInsets(root: View, withKeyboard: Boolean = false, apply: (UfgInsets) -> Unit)
+{
+	ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+		var types = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+
+		if (withKeyboard)
+		{
+			types = types or WindowInsetsCompat.Type.ime()
+		}
+
+		val got = insets.getInsets(types)
+
+		apply(UfgInsets(got.left, got.top, got.right, got.bottom))
+		WindowInsetsCompat.CONSUMED
+	}
+	ViewCompat.requestApplyInsets(root)
+}
+
+/**
+ * Padding added to what the layout gave the view, never put in its place.
+ * Each source (the insets, a pinned bar) keeps its own share under its own
+ * key, so that one does not undo the other.
+ */
+fun ufgPadBy(view: View, key: Int, left: Int = 0, top: Int = 0, right: Int = 0, bottom: Int = 0)
+{
+	@Suppress("UNCHECKED_CAST")
+	val shares = (view.getTag(R.id.ufg_tag_padding) as? MutableMap<Int, Rect>)
+		?: mutableMapOf(0 to Rect(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)).also {
+			view.setTag(R.id.ufg_tag_padding, it)
+		}
+
+	shares[key] = Rect(left, top, right, bottom)
+
+	val l = shares.values.sumOf { it.left }
+	val t = shares.values.sumOf { it.top }
+	val r = shares.values.sumOf { it.right }
+	val b = shares.values.sumOf { it.bottom }
+
+	if ((l != view.paddingLeft) || (t != view.paddingTop) || (r != view.paddingRight) || (b != view.paddingBottom))
+	{
+		view.setPadding(l, t, r, b)
+	}
+}
+
+/** The share of padding that a screen sets for itself, by its size of text. */
+const val PAD_LAYOUT = 3
+
+/** The share of padding that the system's insets add. */
+private const val PAD_INSETS = 1
+
+/** The share of padding that a pinned bar adds. */
+private const val PAD_BAR = 2
+
+/** How far over its height, in dp, a screen may be and still count as fitting. */
+private const val FIT_SLACK = 4
+
+/**
+ * A screen with a door, whose room scrolls under a bar pinned at its foot:
+ * the insets and the bar, set once (plan, sections 10 and 11).
+ *
+ * The column takes the status bar and any side insets as extra padding; a
+ * door that runs off the top takes the status bar into its own leaf instead.
+ * The bar takes the bottom inset (the navigation bar, and the keyboard where
+ * the screen has a field) as its own bottom padding, so its keys stay in
+ * view. The scrolling column's bottom padding is the bar's height, so the
+ * last row scrolls clear of it. While everything fits, the bar is see-through
+ * and the room's floor runs on under it as drawn; once the screen scrolls, the
+ * bar stands on the floor's own colour and the room's floor reaches that
+ * colour at the bar's top, so the two meet without a seam.
+ */
+fun ufgDoorScreen(
+	root: View,
+	scroll: ScrollView,
+	room: UfgRoomLayout,
+	column: View,
+	bar: View,
+	door: UfgDoorView? = null,
+	besideDoor: View? = null,
+	withKeyboard: Boolean = false,
+	barInFront: (() -> Boolean)? = null)
+{
+	val floor = ufgColor(root.context, R.color.ufg_floor)
+	val raised = UfgRaisedDrawable(root.context)
+
+	ufgInsets(root, withKeyboard) { insets ->
+		if ((door != null) && door.runsOffTop)
+		{
+			// What stands beside a door that runs off the top starts below the
+			// status bar, as the door's own words do
+			door.topInset = insets.top
+			ufgPadBy(column, PAD_INSETS, left = insets.left, right = insets.right)
+			besideDoor?.let { ufgPadBy(it, PAD_INSETS, top = insets.top) }
+		}
+		else
+		{
+			ufgPadBy(column, PAD_INSETS, left = insets.left, top = insets.top, right = insets.right)
+		}
+
+		ufgPadBy(bar, PAD_INSETS, left = insets.left, right = insets.right, bottom = insets.bottom)
+	}
+
+	fun settle()
+	{
+		ufgPadBy(column, PAD_BAR, bottom = bar.height)
+
+		val child = scroll.getChildAt(0) ?: return
+
+		// A line's own height can round a pixel or two past the design's: a
+		// screen that is that little over has nothing hidden under the bar
+		val scrolls = child.height > scroll.height + FIT_SLACK * scroll.resources.displayMetrics.density
+
+		// A bar that stands in front (a page while locked) is raised, whatever scrolls
+		if (barInFront?.invoke() == true)
+		{
+			bar.background = raised
+		}
+		else
+		{
+			bar.setBackgroundColor(if (scrolls) floor else Color.TRANSPARENT)
+		}
+
+		room.floorEnd = if (scrolls) (scroll.height - bar.height).coerceAtLeast(0) else 0
+	}
+
+	bar.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+		if ((bottom - top) != (oldBottom - oldTop))
+		{
+			// Not from inside the layout pass that reported it
+			bar.post { settle() }
+		}
+	}
+	scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scroll.post { settle() } }
+}
+
+/**
+ * A column of text and controls: as wide as the screen on a phone held
+ * upright, and never wider than ufg_column_max, so that on a phone turned on
+ * its side or a tablet the same column stands centred and the room runs on to
+ * the edges (APPS.md, item 50).
+ */
+class UfgColumnLayout @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : LinearLayout(context, attrs)
+{
+
+	private val most = resources.getDimensionPixelSize(R.dimen.ufg_column_max)
+
+	init
+	{
+		// A panel or a door may reach past the column's margin into its
+		// padding, as drawn (the notices, the ringing door at 200%)
+		clipToPadding = false
+	}
+
+	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
+	{
+		val size = MeasureSpec.getSize(widthMeasureSpec)
+		val mode = MeasureSpec.getMode(widthMeasureSpec)
+		val spec = if ((mode != MeasureSpec.UNSPECIFIED) && (size > most))
+			MeasureSpec.makeMeasureSpec(most, MeasureSpec.EXACTLY)
+		else
+			widthMeasureSpec
+
+		super.onMeasure(spec, heightMeasureSpec)
+	}
+
+}
+
+/* ------------------------------------------------------------------------ */
+/* The room                                                                  */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * The ground of a screen with a door (DESIGN.md, section 2): the wall, the
+ * floor, the floor line, and the daylight that comes in round the door (the
+ * crack's halo, the wash on the wall beside it, the strip's glow and the shaft
+ * across the floor), with the door's own soft shadow on its hinge side.
+ *
+ * Two more kinds (run 2): a room with no door, lit from a doorway off screen
+ * beyond the upper left corner as one soft pool ([prepareSide]); and the
+ * morning outside, the sky, the horizon's daylight, the ground line and the
+ * ground ([prepareOutside]). Neither needs a soft layer: the pool and the
+ * horizon's glow are radial gradients with no edge.
+ *
+ * Every gradient is a shader made in [prepare], never in [draw]. What is soft
+ * (the shaft's edges, the halos, the shadow) is drawn once into a bitmap at most a
+ * quarter of each side, on the bitmap's own software canvas, and that bitmap
+ * is drawn scaled up: no mask filter is ever set on a paint that draws on the
+ * view (the hardware canvas does not support one).
+ */
+class UfgRoomDrawable(context: Context) : Drawable()
+{
+
+	private val res = context.resources
+	private val density = res.displayMetrics.density
+	private val night = ufgIsNight(context)
+
+	private val far = ufgColor(context, R.color.ufg_far)
+	private val wall = ufgColor(context, R.color.ufg_wall)
+	private val near = ufgColor(context, R.color.ufg_near)
+	private val floorHi = ufgColor(context, R.color.ufg_floor_hi)
+	private val floor = ufgColor(context, R.color.ufg_floor)
+	private val sun = ufgColor(context, R.color.ufg_sun)
+	private val day = ufgColor(context, R.color.ufg_day)
+	private val shade = ufgColor(context, R.color.ufg_shade)
+	private val line = ufgColor(context, R.color.ufg_floor_line)
+
+	private val wallPaint = Paint()
+	private val floorPaint = Paint()
+	private val linePaint = Paint().apply { color = line }
+	private val crispPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+	private val softPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+	private val crisp = Path()
+	private val softRect = RectF()
+
+	private var soft: Bitmap? = null
+
+	/** What kind of room is drawn. */
+	private var kind = UfgRoomKind.DOOR
+
+	/** A room with no door: the doorway's pool of daylight. */
+	private val poolPaint = Paint()
+
+	/** Outside: the ground line's height, the ground, the horizon's band and glow. */
+	private var groundY = 0f
+	private val groundPaint = Paint()
+	private val bandPaint = Paint()
+	private val glowPaint = Paint()
+
+	/**
+	 * A page lit only by a small door low on it (the morning plan): in light
+	 * the wall is dim at the top and pales toward the door.
+	 */
+	var lowDoor = false
+
+	/** What the room was last prepared for. */
+	private var key = ""
+
+	private var width = 0
+	private var height = 0
+	private var floorY = 0f
+	private var hasDoor = false
+	private var opening = 0f
+
+	/**
+	 * Make the shaders and the soft layer for this size and this door. Called
+	 * by the room's view when it is laid out, never while drawing; nothing is
+	 * made again unless something changed.
+	 *
+	 * @param door The door's place in the room (its leaf and thickness, without
+	 *             the crack), or null for a room with no door in view.
+	 * @param opening 0 shut, 1 ajar, 2 open.
+	 * @param floorEnd Where the floor must reach its own tone (the top of a bar
+	 *                 pinned over it), or 0 for the foot of the room.
+	 */
+	fun prepare(width: Int, height: Int, door: RectF?, opening: Float, floorEnd: Int)
+	{
+		val newKey = "$width:$height:$door:$opening:$floorEnd:$night:$lowDoor"
+
+		if ((newKey == key) || (width <= 0) || (height <= 0))
+		{
+			return
+		}
+
+		key = newKey
+		kind = UfgRoomKind.DOOR
+		this.width = width
+		this.height = height
+		this.opening = opening
+		hasDoor = (door != null)
+
+		if (door == null)
+		{
+			floorY = height.toFloat()
+			wallPaint.shader = LinearGradient(0f, 0f, 0f, height.toFloat(), far, wall, Shader.TileMode.CLAMP)
+			floorPaint.shader = null
+			crisp.reset()
+			soft?.recycle()
+			soft = null
+			invalidateSelf()
+			return
+		}
+
+		floorY = door.bottom
+
+		val end = if (floorEnd > floorY) floorEnd.toFloat() else height.toFloat()
+		val geometry = Geometry(door, end)
+
+		makeWall(geometry)
+		makeFloor(geometry)
+		makeCrisp(geometry)
+		makeSoft(geometry)
+		invalidateSelf()
+	}
+
+	/**
+	 * A room with no door (DESIGN.md, section 2): the wall palest at the upper
+	 * left and dimming toward the lower right, and the daylight falling in as
+	 * one soft pool from beyond the upper left corner, gone before the middle
+	 * of the width. In dark it is only a faint lift of the wall.
+	 */
+	fun prepareSide(width: Int, height: Int)
+	{
+		val newKey = "side:$width:$height:$night"
+
+		if ((newKey == key) || (width <= 0) || (height <= 0))
+		{
+			return
+		}
+
+		key = newKey
+		kind = UfgRoomKind.SIDE
+		this.width = width
+		this.height = height
+		hasDoor = false
+		floorY = height.toFloat()
+		soft?.recycle()
+		soft = null
+		crisp.reset()
+
+		// The wall: a CSS linear-gradient at 168 degrees, over the screen
+		val pageHi = ufgColor(res, R.color.ufg_page_hi)
+		val (colors, stops) = if (night)
+			intArrayOf(ufgMix(near, wall, 0.4f), wall, ufgMix(wall, far, 0.55f)) to floatArrayOf(0f, 0.4f, 1f)
+		else
+			intArrayOf(pageHi, pageHi, ufgMix(pageHi, wall, 0.5f), wall, ufgMix(wall, far, 0.82f)) to
+				floatArrayOf(0f, 0.14f, 0.46f, 0.78f, 1f)
+
+		wallPaint.shader = cssLinear(SIDE_WALL_ANGLE, width.toFloat(), height.toFloat(), colors, stops)
+
+		// The pool: an ellipse centred beyond the corner, its long axis turned
+		// down and to the right, eased out over many stops so it has no ring
+		val cx = -px(POOL_BEYOND)
+		val shader = RadialGradient(cx, cx, px(POOL_LONG),
+			intArrayOf(day, ufgFade(day, 0.9f), ufgFade(day, 0.7f), ufgFade(day, 0.46f), ufgFade(day, 0.24f),
+				ufgFade(day, 0.09f), ufgFade(day, 0.02f), ufgFade(day, 0f)),
+			floatArrayOf(0f, 0.15f, 0.32f, 0.5f, 0.68f, 0.84f, 0.94f, 1f), Shader.TileMode.CLAMP)
+		val matrix = Matrix()
+
+		matrix.setScale(1f, POOL_SHORT / POOL_LONG, cx, cx)
+		matrix.postRotate(POOL_TURN, cx, cx)
+		shader.setLocalMatrix(matrix)
+		poolPaint.shader = shader
+		poolPaint.alpha = if (night) 77 else 255
+		invalidateSelf()
+	}
+
+	/**
+	 * The morning outside (DESIGN.md, section 2): the sky, deeper overhead; the
+	 * daylight at its source lying on the ground line, strongest toward the
+	 * right; the 2 dp ground line; the ground, palest at the line and a step
+	 * deeper 296 dp below it, where a bar pinned over it meets it.
+	 *
+	 * @param ground Where the ground line stands.
+	 * @param large Text at its largest: no doorway stands in front of the glow,
+	 *              so in dark it keeps to the right edge.
+	 */
+	fun prepareOutside(width: Int, height: Int, ground: Float, large: Boolean)
+	{
+		val newKey = "out:$width:$height:$ground:$large:$night"
+
+		if ((newKey == key) || (width <= 0) || (height <= 0))
+		{
+			return
+		}
+
+		key = newKey
+		kind = UfgRoomKind.OUTSIDE
+		this.width = width
+		this.height = height
+		hasDoor = false
+		groundY = ground
+		soft?.recycle()
+		soft = null
+		crisp.reset()
+
+		val skyHi = ufgColor(res, R.color.ufg_sky_hi)
+		val skyLo = ufgColor(res, R.color.ufg_sky_lo)
+		val outGround = ufgColor(res, R.color.ufg_out_ground)
+		val outGroundLo = ufgColor(res, R.color.ufg_out_ground_lo)
+
+		wallPaint.shader = LinearGradient(0f, 0f, 0f, ground, intArrayOf(skyHi, ufgMix(skyHi, skyLo, 0.45f), skyLo),
+			floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+		groundPaint.shader = LinearGradient(0f, ground, 0f, ground + px(GROUND_FALL), outGround, outGroundLo,
+			Shader.TileMode.CLAMP)
+
+		// The thin band of daylight along the line, the whole width
+		val band = px(if (night) 10f else 12f)
+
+		bandPaint.shader = LinearGradient(0f, ground, 0f, ground - band,
+			intArrayOf(ufgFade(sun, if (night) 0.7f else 0.9f), ufgFade(sun, if (night) 0.24f else 0.4f), ufgFade(sun, 0f)),
+			floatArrayOf(0f, px(3f) / band, 1f), Shader.TileMode.CLAMP)
+
+		// The glow rising from it, behind the doorway at the right
+		val (cx, rx, ry) = when
+		{
+			night && large -> Triple(width + px(12f), px(96f), px(64f))
+			night -> Triple(width - px(56f), px(144f), px(132f))
+			else -> Triple(width - px(68f), px(190f), px(150f))
+		}
+		val (colors, stops) = if (night)
+			intArrayOf(ufgFade(sun, 0.92f), ufgFade(sun, 0.42f), ufgFade(sun, 0.1f), ufgFade(sun, 0f)) to
+				floatArrayOf(0f, 0.24f, 0.58f, 1f)
+		else
+			intArrayOf(sun, ufgFade(sun, 0.66f), ufgFade(sun, 0.26f), ufgFade(sun, 0f)) to floatArrayOf(0f, 0.22f, 0.56f, 1f)
+
+		glowPaint.shader = radial(cx, ground, rx, ry, colors, stops)
+		invalidateSelf()
+	}
+
+	/** A CSS linear-gradient at an angle (0 is up, 90 is right), across a box of this size. */
+	private fun cssLinear(degrees: Float, w: Float, h: Float, colors: IntArray, stops: FloatArray): Shader
+	{
+		val rad = Math.toRadians(degrees.toDouble())
+		val dx = kotlin.math.sin(rad).toFloat()
+		val dy = -kotlin.math.cos(rad).toFloat()
+		val half = (kotlin.math.abs(w * dx) + kotlin.math.abs(h * dy)) / 2
+
+		return LinearGradient(w / 2 - dx * half, h / 2 - dy * half, w / 2 + dx * half, h / 2 + dy * half,
+			colors, stops, Shader.TileMode.CLAMP)
+	}
+
+	/** Let go of the soft layer: the view has left the screen. */
+	fun release()
+	{
+		soft?.recycle()
+		soft = null
+		key = ""
+	}
+
+	private inner class Geometry(val door: RectF, val floorEnd: Float)
+	{
+		val dx = door.left
+		val dw = door.width()
+		val dt = door.top
+		val fy = door.bottom
+		val cx = dx + dw / 2
+		val isOpen = opening >= 2f
+		val isAjar = !isOpen && (opening >= 1f)
+
+		/** The shaft is as long as drawn, and ends where a pinned bar begins. */
+		val shaftLength: Float
+			get()
+			{
+				val drawn = dp(when
+				{
+					isOpen -> R.dimen.ufg_shaft_open
+					isAjar -> R.dimen.ufg_shaft_ajar
+					else -> R.dimen.ufg_shaft_shut
+				})
+
+				return min(drawn, floorEnd - fy).coerceAtLeast(dp(R.dimen.ufg_s24))
+			}
+	}
+
+	private fun dp(id: Int): Float = res.getDimension(id)
+
+	private fun ufgColor(res: android.content.res.Resources, id: Int): Int = res.getColor(id, null)
+
+	private fun px(value: Float): Float = value * density
+
+	private fun radial(cx: Float, cy: Float, rx: Float, ry: Float, colors: IntArray, stops: FloatArray): Shader
+	{
+		val shader = RadialGradient(cx, cy, rx, colors, stops, Shader.TileMode.CLAMP)
+		val matrix = Matrix()
+
+		matrix.setScale(1f, ry / rx, cx, cy)
+		shader.setLocalMatrix(matrix)
+		return shader
+	}
+
+	private fun makeWall(g: Geometry)
+	{
+		wallPaint.shader = when
+		{
+			!night && g.isOpen -> LinearGradient(0f, 0f, 0f, g.fy,
+				ufgMix(wall, near, 0.6f), ufgMix(near, wall, 0.72f), Shader.TileMode.CLAMP)
+			!night && g.isAjar -> LinearGradient(0f, 0f, 0f, g.fy,
+				ufgMix(far, wall, 0.6f), ufgMix(wall, near, 0.8f), Shader.TileMode.CLAMP)
+			!night && lowDoor -> LinearGradient(0f, 0f, 0f, g.fy,
+				intArrayOf(far, ufgColor(res, R.color.ufg_page_hi), ufgMix(ufgColor(res, R.color.ufg_page_hi), near, 0.72f)),
+				floatArrayOf(0f, (px(LOW_DOOR_PALE) / g.fy).coerceIn(0f, 1f), 1f), Shader.TileMode.CLAMP)
+			!night -> LinearGradient(0f, 0f, 0f, g.fy, far, wall, Shader.TileMode.CLAMP)
+			g.isOpen -> LinearGradient(0f, 0f, 0f, g.fy,
+				ufgMix(near, wall, 0.6f), ufgMix(near, day, 0.8f), Shader.TileMode.CLAMP)
+			g.isAjar -> radial(g.dx + g.dw - px(14f), g.fy, px(360f), px(440f),
+				intArrayOf(ufgMix(near, day, 0.8f), near, ufgMix(near, wall, 0.45f), wall, ufgMix(wall, far, 0.6f)),
+				floatArrayOf(0f, 0.24f, 0.46f, 0.72f, 1f))
+			else -> radial(g.cx, g.fy, px(300f), px(360f),
+				intArrayOf(near, ufgMix(near, wall, 0.55f), wall, ufgMix(wall, far, 0.5f), far),
+				floatArrayOf(0f, 0.3f, 0.62f, 0.82f, 1f))
+		}
+	}
+
+	private fun makeFloor(g: Geometry)
+	{
+		val reach = g.floorEnd - g.fy
+		val limited = g.floorEnd < height
+
+		floorPaint.shader = if (!night)
+		{
+			when
+			{
+				g.isOpen -> LinearGradient(0f, g.fy, 0f, g.fy + max(reach, px(228f)),
+					intArrayOf(ufgMix(floorHi, near, 0.4f), floorHi, floor, floor),
+					floatArrayOf(0f, px(96f) / max(reach, px(228f)), px(228f) / max(reach, px(228f)), 1f),
+					Shader.TileMode.CLAMP)
+				g.isAjar && limited -> LinearGradient(0f, g.fy, 0f, g.floorEnd,
+					intArrayOf(ufgMix(floorHi, near, 0.7f), floorHi, floor),
+					floatArrayOf(0f, min(px(160f) / reach, 0.5f), 1f), Shader.TileMode.CLAMP)
+				g.isAjar -> LinearGradient(0f, g.fy, 0f, height.toFloat(),
+					ufgMix(floorHi, near, 0.7f), floorHi, Shader.TileMode.CLAMP)
+				else -> LinearGradient(0f, g.fy, 0f, g.floorEnd, floorHi, floor, Shader.TileMode.CLAMP)
+			}
+		}
+		else
+		{
+			// In dark the floor is lit before the door, and falls to its own tone
+			// by a bar pinned over it (DESIGN.md: --floor-r)
+			fun fall(rx: Float, ry: Float, flatAt: Float, colors: IntArray, stops: FloatArray): Shader
+			{
+				val reachY = if (limited) min(ry, reach / flatAt) else ry
+				return radial(g.cx, g.fy, rx, reachY, colors, stops)
+			}
+
+			when
+			{
+				g.isOpen -> fall(px(460f), px(240f), 0.94f,
+					intArrayOf(ufgMix(near, day, 0.7f), ufgMix(near, floor, 0.5f), floor, floor),
+					floatArrayOf(0f, 0.46f, 0.94f, 1f))
+				g.isAjar -> fall(px(440f), px(480f), 0.82f,
+					intArrayOf(ufgMix(near, day, 0.8f), ufgMix(near, floor, 0.55f), floor, floor),
+					floatArrayOf(0f, 0.4f, 0.82f, 1f))
+				else -> fall(px(380f), px(420f), 0.75f,
+					intArrayOf(near, ufgMix(near, floor, 0.5f), floor, floor),
+					floatArrayOf(0f, 0.35f, 0.75f, 1f))
+			}
+		}
+	}
+
+	/** The shaft's path: from under the door, widening toward us. */
+	private fun shaftPath(path: Path, g: Geometry, scale: Float)
+	{
+		val spread = dp(R.dimen.ufg_shaft_spread)
+		val bottom = g.fy + g.shaftLength
+
+		path.reset()
+		path.moveTo(g.dx * scale, g.fy * scale)
+		path.lineTo((g.dx + g.dw) * scale, g.fy * scale)
+		path.lineTo((g.dx + g.dw + spread) * scale, bottom * scale)
+		path.lineTo((g.dx - spread) * scale, bottom * scale)
+		path.close()
+	}
+
+	/** In light, a crisp layer of the shaft lies over the soft one, bright at the strip and gone by half way. */
+	private fun makeCrisp(g: Geometry)
+	{
+		crisp.reset()
+
+		if (night)
+		{
+			return
+		}
+
+		shaftPath(crisp, g, 1f)
+
+		val (colors, stops) = when
+		{
+			g.isOpen -> intArrayOf(sun, ufgMix(day, sun, 0.92f), ufgFade(day, 0.5f), ufgFade(day, 0f)) to
+				floatArrayOf(0f, 0.16f, 0.44f, 0.76f)
+			g.isAjar -> intArrayOf(sun, sun, ufgMix(day, sun, 0.92f), ufgFade(day, 0.54f), ufgFade(day, 0f)) to
+				floatArrayOf(0f, 0.06f, 0.18f, 0.4f, 0.7f)
+			else -> intArrayOf(sun, ufgFade(day, 0.9f), ufgFade(day, 0.4f), ufgFade(day, 0f)) to
+				floatArrayOf(0f, 0.1f, 0.3f, 0.55f)
+		}
+
+		crispPaint.shader = LinearGradient(0f, g.fy, 0f, g.fy + g.shaftLength, colors, stops, Shader.TileMode.CLAMP)
+	}
+
+	/**
+	 * The soft layer, at most a quarter of each side: drawn once here, on the
+	 * bitmap's own software canvas.
+	 */
+	private fun makeSoft(g: Geometry)
+	{
+		soft?.recycle()
+		soft = null
+
+		// One soft pixel to two dp, never more than a quarter of each side, and
+		// never more than SOFT_MAX_BYTES (plan, section 10): what is soft bears it
+		var s = min(SOFT_SCALE, 1f / (SOFT_DP_PER_PIXEL * density))
+		val area = width.toFloat() * height * s * s
+
+		if (area > SOFT_MAX_PIXELS)
+		{
+			s *= sqrt(SOFT_MAX_PIXELS / area)
+		}
+
+		val w = ceil(width * s).toInt().coerceAtLeast(1)
+		val h = ceil(height * s).toInt().coerceAtLeast(1)
+
+		val bitmap = try
+		{
+			Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+		}
+		catch (e: OutOfMemoryError)
+		{
+			// The flat gradients stand without it
+			NacLog.w("Up for Good: no room for the soft layer of the light: $e")
+			return
+		}
+
+		val canvas = Canvas(bitmap)
+
+		if (!night && !g.isOpen)
+		{
+			drawWash(canvas, g, s)
+		}
+
+		// The door's own soft shadow, on its hinge side, away from the light
+		if (!g.isOpen)
+		{
+			val doorRect = RectF(g.dx, g.dt, g.dx + g.dw, g.fy)
+
+			glow(canvas, doorRect, -px(18f), 0f, px(36f), -px(10f), shade, s)
+			glow(canvas, doorRect, -px(3f), 0f, px(6f), -px(2f), shade, s)
+		}
+
+		drawShaft(canvas, g, s)
+
+		val strip = dp(R.dimen.ufg_door_strip)
+		val crack = dp(R.dimen.ufg_door_crack)
+
+		when
+		{
+			g.isOpen ->
+			{
+				// The doorway's own light, a halo on the wall at both sides
+				val doorway = RectF(g.dx, g.dt, g.dx + g.dw, g.fy)
+
+				glow(canvas, doorway, 0f, 0f, px(12f), px(2f), day, s)
+				glow(canvas, doorway, 0f, 0f, px(44f), px(10f), ufgFade(day, 0.6f), s)
+			}
+			g.isAjar ->
+			{
+				val gap = RectF(g.dx + g.dw - dp(R.dimen.ufg_door_gap), g.dt, g.dx + g.dw, g.fy - strip)
+				val under = RectF(g.dx, g.fy - strip, g.dx + g.dw + crack, g.fy)
+
+				glow(canvas, gap, 0f, 0f, px(10f), px(2f), day, s)
+				glow(canvas, gap, 0f, 0f, px(40f), px(10f), ufgFade(day, 0.64f), s)
+				glow(canvas, gap, 0f, 0f, px(112f), px(28f), ufgFade(day, 0.34f), s)
+				glow(canvas, under, 0f, 0f, px(12f), px(3f), day, s)
+				glow(canvas, under, 0f, -px(4f), px(36f), px(10f), ufgFade(day, 0.64f), s)
+			}
+			else ->
+			{
+				val crackRect = RectF(g.dx + g.dw, g.dt, g.dx + g.dw + crack, g.fy - strip)
+				val under = RectF(g.dx, g.fy - strip, g.dx + g.dw + crack, g.fy)
+
+				glow(canvas, crackRect, 0f, 0f, px(6f), px(1f), day, s)
+				glow(canvas, crackRect, 0f, 0f, px(24f), px(4f), ufgFade(day, 0.6f), s)
+				glow(canvas, crackRect, 0f, 0f, px(64f), px(12f), ufgFade(day, 0.3f), s)
+				glow(canvas, under, 0f, 0f, px(10f), px(2f), day, s)
+				glow(canvas, under, 0f, -px(4f), px(28f), px(6f), ufgFade(day, 0.55f), s)
+			}
+		}
+
+		soft = bitmap
+	}
+
+	/** In light, the crack lights the wall beside it: a band falling off away from the door, from its head down. */
+	private fun drawWash(canvas: Canvas, g: Geometry, s: Float)
+	{
+		val left = g.dx + g.dw
+		val wide = dp(if (g.isAjar) R.dimen.ufg_wash_ajar else R.dimen.ufg_wash_shut)
+		val band = Paint(Paint.ANTI_ALIAS_FLAG)
+
+		band.shader = if (g.isAjar)
+		{
+			LinearGradient(left * s, 0f, (left + wide) * s, 0f,
+				intArrayOf(near, ufgFade(near, 0.64f), ufgFade(near, 0.24f), ufgFade(near, 0f)),
+				floatArrayOf(0f, px(56f) / wide, px(136f) / wide, 1f), Shader.TileMode.CLAMP)
+		}
+		else
+		{
+			LinearGradient(left * s, 0f, (left + wide) * s, 0f,
+				intArrayOf(ufgFade(near, 0.92f), ufgFade(near, 0.5f), ufgFade(near, 0.16f), ufgFade(near, 0f)),
+				floatArrayOf(0f, px(40f) / wide, px(96f) / wide, 1f), Shader.TileMode.CLAMP)
+		}
+
+		canvas.drawRect(left * s, 0f, (left + wide) * s, g.fy * s, band)
+
+		// From the door's head down: the band is masked in over the head
+		val mask = Paint()
+		val from = (g.dt - px(8f)) * s
+		val fy = g.fy * s
+
+		mask.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+		mask.shader = if (g.isAjar)
+		{
+			val half = (g.dt + px(64f)) * s
+			val full = max((g.fy - px(96f)) * s, half + 1f)
+			LinearGradient(0f, from, 0f, full, intArrayOf(Color.TRANSPARENT, 0x80000000.toInt(), Color.BLACK),
+				floatArrayOf(0f, ((half - from) / (full - from)).coerceIn(0f, 1f), 1f), Shader.TileMode.CLAMP)
+		}
+		else
+		{
+			LinearGradient(0f, from, 0f, (g.dt + px(72f)) * s, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
+		}
+		canvas.drawRect(left * s, 0f, (left + wide) * s, fy, mask)
+	}
+
+	private fun drawShaft(canvas: Canvas, g: Geometry, s: Float)
+	{
+		val path = Path()
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+		val blur = px(if (night) 10f else 14f) * BLUR_PER_CSS_BLUR * s
+		val strength = when
+		{
+			!night -> 1f
+			g.isOpen -> 0.64f
+			g.isAjar -> 0.84f
+			else -> 0.74f
+		}
+		val (colors, stops) = when
+		{
+			night -> intArrayOf(day, ufgFade(day, 0.8f), ufgFade(day, 0.58f), ufgFade(day, 0.32f),
+				ufgFade(day, 0.11f), ufgFade(day, 0f)) to floatArrayOf(0f, 0.06f, 0.2f, 0.45f, 0.75f, 1f)
+			g.isOpen -> intArrayOf(day, ufgFade(day, 0.7f), ufgFade(day, 0.26f), ufgFade(day, 0f)) to
+				floatArrayOf(0f, 0.3f, 0.72f, 1f)
+			g.isAjar -> intArrayOf(ufgFade(day, 0.86f), ufgFade(day, 0.62f), ufgFade(day, 0.26f), ufgFade(day, 0f)) to
+				floatArrayOf(0f, 0.3f, 0.7f, 1f)
+			else -> intArrayOf(ufgFade(day, 0.7f), ufgFade(day, 0.46f), ufgFade(day, 0.16f), ufgFade(day, 0f)) to
+				floatArrayOf(0f, 0.3f, 0.7f, 1f)
+		}
+
+		shaftPath(path, g, s)
+		paint.shader = LinearGradient(0f, g.fy * s, 0f, (g.fy + g.shaftLength) * s, colors, stops, Shader.TileMode.CLAMP)
+		paint.alpha = (255 * strength).roundToInt()
+		paint.maskFilter = BlurMaskFilter(blur.coerceAtLeast(0.5f), BlurMaskFilter.Blur.NORMAL)
+		canvas.drawPath(path, paint)
+	}
+
+	/**
+	 * A CSS box-shadow, drawn soft onto the soft layer's own canvas.
+	 *
+	 * @param blur The CSS blur radius (a Gaussian of half that deviation).
+	 * @param spread Grows (or shrinks) the shape before it is blurred.
+	 */
+	private fun glow(canvas: Canvas, shape: RectF, dx: Float, dy: Float, blur: Float, spread: Float, color: Int, s: Float)
+	{
+		val rect = RectF(shape)
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+		rect.inset(-spread, -spread)
+		rect.offset(dx, dy)
+
+		if ((rect.width() <= 0f) || (rect.height() <= 0f))
+		{
+			return
+		}
+
+		rect.set(rect.left * s, rect.top * s, rect.right * s, rect.bottom * s)
+		paint.color = color
+		paint.maskFilter = BlurMaskFilter((blur * BLUR_PER_CSS_BLUR * s).coerceAtLeast(0.5f), BlurMaskFilter.Blur.NORMAL)
+		canvas.drawRect(rect, paint)
+	}
+
+	override fun draw(canvas: Canvas)
+	{
+		val b = bounds
+
+		if ((b.width() <= 0) || (b.height() <= 0))
+		{
+			return
+		}
+
+		when (kind)
+		{
+			UfgRoomKind.SIDE ->
+			{
+				canvas.drawRect(b, wallPaint)
+				canvas.drawRect(b, poolPaint)
+				return
+			}
+
+			UfgRoomKind.OUTSIDE ->
+			{
+				val left = b.left.toFloat()
+				val right = b.right.toFloat()
+
+				canvas.drawRect(left, b.top.toFloat(), right, groundY, wallPaint)
+				canvas.drawRect(left, groundY, right, b.bottom.toFloat(), groundPaint)
+				canvas.drawRect(left, groundY - px(HORIZON), right, groundY, glowPaint)
+				canvas.drawRect(left, groundY - px(12f), right, groundY, bandPaint)
+				canvas.drawRect(left, groundY, right, groundY + dp(R.dimen.ufg_floor_line), linePaint)
+				return
+			}
+
+			UfgRoomKind.DOOR -> {}
+		}
+
+		canvas.drawRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), floorY, wallPaint)
+
+		if (!hasDoor)
+		{
+			return
+		}
+
+		canvas.drawRect(b.left.toFloat(), floorY, b.right.toFloat(), b.bottom.toFloat(), floorPaint)
+
+		soft?.let {
+			softRect.set(b.left.toFloat(), b.top.toFloat(), b.left + width.toFloat(), b.top + height.toFloat())
+			canvas.drawBitmap(it, null, softRect, softPaint)
+		}
+
+		if (!crisp.isEmpty)
+		{
+			canvas.drawPath(crisp, crispPaint)
+		}
+
+		canvas.drawRect(b.left.toFloat(), floorY, b.right.toFloat(), floorY + dp(R.dimen.ufg_floor_line), linePaint)
+	}
+
+	override fun setAlpha(alpha: Int) {}
+
+	override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+	@Deprecated("Deprecated in Java")
+	override fun getOpacity(): Int = PixelFormat.OPAQUE
+
+	companion object
+	{
+		/** At most a quarter of each side. */
+		private const val SOFT_SCALE = 0.25f
+
+		/** One soft pixel stands for this many dp. */
+		private const val SOFT_DP_PER_PIXEL = 2f
+
+		/** Under half a megabyte a layer, at four bytes a pixel (plan, section 10). */
+		private const val SOFT_MAX_PIXELS = 120_000f
+
+		/**
+		 * CSS blurs with a Gaussian of half the blur radius; Android's blur
+		 * radius is about 1.73 deviations. So a CSS blur of b is a radius of
+		 * about 0.87 b here.
+		 */
+		private const val BLUR_PER_CSS_BLUR = 0.87f
+
+		/** A small door low on the page: how far down the wall is palest, in dp. */
+		private const val LOW_DOOR_PALE = 216f
+
+		/** A room with no door: the wall's gradient runs at this angle, as drawn. */
+		private const val SIDE_WALL_ANGLE = 168f
+
+		/** The pool's centre lies this far beyond the corner, each way, in dp. */
+		private const val POOL_BEYOND = 32f
+
+		/** The pool's two radii in dp, and how far its long axis turns below the horizontal. */
+		private const val POOL_LONG = 440f
+		private const val POOL_SHORT = 210f
+		private const val POOL_TURN = 60f
+
+		/** Outside: how far below the line the ground reaches its lower tone, and how high the horizon's glow rises, in dp. */
+		private const val GROUND_FALL = 296f
+		private const val HORIZON = 200f
+	}
+
+}
+
+/** The kinds of room (DESIGN.md, section 2). */
+enum class UfgRoomKind { DOOR, SIDE, OUTSIDE }
+
+/**
+ * A screen's room: draws [UfgRoomDrawable] behind what stands in it, and tells
+ * it where the door (R.id.ufg_door) stands whenever it is laid out, so the
+ * light falls from the door wherever the column puts it.
+ */
+class UfgRoomLayout @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : FrameLayout(context, attrs)
+{
+
+	val room = UfgRoomDrawable(context)
+	private val place = Rect()
+	private val doorRect = RectF()
+
+	/** What kind of room this is: with a door (the default), with none, or outside. */
+	val kind: UfgRoomKind
+
+	/** Outside, at the largest text: the horizon's glow keeps to the right edge. */
+	var isLarge: Boolean = false
+
+	/** Where the floor must reach its own tone: the top of a bar pinned over it, or 0 for the foot. */
+	var floorEnd: Int = 0
+		set(value)
+		{
+			if (field != value)
+			{
+				field = value
+				prepareRoom()
+			}
+		}
+
+	init
+	{
+		val a = context.obtainStyledAttributes(attrs, R.styleable.UfgRoomLayout)
+
+		val k = a.getInt(R.styleable.UfgRoomLayout_ufgRoomKind, 0)
+
+		a.recycle()
+		kind = if (k == KIND_LOW_DOOR) UfgRoomKind.DOOR else UfgRoomKind.entries[k]
+		room.lowDoor = (k == KIND_LOW_DOOR)
+		background = room
+	}
+
+	override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int)
+	{
+		super.onLayout(changed, left, top, right, bottom)
+		prepareRoom()
+	}
+
+	override fun onDetachedFromWindow()
+	{
+		super.onDetachedFromWindow()
+		room.release()
+	}
+
+	private fun prepareRoom()
+	{
+		when (kind)
+		{
+			UfgRoomKind.SIDE ->
+			{
+				room.prepareSide(width, height)
+				return
+			}
+
+			UfgRoomKind.OUTSIDE ->
+			{
+				val line = findViewById<View>(R.id.ufg_ground) ?: return
+
+				place.set(0, 0, line.width, line.height)
+				offsetDescendantRectToMyCoords(line, place)
+				room.prepareOutside(width, height, place.top.toFloat(), isLarge)
+				return
+			}
+
+			UfgRoomKind.DOOR -> {}
+		}
+
+		val door = findViewById<UfgDoorView>(R.id.ufg_door)
+
+		if ((door == null) || (door.visibility != View.VISIBLE) || (width == 0))
+		{
+			room.prepare(width, height, null, 0f, floorEnd)
+			return
+		}
+
+		place.set(0, 0, door.width, door.height)
+		offsetDescendantRectToMyCoords(door, place)
+		val crack = if (door.isOpen) 0 else door.crackWidth
+
+		doorRect.set(place.left.toFloat(), place.top.toFloat(), (place.right - crack).toFloat(), place.bottom.toFloat())
+		room.prepare(width, height, RectF(doorRect), door.opening, floorEnd)
+	}
+
+	companion object
+	{
+		/** ufgRoomKind="lowdoor": a room with a small door low on the page. */
+		private const val KIND_LOW_DOOR = 3
+	}
+
+}
+
+/* ------------------------------------------------------------------------ */
+/* The door                                                                  */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * The door, in its three states (DESIGN.md, section 2), driven by one number:
+ * 0 shut, 1 ajar (the leaf stands back from the latch side and the gap is a
+ * slice of the morning), 2 open (the doorway is the morning, and what stands
+ * in it is the list of this morning's habits). The opening movement (run 3)
+ * runs this one number.
+ *
+ * Its children stand on the leaf, as ordinary views: R.id.ufg_door_leaf while
+ * shut or ajar, R.id.ufg_door_open while open. The padding is the leaf's, set
+ * here by state.
+ */
+class UfgDoorView @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : FrameLayout(context, attrs)
+{
+
+	private val res = context.resources
+	private val density = res.displayMetrics.density
+	private val night = ufgIsNight(context)
+
+	private val doorHi = ufgColor(context, R.color.ufg_door_hi)
+	private val doorLo = ufgColor(context, R.color.ufg_door_lo)
+	private val edge = ufgColor(context, R.color.ufg_edge)
+	private val sun = ufgColor(context, R.color.ufg_sun)
+	private val day = ufgColor(context, R.color.ufg_day)
+	private val skyHi = ufgColor(context, R.color.ufg_sky_hi)
+	private val skyLo = ufgColor(context, R.color.ufg_sky_lo)
+	private val shade = ufgColor(context, R.color.ufg_shade)
+
+	val crackWidth = res.getDimensionPixelSize(R.dimen.ufg_door_crack)
+	private val thickness = res.getDimension(R.dimen.ufg_door_thickness)
+	private val strip = res.getDimension(R.dimen.ufg_door_strip)
+	private val gapMost = res.getDimension(R.dimen.ufg_door_gap)
+	private val pullW = res.getDimension(R.dimen.ufg_door_pull_w)
+	private val pullH = res.getDimension(R.dimen.ufg_door_pull_h)
+
+	private val leafPaint = Paint()
+	private val footPaint = Paint()
+	private val nearCrackPaint = Paint()
+	private val thickPaint = Paint()
+	private val gapPaint = Paint()
+	private val sunPaint = Paint().apply { color = sun }
+	private val doorwayPaint = Paint()
+	private val thresholdPaint = Paint()
+	private val pullPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ufgColor(context, R.color.ufg_pull) }
+	private val pullLitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = sun }
+	private val pullShadePaint = Paint()
+	private val rect = RectF()
+	private var shadersFor = ""
+
+	/** 0 shut, 1 ajar, 2 open. */
+	var opening: Float = 0f
+		set(value)
+		{
+			val clamped = value.coerceIn(0f, 2f)
+
+			if (field != clamped)
+			{
+				field = clamped
+				applyState()
+			}
+		}
+
+	/** The door runs off the top of the screen (the main screen): no head, and the bar's inset above its words. */
+	var runsOffTop: Boolean = false
+		set(value)
+		{
+			field = value
+			applyState()
+		}
+
+	/** The leaf's padding on the hinge side: wider where the door runs off the screen's edge (the ringing door at 200%). */
+	var leafStart: Int = (20 * context.resources.displayMetrics.density).roundToInt()
+		set(value)
+		{
+			field = value
+			applyState()
+		}
+
+	/** The status bar's height, when the door runs off the top behind it. */
+	var topInset: Int = 0
+		set(value)
+		{
+			if (field != value)
+			{
+				field = value
+				applyState()
+			}
+		}
+
+	val isOpen: Boolean
+		get() = opening >= 2f
+
+	val isAjar: Boolean
+		get() = !isOpen && (opening >= 1f)
+
+	init
+	{
+		setWillNotDraw(false)
+
+		// A serif figure's side may reach past the leaf's padding (the time
+		// stands 4 dp into it, as drawn), and must not be cut there
+		clipToPadding = false
+		clipChildren = false
+
+		// The drawing is decoration: what the door says is in its words
+		importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+	}
+
+	override fun onFinishInflate()
+	{
+		super.onFinishInflate()
+		applyState()
+	}
+
+	private fun dp(value: Float): Int = (value * density).roundToInt()
+
+	/** The leaf's padding and which words stand on it, by state. */
+	private fun applyState()
+	{
+		val top = if (runsOffTop) dp(16f) + topInset else dp(20f)
+
+		if (isOpen)
+		{
+			setPadding(leafStart, if (runsOffTop) dp(20f) + topInset else dp(20f), dp(20f), dp(12f))
+		}
+		else
+		{
+			val gap = gapMost * opening.coerceIn(0f, 1f)
+			val right = crackWidth + gap + thickness + if (isAjar) dp(8f) else dp(20f)
+
+			setPadding(leafStart, top, right.roundToInt(), (strip + dp(16f)).roundToInt())
+		}
+
+		findViewById<View>(R.id.ufg_door_leaf)?.visibility = if (isOpen) View.GONE else View.VISIBLE
+		findViewById<View>(R.id.ufg_door_open)?.visibility = if (isOpen) View.VISIBLE else View.GONE
+		shadersFor = ""
+		requestLayout()
+		invalidate()
+	}
+
+	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
+	{
+		// A door of a set height that runs off the top reaches up behind the
+		// status bar as well, so the part below the bar keeps its drawn height
+		val spec = if (runsOffTop && (topInset > 0) && (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY))
+			MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec) + topInset, MeasureSpec.EXACTLY)
+		else
+			heightMeasureSpec
+
+		super.onMeasure(widthMeasureSpec, spec)
+	}
+
+	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int)
+	{
+		super.onSizeChanged(w, h, oldw, oldh)
+		shadersFor = ""
+	}
+
+	/** The shaders for this size and state; made once, outside the drawing itself. */
+	private fun makeShaders()
+	{
+		val key = "$width:$height:$opening"
+
+		if (key == shadersFor)
+		{
+			return
+		}
+
+		shadersFor = key
+
+		val h = height.toFloat()
+		val leafBottom = h - strip
+		val doorW = (width - crackWidth).toFloat()
+		val leafRight = leafRight(doorW)
+
+		leafPaint.shader = LinearGradient(0f, 0f, 0f, leafBottom,
+			intArrayOf(doorHi, doorHi, doorLo), floatArrayOf(0f, 0.36f, 1f), Shader.TileMode.CLAMP)
+
+		// The leaf's foot, lit from the floor; higher while ajar
+		footPaint.shader = if (isAjar)
+		{
+			LinearGradient(0f, leafBottom, 0f, leafBottom - dp(136f),
+				intArrayOf(ufgFade(day, 0.8f), ufgFade(day, 0.3f), ufgFade(day, 0f)),
+				floatArrayOf(0f, 72f / 136f, 1f), Shader.TileMode.CLAMP)
+		}
+		else
+		{
+			LinearGradient(0f, leafBottom, 0f, leafBottom - dp(64f), ufgFade(day, 0.7f), ufgFade(day, 0f),
+				Shader.TileMode.CLAMP)
+		}
+
+		// The crack's halo falling back on the leaf beside it
+		nearCrackPaint.shader = LinearGradient(leafRight, 0f, leafRight - dp(if (isAjar) 72f else 48f), 0f,
+			ufgFade(day, if (isAjar) 0.34f else 0.22f), ufgFade(day, 0f), Shader.TileMode.CLAMP)
+
+		thickPaint.shader = if (isAjar)
+		{
+			LinearGradient(0f, 0f, 0f, leafBottom,
+				intArrayOf(ufgMix(edge, doorHi, 0.46f), ufgMix(edge, doorLo, 0.64f), ufgMix(edge, doorLo, 0.86f)),
+				floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+		}
+		else
+		{
+			LinearGradient(0f, 0f, 0f, leafBottom, ufgMix(edge, doorHi, 0.8f), edge, Shader.TileMode.CLAMP)
+		}
+
+		// The gap is a slice of the morning: the sky at its head, daylight toward the floor
+		val gapHi = ufgMix(skyLo, sun, if (night) 0.46f else 0.62f)
+
+		gapPaint.shader = LinearGradient(0f, 0f, 0f, leafBottom,
+			intArrayOf(gapHi, ufgMix(gapHi, sun, 0.6f), sun, sun), floatArrayOf(0f, 0.5f, 0.86f, 1f),
+			Shader.TileMode.CLAMP)
+
+		// Open: the doorway is the morning itself
+		doorwayPaint.shader = if (night)
+		{
+			LinearGradient(0f, 0f, 0f, h, intArrayOf(skyHi, skyLo, skyLo), floatArrayOf(0f, 0.6f, 1f),
+				Shader.TileMode.CLAMP)
+		}
+		else
+		{
+			LinearGradient(0f, 0f, 0f, h, intArrayOf(skyHi, skyLo, ufgMix(skyLo, sun, 0.3f), sun),
+				floatArrayOf(0f, 0.46f, 0.8f, 1f), Shader.TileMode.CLAMP)
+		}
+		thresholdPaint.shader = LinearGradient(0f, h, 0f, h - dp(16f),
+			intArrayOf(sun, ufgFade(sun, 0.5f), ufgFade(sun, 0f)), floatArrayOf(0f, 0.25f, 1f), Shader.TileMode.CLAMP)
+
+		val pull = pullLeft(leafRight)
+
+		pullShadePaint.shader = LinearGradient(pull, 0f, pull - dp(5f), 0f, ufgFade(shade, 0.45f), ufgFade(shade, 0f),
+			Shader.TileMode.CLAMP)
+	}
+
+	private fun leafRight(doorW: Float): Float = doorW - thickness - gapMost * opening.coerceIn(0f, 1f)
+
+	private fun pullLeft(leafRight: Float): Float = leafRight - dp(if (isAjar) 12f else 16f) - pullW
+
+	/** The pull stands a little under half way down the leaf, on the 4 dp grid. */
+	private fun pullTop(leafBottom: Float): Float
+	{
+		val grid = 4 * density
+		return (Math.round(leafBottom * PULL_AT / grid) * grid).toFloat()
+	}
+
+	override fun onDraw(canvas: Canvas)
+	{
+		makeShaders()
+
+		val h = height.toFloat()
+
+		if (isOpen)
+		{
+			canvas.drawRect(0f, 0f, width.toFloat(), h, doorwayPaint)
+
+			if (night)
+			{
+				canvas.drawRect(0f, h - dp(16f), width.toFloat(), h, thresholdPaint)
+			}
+
+			return
+		}
+
+		val doorW = (width - crackWidth).toFloat()
+		val leafBottom = h - strip
+		val leafRight = leafRight(doorW)
+
+		// The leaf, its foot lit from the floor, and the crack's light on it
+		canvas.drawRect(0f, 0f, leafRight, leafBottom, leafPaint)
+		canvas.drawRect(0f, 0f, leafRight, leafBottom, footPaint)
+		canvas.drawRect(max(0f, leafRight - dp(72f)), 0f, leafRight, leafBottom, nearCrackPaint)
+
+		// Its thickness on the latch side, lit most toward the floor
+		canvas.drawRect(leafRight, 0f, leafRight + thickness, leafBottom, thickPaint)
+
+		if (isAjar)
+		{
+			canvas.drawRect(leafRight + thickness, 0f, doorW, leafBottom, gapPaint)
+		}
+		else
+		{
+			canvas.drawRect(doorW, 0f, doorW + crackWidth, leafBottom, sunPaint)
+		}
+
+		// The strip of daylight under the door
+		canvas.drawRect(0f, leafBottom, doorW + crackWidth, h, sunPaint)
+
+		// The pull: flat, its side toward the light catching a line of daylight,
+		// its shadow falling away from it
+		val left = pullLeft(leafRight)
+		val top = pullTop(leafBottom)
+		val radius = pullW / 2
+
+		canvas.drawRect(left - dp(5f), top + dp(3f), left, top + pullH, pullShadePaint)
+		rect.set(left, top, left + pullW, top + pullH)
+		canvas.drawRoundRect(rect, radius, radius, pullLitPaint)
+		rect.set(left, top, left + pullW - 2 * density, top + pullH)
+		canvas.drawRoundRect(rect, radius, radius, pullPaint)
+	}
+
+	companion object
+	{
+		/** Where the pull stands, as a share of the leaf's height (164 of 384 on the ringing door, 88 of 204 on main). */
+		private const val PULL_AT = 0.43f
+	}
+
+}
+
+/**
+ * A time and its AM or PM: side by side on their baseline where both fit;
+ * where they do not, AM stands on a line of its own; and a time wider than
+ * its place is set at the largest size that fits, never under 96 (DESIGN.md,
+ * section 4).
+ *
+ * Its two children are the time and the AM or PM, in that order.
+ */
+class UfgTimeRow @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : ViewGroup(context, attrs)
+{
+
+	private val gap = (8 * resources.displayMetrics.density).roundToInt()
+	private val smallest = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, SMALLEST_TIME, resources.displayMetrics)
+	private var stacked = false
+
+	/** The time's line height as the design sets it, or 0 for the font's own. */
+	private val lineHeight: Float
+
+	/** How far the time's own box reaches above and below its line, each way. */
+	private var trim = 0
+
+	/** The time's own size, before any fitting. */
+	private var ownSize = 0f
+
+	init
+	{
+		val a = context.obtainStyledAttributes(attrs, R.styleable.UfgTimeRow)
+
+		lineHeight = a.getDimension(R.styleable.UfgTimeRow_ufgLineHeight, 0f)
+		a.recycle()
+	}
+
+	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
+	{
+		val time = getChildAt(0) as TextView
+		val ampm = getChildAt(1) as? TextView
+		val room = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE
+			else MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+		val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+
+		if (ownSize == 0f)
+		{
+			ownSize = time.textSize
+		}
+
+		// A time wider than its place takes the largest size that fits
+		val natural = time.paint.let {
+			val keep = it.textSize
+			it.textSize = ownSize
+			val w = it.measureText(time.text.toString())
+			it.textSize = keep
+			w
+		}
+		val size = if (natural > room) max(smallest, ownSize * room / natural) else ownSize
+
+		if (time.textSize != size)
+		{
+			time.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+		}
+
+		time.measure(free, free)
+
+		// The figures stand in the design's line as on the page: the font's
+		// own box is taller than the line, by the same amount above and below
+		val line = lineHeight * size / ownSize
+
+		trim = if (line > 0f) ((time.measuredHeight - line) / 2).roundToInt().coerceAtLeast(0) else 0
+
+		val timeH = time.measuredHeight - 2 * trim
+		val showsAmpm = (ampm != null) && (ampm.visibility != View.GONE)
+
+		if (showsAmpm)
+		{
+			ampm?.measure(free, free)
+		}
+
+		val ampmW = if (showsAmpm) (ampm?.measuredWidth ?: 0) + gap else 0
+
+		stacked = showsAmpm && (time.measuredWidth + ampmW > room)
+
+		val width: Int
+		val height: Int
+
+		if (!showsAmpm)
+		{
+			width = time.measuredWidth
+			height = timeH
+		}
+		else if (stacked)
+		{
+			width = max(time.measuredWidth, ampm?.measuredWidth ?: 0)
+			height = timeH + (ampm?.measuredHeight ?: 0)
+		}
+		else
+		{
+			val a = ampm ?: return
+			val above = max(time.baseline - trim, a.baseline)
+			val below = max(timeH - (time.baseline - trim), a.measuredHeight - a.baseline)
+
+			width = time.measuredWidth + ampmW
+			height = above + below
+		}
+
+		setMeasuredDimension(resolveSize(width + paddingLeft + paddingRight, widthMeasureSpec),
+			resolveSize(height + paddingTop + paddingBottom, heightMeasureSpec))
+	}
+
+	override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int)
+	{
+		val time = getChildAt(0)
+		val ampm = getChildAt(1)
+		val left = paddingLeft
+		val top = paddingTop
+
+		if ((ampm == null) || (ampm.visibility == View.GONE))
+		{
+			time.layout(left, top - trim, left + time.measuredWidth, top - trim + time.measuredHeight)
+		}
+		else if (stacked)
+		{
+			val below = top + time.measuredHeight - 2 * trim
+
+			time.layout(left, top - trim, left + time.measuredWidth, top - trim + time.measuredHeight)
+			ampm.layout(left, below, left + ampm.measuredWidth, below + ampm.measuredHeight)
+		}
+		else
+		{
+			val above = max(time.baseline - trim, ampm.baseline)
+			val timeTop = top + above - time.baseline
+			val ampmTop = top + above - ampm.baseline
+			val ampmLeft = left + time.measuredWidth + gap
+
+			time.layout(left, timeTop, left + time.measuredWidth, timeTop + time.measuredHeight)
+			ampm.layout(ampmLeft, ampmTop, ampmLeft + ampm.measuredWidth, ampmTop + ampm.measuredHeight)
+		}
+	}
+
+	override fun getBaseline(): Int
+	{
+		val time = getChildAt(0) ?: return -1
+		return time.top + time.baseline
+	}
+
+	/**
+	 * Show a time of day, split as the phone writes it. Read out whole, as one
+	 * heading, not as a figure and two letters.
+	 */
+	fun show(context: Context, millis: Long)
+	{
+		val (time, ampm) = ufgTimeParts(context, millis)
+		val timeView = getChildAt(0) as TextView
+		val ampmView = getChildAt(1) as? TextView
+
+		timeView.text = time
+		ampmView?.text = ampm
+		ampmView?.visibility = if (ampm.isEmpty()) View.GONE else View.VISIBLE
+		contentDescription = ufgTime(context, millis)
+	}
+
+	override fun onFinishInflate()
+	{
+		super.onFinishInflate()
+		importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+
+		for (i in 0 until childCount)
+		{
+			getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+		}
+
+		ViewCompat.setAccessibilityHeading(this, true)
+	}
+
+	companion object
+	{
+		/** A door's time is never set smaller than this (DESIGN.md, section 4). */
+		private const val SMALLEST_TIME = 96f
+	}
+
+}
+
+/**
+ * A time of day as the phone writes it, in two parts: the time ("6:30") and
+ * its AM or PM, which is "" on a 24-hour clock.
+ */
+fun ufgTimeParts(context: Context, millis: Long): Pair<String, String>
+{
+	val locale = java.util.Locale.getDefault()
+
+	if (android.text.format.DateFormat.is24HourFormat(context))
+	{
+		return ufgTime(context, millis) to ""
+	}
+
+	val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "hmm")
+	val timeOnly = pattern.replace("a", "").trim()
+	val date = java.util.Date(millis)
+
+	return java.text.SimpleDateFormat(timeOnly, locale).format(date) to
+		java.text.SimpleDateFormat("a", locale).format(date)
+}
+
+/** The same, for an hour and minute of today. */
+fun ufgTimeParts(context: Context, hour: Int, minute: Int): Pair<String, String>
+{
+	val millis = java.util.Calendar.getInstance().apply {
+		set(java.util.Calendar.HOUR_OF_DAY, hour)
+		set(java.util.Calendar.MINUTE, minute)
+	}.timeInMillis
+
+	return ufgTimeParts(context, millis)
+}
+
+/* ------------------------------------------------------------------------ */
+/* Things touched                                                            */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * The knob (DESIGN.md, section 2): a ring stands only where something is
+ * scanned or ticked. It is empty until then; done, the ring turns ink and
+ * holds a tick. It never carries a fill. Flat, 22 dp across, centred in the
+ * view.
+ */
+class UfgKnobView @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : View(context, attrs), Checkable
+{
+
+	private val density = resources.displayMetrics.density
+	private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+	private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+		style = Paint.Style.STROKE
+		strokeCap = Paint.Cap.SQUARE
+		strokeJoin = Paint.Join.MITER
+	}
+	private val tick = Path()
+	private var checked = false
+
+	/** It stands outside (the morning's list): the outside tones. */
+	var isOutside: Boolean = false
+		set(value)
+		{
+			field = value
+			invalidate()
+		}
+
+	/** The scanner's answer: the ring drawn 32 dp across, its tick to match. */
+	var isLarge: Boolean = false
+		set(value)
+		{
+			field = value
+			invalidate()
+		}
+
+	override fun isChecked(): Boolean = checked
+
+	override fun setChecked(value: Boolean)
+	{
+		if (checked != value)
+		{
+			checked = value
+			invalidate()
+			sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
+		}
+	}
+
+	override fun toggle()
+	{
+		isChecked = !checked
+	}
+
+	override fun getAccessibilityClassName(): CharSequence = android.widget.CheckBox::class.java.name
+
+	override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo)
+	{
+		super.onInitializeAccessibilityNodeInfo(info)
+		info.isCheckable = true
+		info.isChecked = checked
+	}
+
+	override fun onDraw(canvas: Canvas)
+	{
+		super.onDraw(canvas)
+
+		val k = if (isLarge) KNOB_LARGE / KNOB else 1f
+		val d = density * k
+		val size = KNOB * d
+		val cx = width / 2f
+		val cy = height / 2f
+		val stroke = 1.5f * density
+		val radius = (size - stroke) / 2
+		val ink = ufgColor(context, R.color.ufg_ink)
+
+		ring.strokeWidth = stroke
+		ring.color = if (checked) ink else ufgColor(context, if (isOutside) R.color.ufg_ctl_out else R.color.ufg_ctl)
+		canvas.drawCircle(cx, cy, radius, ring)
+
+		if (checked)
+		{
+			val left = cx - size / 2
+			val top = cy - size / 2
+
+			tick.reset()
+			tick.moveTo(left + 6.3f * d, top + 11.4f * d)
+			tick.lineTo(left + 9.6f * d, top + 14.6f * d)
+			tick.lineTo(left + 15.8f * d, top + 7.6f * d)
+			tickPaint.strokeWidth = 2f * density
+			tickPaint.color = ink
+			canvas.drawPath(tick, tickPaint)
+		}
+	}
+
+	companion object
+	{
+		private const val KNOB = 22f
+		private const val KNOB_LARGE = 32f
+	}
+
+}
+
+/**
+ * The place mark (DESIGN.md, section 2): where a code is only named or
+ * opened, with nothing to tick, a flat filled square of 14 dp in its place's
+ * colour, standing in a knob's 22 dp slot so names keep their left edge. The
+ * room's dimmest tone for the inside code, daylight for the outside code and
+ * its backup. No gradient, glow or outline. Decoration: the words beside it
+ * say the same.
+ */
+class UfgPlaceView @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : View(context, attrs)
+{
+
+	private val side = resources.getDimension(R.dimen.ufg_place)
+	private val inside = ufgColor(context, R.color.ufg_place_in)
+	private val outside = ufgColor(context, R.color.ufg_place_out)
+	private val fill = Paint().apply { color = inside }
+
+	/** The outside code or its backup: daylight. */
+	var isOutside: Boolean = false
+		set(value)
+		{
+			field = value
+			fill.color = if (value) outside else inside
+			invalidate()
+		}
+
+	init
+	{
+		importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+	}
+
+	override fun onDraw(canvas: Canvas)
+	{
+		super.onDraw(canvas)
+
+		val left = (width - side) / 2f
+		val top = (height - side) / 2f
+
+		canvas.drawRect(left, top, left + side, top + side, fill)
+	}
+
+}
+
+/**
+ * A switch: drawn 44 by 26 at the right of its area (52 by 64). On, it takes
+ * the key tone; off, an outline with its knob at the left; unavailable,
+ * dashed. Read out as a switch.
+ */
+class UfgSwitchView @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : View(context, attrs), Checkable
+{
+
+	private val density = resources.displayMetrics.density
+	private val body = Paint(Paint.ANTI_ALIAS_FLAG)
+	private val knob = Paint(Paint.ANTI_ALIAS_FLAG)
+	private val dashes = DashPathEffect(floatArrayOf(4 * density, 3 * density), 0f)
+	private val rect = RectF()
+	private var checked = false
+
+	override fun isChecked(): Boolean = checked
+
+	override fun setChecked(value: Boolean)
+	{
+		if (checked != value)
+		{
+			checked = value
+			invalidate()
+		}
+	}
+
+	override fun toggle()
+	{
+		isChecked = !checked
+	}
+
+	override fun getAccessibilityClassName(): CharSequence = android.widget.Switch::class.java.name
+
+	override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo)
+	{
+		super.onInitializeAccessibilityNodeInfo(info)
+		info.isCheckable = true
+		info.isChecked = checked
+	}
+
+	override fun onDraw(canvas: Canvas)
+	{
+		super.onDraw(canvas)
+
+		val d = density
+		val w = 44 * d
+		val h = 26 * d
+		val stroke = 1.5f * d
+		val right = width.toFloat()
+		val top = (height - h) / 2
+		val key = ufgColor(context, R.color.ufg_key)
+		val ctl = ufgColor(context, R.color.ufg_ctl)
+
+		rect.set(right - w, top, right, top + h)
+		body.pathEffect = if (isEnabled) null else dashes
+
+		if (checked)
+		{
+			body.style = Paint.Style.FILL
+			body.color = if (isEnabled) key else ufgColor(context, R.color.ufg_quiet)
+			canvas.drawRoundRect(rect, h / 2, h / 2, body)
+			knob.color = ufgColor(context, R.color.ufg_key_text)
+			canvas.drawCircle(right - w + 21.5f * d + 9.5f * d, top + h / 2, 8 * d, knob)
+		}
+		else
+		{
+			rect.inset(stroke / 2, stroke / 2)
+			body.style = Paint.Style.STROKE
+			body.strokeWidth = stroke
+			body.color = ctl
+			canvas.drawRoundRect(rect, rect.height() / 2, rect.height() / 2, body)
+			knob.color = ctl
+			canvas.drawCircle(right - w + 3.5f * d + 1.5f * d + 8 * d, top + h / 2, 8 * d, knob)
+		}
+	}
+
+}
+
+/**
+ * The row mark (DESIGN.md, section 2): a fine chevron, 7 dp, 1.5 dp stroke,
+ * the back key's drawing turned to point right. In the outline colour at the
+ * end of a row; beside the door, in the word's own ink.
+ */
+class UfgMarkDrawable(
+	context: Context,
+	private val color: Int,
+	private val pointsLeft: Boolean = false
+) : Drawable()
+{
+
+	private val density = context.resources.displayMetrics.density
+	private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+		style = Paint.Style.STROKE
+		strokeWidth = 1.5f * density
+		strokeCap = Paint.Cap.SQUARE
+		strokeJoin = Paint.Join.MITER
+	}
+	private val path = Path()
+
+	override fun getIntrinsicWidth(): Int = (MARK_W * density).roundToInt()
+
+	override fun getIntrinsicHeight(): Int = (MARK_H * density).roundToInt()
+
+	override fun draw(canvas: Canvas)
+	{
+		val b = bounds
+		val arm = 7 * density * 0.7071f
+		val cx = b.exactCenterX() + arm / 2 - 0.75f * density
+		val cy = b.exactCenterY()
+
+		paint.color = color
+		path.reset()
+
+		// The back key's own drawing points left
+		if (pointsLeft)
+		{
+			val lx = b.exactCenterX() - arm / 2 + 0.75f * density
+
+			path.moveTo(lx + arm, cy - arm)
+			path.lineTo(lx, cy)
+			path.lineTo(lx + arm, cy + arm)
+		}
+		else
+		{
+			path.moveTo(cx - arm, cy - arm)
+			path.lineTo(cx, cy)
+			path.lineTo(cx - arm, cy + arm)
+		}
+
+		canvas.drawPath(path, paint)
+	}
+
+	override fun setAlpha(alpha: Int)
+	{
+		paint.alpha = alpha
+	}
+
+	override fun setColorFilter(colorFilter: ColorFilter?)
+	{
+		paint.colorFilter = colorFilter
+	}
+
+	@Deprecated("Deprecated in Java")
+	override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+	companion object
+	{
+		private const val MARK_W = 8f
+		private const val MARK_H = 12f
+	}
+
+}
+
+/**
+ * What stands in front of the room (sheets, the notices panel, the typing
+ * prompts): opaque, in the raised tone, flat, square, with a fine lit edge
+ * along its top, as if it caught the daylight from the door.
+ */
+class UfgRaisedDrawable(context: Context) : Drawable()
+{
+
+	private val ground = Paint().apply { color = ufgColor(context, R.color.ufg_raised) }
+	private val lit = Paint().apply { color = ufgColor(context, R.color.ufg_glass_edge) }
+	private val edge = context.resources.getDimension(R.dimen.ufg_lit_edge)
+
+	override fun draw(canvas: Canvas)
+	{
+		val b = bounds
+
+		canvas.drawRect(b, ground)
+		canvas.drawRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.top + edge, lit)
+	}
+
+	override fun setAlpha(alpha: Int) {}
+
+	override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+	@Deprecated("Deprecated in Java")
+	override fun getOpacity(): Int = PixelFormat.OPAQUE
+
+}
+
+/**
+ * A page with no door, or outside (run 2): the insets and the bar, set once
+ * (plan, sections 10 and 11). The column takes the status bar and any side
+ * insets; a bar pinned at the foot takes the bottom inset (and the keyboard's,
+ * where asked) as its own padding, and the column's bottom padding is the
+ * bar's measured height, so the last row scrolls clear. With no bar the
+ * column takes the bottom inset itself.
+ */
+fun ufgPageScreen(root: View, column: View, bar: View? = null, withKeyboard: Boolean = false)
+{
+	ufgInsets(root, withKeyboard) { insets ->
+		ufgPadBy(column, PAD_INSETS, left = insets.left, top = insets.top, right = insets.right,
+			bottom = if (bar == null) insets.bottom else 0)
+		bar?.let { ufgPadBy(it, PAD_INSETS, left = insets.left, right = insets.right, bottom = insets.bottom) }
+	}
+
+	bar?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+		if ((bottom - top) != (oldBottom - oldTop))
+		{
+			// Not from inside the layout pass that reported it
+			bar.post { ufgPadBy(column, PAD_BAR, bottom = bar.height) }
+		}
+	}
+}
+
+/**
+ * A page with no door (DESIGN.md, section 2): its room stands still behind
+ * the scrolling column, and a bar pinned at its foot shows the wall's own foot
+ * until it stands in front ([ufgBarFront]).
+ */
+fun ufgSidePage(room: UfgRoomLayout, column: View, bar: View? = null, withKeyboard: Boolean = false)
+{
+	ufgPageScreen(room, column, bar, withKeyboard)
+	bar?.let { ufgBarFront(room, it, false) }
+}
+
+/**
+ * A pinned bar on a page with no door: on the wall's own foot, or (a page
+ * while locked) raised in front of the room, with a lit top edge and its
+ * padding a little tighter, as drawn.
+ *
+ * @param footDp The bar's padding below its keys while on the wall.
+ */
+fun ufgBarFront(room: UfgRoomLayout, bar: View, front: Boolean, footDp: Int = 24)
+{
+	val density = bar.resources.displayMetrics.density
+	val inner = (bar as? ViewGroup)?.getChildAt(0) ?: bar
+
+	bar.background = if (front) UfgRaisedDrawable(bar.context) else UfgRoomSliceDrawable(room, bar)
+	ufgPadBy(inner, PAD_LAYOUT, top = ((if (front) 12 else 16) * density).roundToInt(),
+		bottom = ((if (front) 20 else footDp) * density).roundToInt())
+}
+
+/**
+ * The back key at the top of a page: the row mark's drawing turned to point
+ * left, in the words' own colour, 12 dp before them. It closes the page.
+ */
+fun ufgBackKey(activity: android.app.Activity, id: Int)
+{
+	activity.findViewById<TextView>(id).apply {
+		setCompoundDrawablesRelativeWithIntrinsicBounds(
+			UfgMarkDrawable(context, currentTextColor, pointsLeft = true), null, null, null)
+		compoundDrawablePadding = resources.getDimensionPixelSize(R.dimen.ufg_s8)
+		setOnClickListener { activity.finish() }
+	}
+}
+
+/**
+ * A pinned bar's ground on a page whose room does not scroll: the room itself,
+ * drawn where the bar stands, so the two meet without a seam (DESIGN.md,
+ * section 2) and what scrolls under the bar is hidden.
+ */
+class UfgRoomSliceDrawable(private val room: UfgRoomLayout, private val target: View) : Drawable()
+{
+
+	override fun draw(canvas: Canvas)
+	{
+		var x = 0f
+		var y = 0f
+		var view: View = target
+
+		while (view !== room)
+		{
+			val parent = view.parent as? View ?: return
+
+			x += view.left - parent.scrollX
+			y += view.top - parent.scrollY
+			view = parent
+		}
+
+		canvas.save()
+		canvas.translate(-x, -y)
+		room.room.draw(canvas)
+		canvas.restore()
+	}
+
+	override fun setAlpha(alpha: Int) {}
+
+	override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+	@Deprecated("Deprecated in Java")
+	override fun getOpacity(): Int = PixelFormat.OPAQUE
+
+}
+
+/**
+ * A soft shadow under a square thing (a pane, a printed sheet), as CSS draws
+ * box-shadow: offset, blurred, spread, and only outside the thing itself, so
+ * it never shows through glass. It is drawn with gradients made once for the
+ * size, four edges and four corners, with no soft layer and no mask filter.
+ */
+class UfgShadow(context: Context)
+{
+
+	private val density = context.resources.displayMetrics.density
+	private val edges = Array(4) { Paint() }
+	private val corners = Array(4) { Paint(Paint.ANTI_ALIAS_FLAG) }
+	private val inner = RectF()
+	private var reach = 0f
+	private var made = ""
+	private var color = 0
+
+	/**
+	 * @param dx, dy, blur, spread As in CSS box-shadow, in dp.
+	 */
+	fun prepare(w: Int, h: Int, dx: Float, dy: Float, blur: Float, spread: Float, color: Int)
+	{
+		val key = "$w:$h:$dx:$dy:$blur:$spread:$color"
+
+		if (key == made)
+		{
+			return
+		}
+
+		made = key
+		this.color = color
+
+		// The shadow's own box, and the band either side of its edge where
+		// the blur fades it: from its full tone inside to nothing outside
+		val b = blur * density / 2
+		val l = (dx - spread) * density
+		val t = (dy - spread) * density
+		val r = w + (dx + spread) * density
+		val bottom = h + (dy + spread) * density
+
+		reach = 2 * b
+		inner.set(l + b, t + b, r - b, bottom - b)
+
+		if (inner.width() < 0)
+		{
+			inner.left = (l + r) / 2
+			inner.right = inner.left
+		}
+
+		if (inner.height() < 0)
+		{
+			inner.top = (t + bottom) / 2
+			inner.bottom = inner.top
+		}
+
+		val colors = intArrayOf(color, ufgFade(color, 0.84f), ufgFade(color, 0.5f), ufgFade(color, 0.16f), ufgFade(color, 0f))
+		val stops = floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f)
+
+		edges[0].shader = LinearGradient(0f, inner.top, 0f, inner.top - reach, colors, stops, Shader.TileMode.CLAMP)
+		edges[1].shader = LinearGradient(inner.right, 0f, inner.right + reach, 0f, colors, stops, Shader.TileMode.CLAMP)
+		edges[2].shader = LinearGradient(0f, inner.bottom, 0f, inner.bottom + reach, colors, stops, Shader.TileMode.CLAMP)
+		edges[3].shader = LinearGradient(inner.left, 0f, inner.left - reach, 0f, colors, stops, Shader.TileMode.CLAMP)
+
+		val points = listOf(inner.left to inner.top, inner.right to inner.top, inner.right to inner.bottom,
+			inner.left to inner.bottom)
+
+		points.forEachIndexed { i, (x, y) ->
+			corners[i].shader = if (reach > 0) RadialGradient(x, y, reach, colors, stops, Shader.TileMode.CLAMP) else null
+		}
+	}
+
+	/** Draw it around a thing of this size, at the canvas's origin, never over it. */
+	fun draw(canvas: Canvas, w: Int, h: Int)
+	{
+		if (made.isEmpty() || (reach <= 0))
+		{
+			return
+		}
+
+		val save = canvas.save()
+
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+		{
+			canvas.clipOutRect(0, 0, w, h)
+		}
+		else
+		{
+			@Suppress("DEPRECATION")
+			canvas.clipRect(0f, 0f, w.toFloat(), h.toFloat(), android.graphics.Region.Op.DIFFERENCE)
+		}
+
+		val i = inner
+
+		// Under the thing itself the shadow is whole; only what shows past it is drawn
+		fill.color = color
+		canvas.drawRect(i.left, i.top, i.right, i.bottom, fill)
+		canvas.drawRect(i.left, i.top - reach, i.right, i.top, edges[0])
+		canvas.drawRect(i.right, i.top, i.right + reach, i.bottom, edges[1])
+		canvas.drawRect(i.left, i.bottom, i.right, i.bottom + reach, edges[2])
+		canvas.drawRect(i.left - reach, i.top, i.left, i.bottom, edges[3])
+		canvas.drawRect(i.left - reach, i.top - reach, i.left, i.top, corners[0])
+		canvas.drawRect(i.right, i.top - reach, i.right + reach, i.top, corners[1])
+		canvas.drawRect(i.right, i.bottom, i.right + reach, i.bottom + reach, corners[2])
+		canvas.drawRect(i.left - reach, i.bottom, i.left, i.bottom + reach, corners[3])
+		canvas.restoreToCount(save)
+	}
+
+	private val fill = Paint()
+
+}
+
+/**
+ * A pane of glass (DESIGN.md, section 2): a place, so square. Translucent, so
+ * the wall and the daylight on it show through; a fine bright edge on its lit
+ * sides (top and left); a restrained soft shadow on the other two, away from
+ * the light, which falls outside the pane (what holds a pane does not clip
+ * its children). Its glass can be denser, under words centred on it; on the
+ * scanner it holds an answer (the morning outside, or the room's lit tone) or
+ * the camera. A printed sheet is drawn by the same class: paper, its own
+ * smaller shadow, no edges.
+ */
+class UfgPaneLayout @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : LinearLayout(context, attrs)
+{
+
+	private val density = resources.displayMetrics.density
+	private val night = ufgIsNight(context)
+
+	/** The glass, by kind (PANE_*). */
+	var fill: Int = FILL_GLASS
+		set(value)
+		{
+			if (field != value)
+			{
+				field = value
+
+				if ((width > 0) && (height > 0))
+				{
+					makeFill(width.toFloat(), height.toFloat())
+				}
+
+				invalidate()
+			}
+		}
+
+	private val glass = Paint()
+	private val sheen = Paint()
+	private val edgeLit = Paint().apply { color = ufgColor(context, R.color.ufg_glass_edge) }
+	private val edgeSoft = Paint().apply { color = ufgColor(context, R.color.ufg_pane_inner_light) }
+	private val edgeDim = Paint().apply { color = ufgColor(context, R.color.ufg_glass_dim) }
+	private val shadow = UfgShadow(context)
+
+	init
+	{
+		val a = context.obtainStyledAttributes(attrs, R.styleable.UfgPaneLayout)
+
+		fill = a.getInt(R.styleable.UfgPaneLayout_ufgPaneFill, FILL_GLASS)
+		a.recycle()
+		orientation = VERTICAL
+		setWillNotDraw(false)
+	}
+
+	private fun px(value: Float): Float = value * density
+
+	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int)
+	{
+		super.onSizeChanged(w, h, oldw, oldh)
+		makeFill(w.toFloat(), h.toFloat())
+
+		// CSS: 4px 8px 16px -8px in light, 8px 12px 28px -8px in dark; a sheet 3px 4px 10px -2px
+		when
+		{
+			fill == FILL_PAPER -> shadow.prepare(w, h, 3f, 4f, 10f, -2f, ufgColor(context, R.color.ufg_shade))
+			night -> shadow.prepare(w, h, 8f, 12f, 28f, -8f, ufgColor(context, R.color.ufg_shade))
+			else -> shadow.prepare(w, h, 4f, 8f, 16f, -8f, ufgColor(context, R.color.ufg_pane_shade))
+		}
+	}
+
+	/** The glass, by kind: shaders made here, never while drawing. */
+	private fun makeFill(w: Float, h: Float)
+	{
+		val c = context
+		val sun = ufgColor(c, R.color.ufg_sun)
+		val skyHi = ufgColor(c, R.color.ufg_sky_hi)
+		val skyLo = ufgColor(c, R.color.ufg_sky_lo)
+		val near = ufgColor(c, R.color.ufg_near)
+		val lit = ufgColor(c, R.color.ufg_glass_lit)
+
+		// From the lit corner (the upper left) down and to the right, as CSS draws a 135 degree gradient
+		fun fromLitCorner(colors: IntArray, stops: FloatArray): Shader
+		{
+			val half = (w + h) * 0.7071f / 2
+
+			return LinearGradient(w / 2 - half * 0.7071f, h / 2 - half * 0.7071f, w / 2 + half * 0.7071f,
+				h / 2 + half * 0.7071f, colors, stops, Shader.TileMode.CLAMP)
+		}
+
+		sheen.shader = null
+		glass.shader = null
+
+		// Opaque, because a paint's alpha also fades its shader: a fill drawn by a
+		// shader carries its own alpha in the shader's colours
+		glass.color = Color.BLACK
+
+		when (fill)
+		{
+			FILL_DENSE ->
+			{
+				glass.color = ufgColor(c, R.color.ufg_glass_dense)
+				sheen.shader = fromLitCorner(intArrayOf(lit, ufgFade(lit, 0f)), floatArrayOf(0f, 0.55f))
+			}
+
+			FILL_OUTDOOR ->
+			{
+				glass.shader = if (night)
+					LinearGradient(0f, 0f, 0f, h, intArrayOf(skyHi, skyLo, skyLo), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+				else
+					LinearGradient(0f, 0f, 0f, h, intArrayOf(skyHi, skyLo, ufgMix(skyLo, sun, 0.3f), sun),
+						floatArrayOf(0f, 0.5f, 0.88f, 1f), Shader.TileMode.CLAMP)
+
+				// In dark the daylight at its source is a band at the foot
+				if (night)
+				{
+					sheen.shader = LinearGradient(0f, h, 0f, h - px(16f), intArrayOf(sun, ufgFade(sun, 0.5f), ufgFade(sun, 0f)),
+						floatArrayOf(0f, 0.25f, 1f), Shader.TileMode.CLAMP)
+				}
+			}
+
+			FILL_INDOOR ->
+			{
+				val toward = ufgColor(c, if (night) R.color.ufg_wall else R.color.ufg_page_hi)
+				val half = (w * 0.5f + h * 0.866f) / 2
+
+				// As CSS draws a 150 degree gradient: palest at the upper left, toward the doorway
+				glass.shader = LinearGradient(w / 2 - 0.5f * half, h / 2 - 0.866f * half, w / 2 + 0.5f * half,
+					h / 2 + 0.866f * half, near, ufgMix(near, toward, 0.6f), Shader.TileMode.CLAMP)
+			}
+
+			FILL_CAMERA -> glass.color = ufgColor(c, R.color.ufg_camera_ground)
+
+			FILL_PAPER -> glass.color = ufgColor(c, R.color.ufg_paper)
+
+			else -> glass.shader = fromLitCorner(intArrayOf(lit, ufgColor(c, R.color.ufg_glass)), floatArrayOf(0f, 0.55f))
+		}
+	}
+
+	override fun draw(canvas: Canvas)
+	{
+		shadow.draw(canvas, width, height)
+		super.draw(canvas)
+	}
+
+	override fun onDraw(canvas: Canvas)
+	{
+		val w = width.toFloat()
+		val h = height.toFloat()
+
+		canvas.drawRect(0f, 0f, w, h, glass)
+
+		if (sheen.shader != null)
+		{
+			canvas.drawRect(0f, 0f, w, h, sheen)
+		}
+
+		// A fine bright edge on the lit sides; in light, a softer band inside it
+		if ((fill != FILL_PAPER) && (fill != FILL_CAMERA))
+		{
+			val edge = resources.getDimension(R.dimen.ufg_lit_edge)
+			val dim = px(1f)
+
+			if (!night)
+			{
+				canvas.drawRect(0f, 0f, w, px(3f), edgeSoft)
+				canvas.drawRect(0f, px(3f), px(3f), h, edgeSoft)
+			}
+
+			canvas.drawRect(0f, 0f, w, edge, edgeLit)
+			canvas.drawRect(0f, edge, edge, h, edgeLit)
+			canvas.drawRect(edge, h - dim, w, h, edgeDim)
+			canvas.drawRect(w - dim, edge, w, h - dim, edgeDim)
+		}
+
+		super.onDraw(canvas)
+	}
+
+	companion object
+	{
+		const val FILL_GLASS = 0
+		const val FILL_DENSE = 1
+		const val FILL_OUTDOOR = 2
+		const val FILL_INDOOR = 3
+		const val FILL_CAMERA = 4
+		const val FILL_PAPER = 5
+	}
+
+}
+
+/**
+ * A chosen pill's tick (DESIGN.md, section 5): a small check in the key's own
+ * text colour, before its words. Flat.
+ */
+class UfgTickDrawable(context: Context, private val color: Int) : Drawable()
+{
+
+	private val density = context.resources.displayMetrics.density
+	private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+		style = Paint.Style.STROKE
+		strokeWidth = 2f * density
+		strokeCap = Paint.Cap.SQUARE
+		strokeJoin = Paint.Join.MITER
+	}
+	private val path = Path()
+
+	override fun getIntrinsicWidth(): Int = (TICK_W * density).roundToInt()
+
+	override fun getIntrinsicHeight(): Int = (TICK_H * density).roundToInt()
+
+	override fun draw(canvas: Canvas)
+	{
+		val b = bounds
+		val d = density
+
+		paint.color = color
+		path.reset()
+		path.moveTo(b.left + 1f * d, b.top + 6.5f * d)
+		path.lineTo(b.left + 3.8f * d, b.top + 9.5f * d)
+		path.lineTo(b.left + 8.5f * d, b.top + 2.5f * d)
+		canvas.drawPath(path, paint)
+	}
+
+	override fun setAlpha(alpha: Int)
+	{
+		paint.alpha = alpha
+	}
+
+	override fun setColorFilter(colorFilter: ColorFilter?)
+	{
+		paint.colorFilter = colorFilter
+	}
+
+	@Deprecated("Deprecated in Java")
+	override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+	companion object
+	{
+		private const val TICK_W = 10f
+		private const val TICK_H = 12f
+	}
+
+}
+
+/**
+ * Mark one of a set of pills as the chosen one (DESIGN.md, section 5): filled
+ * in the key tone, a tick before its words. Read out as selected.
+ */
+fun ufgChoose(pill: TextView, chosen: Boolean)
+{
+	pill.isSelected = chosen
+	pill.setCompoundDrawablesRelativeWithIntrinsicBounds(
+		if (chosen) UfgTickDrawable(pill.context, ufgColor(pill.context, R.color.ufg_key_text)) else null, null, null, null)
+	pill.compoundDrawablePadding = pill.resources.getDimensionPixelSize(R.dimen.ufg_s8)
+}
+
+/**
+ * The camera's four corners to aim by (DESIGN.md, section 8): 24 dp strokes,
+ * 3 dp thick, at the corners of a 156 dp square in the middle of the
+ * camera's square. Nothing else is drawn over the camera's picture.
+ */
+class UfgAimView @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : View(context, attrs)
+{
+
+	private val density = resources.displayMetrics.density
+	private val paint = Paint().apply { color = ufgColor(context, R.color.ufg_aim) }
+
+	init
+	{
+		importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+	}
+
+	override fun onDraw(canvas: Canvas)
+	{
+		val side = SIDE * density
+		val arm = ARM * density
+		val t = THICK * density
+		val l = (width - side) / 2
+		val top = (height - side) / 2
+		val r = l + side
+		val b = top + side
+
+		// Each corner: its two strokes, meeting at the corner
+		canvas.drawRect(l, top, l + arm, top + t, paint)
+		canvas.drawRect(l, top, l + t, top + arm, paint)
+		canvas.drawRect(r - arm, top, r, top + t, paint)
+		canvas.drawRect(r - t, top, r, top + arm, paint)
+		canvas.drawRect(l, b - t, l + arm, b, paint)
+		canvas.drawRect(l, b - arm, l + t, b, paint)
+		canvas.drawRect(r - arm, b - t, r, b, paint)
+		canvas.drawRect(r - t, b - arm, r, b, paint)
+	}
+
+	companion object
+	{
+		private const val SIDE = 156f
+		private const val ARM = 24f
+		private const val THICK = 3f
+	}
+
+}
+
+/**
+ * The doorway we came through, seen from outside on the morning list
+ * (design/mockups/outdoors.html; DESIGN.md, section 2): the dim room within,
+ * dimmest under the lintel; the wall's thickness as a 6 dp reveal on each
+ * side, lit by the horizon most toward the ground and most on the right; the
+ * room's own floor, 48 dp, and the daylight falling in across the threshold,
+ * narrowing as it goes in. No outline. Every shader is made when the size is
+ * known, never while drawing.
+ */
+class UfgDoorwayView @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : View(context, attrs)
+{
+
+	private val density = resources.displayMetrics.density
+	private val night = ufgIsNight(context)
+
+	private val base = Paint()
+	private val left = Paint()
+	private val right = Paint()
+	private val shade = Paint()
+	private val floor = Paint()
+	private val light = Paint(Paint.ANTI_ALIAS_FLAG)
+	private val threshold = Path()
+
+	init
+	{
+		importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+	}
+
+	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int)
+	{
+		super.onSizeChanged(w, h, oldw, oldh)
+
+		val far = ufgColor(context, R.color.ufg_far)
+		val wall = ufgColor(context, R.color.ufg_wall)
+		val edge = ufgColor(context, R.color.ufg_edge)
+		val sun = ufgColor(context, R.color.ufg_sun)
+		val day = ufgColor(context, R.color.ufg_day)
+		val hf = h.toFloat()
+		val reveal = REVEAL * density
+		val floorTop = hf - FLOOR * density
+
+		base.shader = LinearGradient(0f, 0f, 0f, hf, intArrayOf(far, far, wall), floatArrayOf(0f, 0.2f, 0.76f),
+			Shader.TileMode.CLAMP)
+		left.shader = LinearGradient(0f, 0f, 0f, hf,
+			intArrayOf(ufgMix(edge, far, 0.26f), ufgMix(edge, far, 0.56f), ufgMix(sun, edge, 0.7f)),
+			floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+		right.shader = LinearGradient(0f, 0f, 0f, hf,
+			intArrayOf(ufgMix(edge, far, 0.4f), ufgMix(edge, far, 0.78f), sun),
+			floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+		shade.shader = LinearGradient(0f, 0f, 0f, hf * 0.44f, ufgColor(context, R.color.ufg_shade),
+			Color.TRANSPARENT, Shader.TileMode.CLAMP)
+
+		if (night)
+		{
+			floor.shader = null
+			floor.color = ufgColor(context, R.color.ufg_floor)
+		}
+		else
+		{
+			floor.shader = LinearGradient(0f, floorTop, 0f, hf, ufgColor(context, R.color.ufg_floor),
+				ufgColor(context, R.color.ufg_floor_hi), Shader.TileMode.CLAMP)
+		}
+
+		light.shader = LinearGradient(0f, hf, 0f, floorTop,
+			intArrayOf(if (night) ufgMix(sun, day, 0.8f) else sun, ufgFade(day, if (night) 0.7f else 0.8f), ufgFade(day, 0f)),
+			floatArrayOf(0f, 0.3f, 1f), Shader.TileMode.CLAMP)
+
+		// The daylight across the threshold, narrowing into the room
+		val inner = w - 2 * reveal
+
+		threshold.reset()
+		threshold.moveTo(reveal, hf)
+		threshold.lineTo(reveal + inner, hf)
+		threshold.lineTo(reveal + inner * 0.82f, floorTop)
+		threshold.lineTo(reveal + inner * 0.22f, floorTop)
+		threshold.close()
+	}
+
+	override fun onDraw(canvas: Canvas)
+	{
+		val w = width.toFloat()
+		val h = height.toFloat()
+		val reveal = REVEAL * density
+
+		canvas.drawRect(0f, 0f, w, h, base)
+		canvas.drawRect(0f, 0f, reveal, h, left)
+		canvas.drawRect(w - reveal, 0f, w, h, right)
+		canvas.drawRect(0f, 0f, w, h * 0.44f, shade)
+		canvas.drawRect(reveal, h - FLOOR * density, w - reveal, h, floor)
+		canvas.drawPath(threshold, light)
+	}
+
+	companion object
+	{
+		private const val REVEAL = 6f
+		private const val FLOOR = 48f
+	}
+
+}

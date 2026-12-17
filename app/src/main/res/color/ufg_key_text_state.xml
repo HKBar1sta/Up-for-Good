@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: the main key's words; quiet while the key is unavailable. GPL-3.0-or-later. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+	<item android:state_enabled="false" android:color="@color/ufg_quiet" />
+	<item android:color="@color/ufg_key_text" />
+</selector>

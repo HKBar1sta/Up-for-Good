@@ -7,11 +7,6 @@ package com.nfcalarmclock.stayup
 import android.content.Context
 import android.media.RingtoneManager
 import android.net.Uri
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.StyleSpan
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.nfcalarmclock.R
 import com.nfcalarmclock.alarm.db.NacAlarm
@@ -179,6 +174,17 @@ object UfgAlarms
 	}
 
 	/**
+	 * The week from Monday, for days said in words ("Sat and Sun", "Mon to
+	 * Fri"): there a weekend stays together whatever day the phone's week
+	 * starts on. The day keys of an alarm's page keep [weekOrder].
+	 */
+	fun weekFromMonday(): List<Day>
+	{
+		return listOf(Day.MONDAY, Day.TUESDAY, Day.WEDNESDAY, Day.THURSDAY, Day.FRIDAY,
+			Day.SATURDAY, Day.SUNDAY)
+	}
+
+	/**
 	 * The short name of a day ("Mon").
 	 */
 	fun shortName(day: Day): String
@@ -188,50 +194,6 @@ object UfgAlarms
 			Day.FRIDAY, Day.SATURDAY).indexOf(day) + 1
 
 		return names[index].trimEnd('.')
-	}
-
-	/**
-	 * The week as seven letters, the alarm's days in the text colour and the
-	 * rest faint: the strip beside an alarm's time.
-	 */
-	fun dayStrip(context: Context, alarm: NacAlarm): CharSequence
-	{
-		val order = weekOrder()
-		val text = SpannableString(order.joinToString("") { shortName(it).take(1).uppercase() })
-		val on = ContextCompat.getColor(context, if (alarm.isEnabled) R.color.ufg_text else R.color.ufg_quiet)
-		val off = ContextCompat.getColor(context, R.color.ufg_faint)
-
-		order.forEachIndexed { i, day ->
-			val isOn = alarm.days.contains(day)
-
-			text.setSpan(ForegroundColorSpan(if (isOn) on else off), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-
-			if (isOn)
-			{
-				text.setSpan(StyleSpan(android.graphics.Typeface.BOLD), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-			}
-		}
-
-		return text
-	}
-
-	/**
-	 * The line under the strip: the alarm's name or what its days amount to,
-	 * and how long to stay up.
-	 */
-	fun summary(context: Context, alarm: NacAlarm, minutes: Int): String
-	{
-		val what = when
-		{
-			alarm.name.isNotBlank() -> alarm.name.trim()
-			alarm.days.isEmpty() -> context.getString(R.string.ufg_alarm_once)
-			alarm.days.size == 7 -> context.getString(R.string.ufg_alarm_every_day)
-			else -> weekOrder().filter { alarm.days.contains(it) }.joinToString(", ") { shortName(it) }
-		}
-		val once = if (alarm.name.isNotBlank() && alarm.days.isEmpty())
-			" · " + context.getString(R.string.ufg_alarm_once) else ""
-
-		return what + once + " · " + context.getString(R.string.ufg_alarm_stay_up, minutes)
 	}
 
 	/**

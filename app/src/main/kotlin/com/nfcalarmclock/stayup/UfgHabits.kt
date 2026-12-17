@@ -8,18 +8,21 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputFilter
-import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
-import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.nfcalarmclock.R
 
 /**
@@ -47,20 +50,38 @@ fun ufgHoursMinutes(context: Context, minutes: Int): String = when
 /**
  * The morning habits: the list, adding one, and how long the morning list
  * stays after the outside code.
+ *
+ * Up for Good 0.4.0: a room with no door; adding a habit and naming one are
+ * sheets in front of the page (design/mockups/habits.html).
  */
 class UfgHabitsActivity
 	: AppCompatActivity()
 {
 
 	private lateinit var store: StayUpStore
+	private lateinit var room: UfgRoomLayout
+
+	/**
+	 * The line at the foot, over "+ Habit": a habit just removed on its page,
+	 * with "Undo". The habit as removed is kept by the line's key alone: if
+	 * the page goes, the removal stands.
+	 */
+	private lateinit var line: UfgUndoLine
+
+	private val habitPage =
+		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { onHabitPageClosed(it) }
 
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
+		ufgEdgeToEdge(this)
 		super.onCreate(savedInstanceState)
 		setContentView(R.layout.ufg_habits)
 		store = StayUpStore(this)
+		room = findViewById(R.id.ufg_habits_root)
+		line = UfgUndoLine(findViewById(R.id.ufg_undo_line))
 
-		findViewById<View>(R.id.ufg_habits_back).setOnClickListener { finish() }
+		ufgSidePage(room, findViewById(R.id.ufg_habits_column), findViewById(R.id.ufg_habits_bar))
+		ufgBackKey(this, R.id.ufg_habits_back)
 		findViewById<View>(R.id.ufg_habits_add).setOnClickListener { add() }
 		findViewById<View>(R.id.ufg_habits_less).setOnClickListener { changeMinutes(-1) }
 		findViewById<View>(R.id.ufg_habits_more).setOnClickListener { changeMinutes(1) }
@@ -72,10 +93,44 @@ class UfgHabitsActivity
 		refresh()
 	}
 
+	override fun onStop()
+	{
+		super.onStop()
+
+		// The page is left: an offer of "Undo" ends, and the removal stands
+		line.hide()
+	}
+
+	override fun onDestroy()
+	{
+		line.hide()
+		super.onDestroy()
+	}
+
+	/** A habit removed on its page: said here, with "Undo". */
+	private fun onHabitPageClosed(result: ActivityResult)
+	{
+		val removed = UfgHabitActivity.removedFrom(result.data)
+
+		if ((result.resultCode == RESULT_OK) && (removed != null))
+		{
+			line.show(R.string.ufg_habit_removed, undo = { restore(removed) })
+		}
+	}
+
+	/** "Undo": that habit back into the list as it is now, or why not. */
+	private fun restore(removed: RemovedHabit)
+	{
+		store.restoreHabit(removed)?.let { line.show(undoRefusalText(it)) }
+		refresh()
+	}
+
 	private fun refresh()
 	{
 		val habits = store.habits
 		val list = findViewById<LinearLayout>(R.id.ufg_habits_list)
+		val minutes = store.morningMinutes
+		val full = habits.size >= StayUpHabitLogic.MAX_HABITS
 
 		list.removeAllViews()
 
@@ -86,18 +141,48 @@ class UfgHabitsActivity
 			row.findViewById<TextView>(R.id.ufg_habit_row_name).text = habit.name
 			row.findViewById<TextView>(R.id.ufg_habit_row_how).setText(
 				if (habit.hasCode) R.string.ufg_habit_by_code_short else R.string.ufg_habit_by_hand_short)
-			row.setOnClickListener { startActivity(UfgHabitActivity.intent(this, habit.id)) }
+			row.findViewById<ImageView>(R.id.ufg_habit_row_mark).setImageDrawable(
+				UfgMarkDrawable(this, ufgColor(this, R.color.ufg_ctl)))
+			row.setOnClickListener { habitPage.launch(UfgHabitActivity.intent(this, habit.id)) }
 			list.addView(row)
 		}
 
-		findViewById<View>(R.id.ufg_habits_none).visibility = if (habits.isEmpty()) View.VISIBLE else View.GONE
-		findViewById<TextView>(R.id.ufg_habits_minutes).text = ufgHoursMinutes(this, store.morningMinutes)
+		val none = if (habits.isEmpty()) View.VISIBLE else View.GONE
+
+		list.visibility = if (habits.isEmpty()) View.GONE else View.VISIBLE
+		findViewById<View>(R.id.ufg_habits_none).visibility = none
+		findViewById<View>(R.id.ufg_habits_none_note).visibility = none
+		findViewById<TextView>(R.id.ufg_habits_minutes).text = ufgHoursMinutes(this, minutes)
+		findViewById<View>(R.id.ufg_habits_less).isEnabled =
+			StayUpHabitLogic.stepMorningMinutes(minutes, -1) != minutes
+		findViewById<View>(R.id.ufg_habits_more).isEnabled =
+			StayUpHabitLogic.stepMorningMinutes(minutes, 1) != minutes
+
+		// Eight: the key is shown unavailable, and the raised bar says why
+		findViewById<View>(R.id.ufg_habits_full).visibility = if (full) View.VISIBLE else View.GONE
+		findViewById<View>(R.id.ufg_habits_add).isEnabled = !full
+		ufgBarFront(room, findViewById(R.id.ufg_habits_bar), full)
 	}
 
 	private fun changeMinutes(by: Int)
 	{
 		store.morningMinutes = StayUpHabitLogic.stepMorningMinutes(store.morningMinutes, by)
 		refresh()
+	}
+
+	/**
+	 * A sheet in front of the page, in the raised tone, square.
+	 */
+	private fun sheet(layout: Int): Pair<BottomSheetDialog, View>
+	{
+		val sheet = BottomSheetDialog(this)
+		val view = LayoutInflater.from(this).inflate(layout, null)
+
+		view.background = UfgRaisedDrawable(this)
+		sheet.setContentView(view)
+		sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+		sheet.behavior.skipCollapsed = true
+		return sheet to view
 	}
 
 	/**
@@ -109,52 +194,78 @@ class UfgHabitsActivity
 
 		if (habits.size >= StayUpHabitLogic.MAX_HABITS)
 		{
-			toast(R.string.ufg_habits_full)
+			refresh()
 			return
 		}
 
 		val offered = resources.getStringArray(R.array.ufg_habit_suggestions)
 			.filter { name -> habits.none { it.name.equals(name, ignoreCase = true) } }
-		val items = offered + getString(R.string.ufg_habit_something_else)
+		val (sheet, view) = sheet(R.layout.ufg_habit_add_sheet)
+		val list = view.findViewById<LinearLayout>(R.id.ufg_habit_add_list)
 
-		AlertDialog.Builder(this)
-			.setTitle(R.string.ufg_habits_add_title)
-			.setItems(items.toTypedArray()) { _, which ->
-				if (which < offered.size)
+		for (name in offered + getString(R.string.ufg_habit_something_else))
+		{
+			val row = LayoutInflater.from(this).inflate(R.layout.ufg_habit_add_row, list, false)
+
+			row.findViewById<TextView>(R.id.ufg_habit_add_name).text = name
+			row.findViewById<ImageView>(R.id.ufg_habit_add_mark).setImageDrawable(
+				UfgMarkDrawable(this, ufgColor(this, R.color.ufg_ctl)))
+			row.setOnClickListener {
+				sheet.dismiss()
+
+				if (name in offered)
 				{
-					addNamed(offered[which])
+					addNamed(name)
 				}
 				else
 				{
 					askName()
 				}
 			}
-			.setNegativeButton(R.string.ufg_not_today_back, null)
-			.show()
+			list.addView(row)
+		}
+
+		view.findViewById<View>(R.id.ufg_habit_add_back).setOnClickListener { sheet.dismiss() }
+		sheet.show()
 	}
 
 	/**
-	 * A name of the person's own.
+	 * A name of the person's own, on a sheet above the keyboard. A name that
+	 * is refused says why, and the sheet stays.
 	 */
 	private fun askName()
 	{
-		val pad = (20 * resources.displayMetrics.density).toInt()
-		val input = EditText(this).apply {
-			inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-			filters = arrayOf(InputFilter.LengthFilter(StayUpHabitLogic.MAX_NAME))
-			hint = getString(R.string.ufg_habit_name_hint)
-		}
-		val holder = FrameLayout(this).apply {
-			setPadding(pad, pad / 2, pad, 0)
-			addView(input)
+		val (sheet, view) = sheet(R.layout.ufg_habit_name_sheet)
+		val field = view.findViewById<EditText>(R.id.ufg_habit_name_field)
+		val problem = view.findViewById<TextView>(R.id.ufg_habit_name_problem)
+		val confirm = {
+			val refusal = store.addHabit(field.text.toString())
+
+			if (refusal == null)
+			{
+				sheet.dismiss()
+				refresh()
+			}
+			else
+			{
+				problem.setText(habitRefusalText(refusal))
+				problem.visibility = View.VISIBLE
+			}
 		}
 
-		AlertDialog.Builder(this)
-			.setTitle(R.string.ufg_habit_something_else)
-			.setView(holder)
-			.setPositiveButton(R.string.ufg_habit_add_confirm) { _, _ -> addNamed(input.text.toString()) }
-			.setNegativeButton(R.string.ufg_not_today_back, null)
-			.show()
+		field.filters = arrayOf(InputFilter.LengthFilter(StayUpHabitLogic.MAX_NAME))
+		field.setOnEditorActionListener { _, action, _ ->
+			(action == EditorInfo.IME_ACTION_DONE).also { if (it) confirm() }
+		}
+		view.findViewById<View>(R.id.ufg_habit_name_add).setOnClickListener { confirm() }
+		view.findViewById<View>(R.id.ufg_habit_name_back).setOnClickListener { sheet.dismiss() }
+
+		// The window is resized above the keyboard, so the sheet stands on it
+		@Suppress("DEPRECATION")
+		sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+			or WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+		sheet.show()
+		field.requestFocus()
 	}
 
 	private fun addNamed(name: String)
@@ -186,6 +297,16 @@ class UfgHabitActivity
 	/** "Scan a code" chosen, though no code is paired yet. */
 	private var wantsCode = false
 
+	/** Why the last pairing (or putting a code back) was refused, said on the page; 0 for none. */
+	private var problem = 0
+
+	/**
+	 * The line at the page's foot: its code just unpaired, with "Undo". The
+	 * code as it was is kept by the line's key alone: if the page goes, it
+	 * stays unpaired.
+	 */
+	private lateinit var line: UfgUndoLine
+
 	private val pairLauncher =
 		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
 			val hash = result.data?.getStringExtra(StayUpScanActivity.EXTRA_HASH) ?: ""
@@ -194,7 +315,12 @@ class UfgHabitActivity
 
 			if ((result.resultCode == RESULT_OK) && hash.isNotEmpty() && (mode == StayUpScanActivity.MODE_PAIR))
 			{
-				toast(UfgCodes.pairHabit(this, habitId, hash, text) ?: R.string.ufg_code_paired_now)
+				problem = UfgCodes.pairHabit(this, habitId, hash, text) ?: 0
+
+				if (problem == 0)
+				{
+					window.decorView.announceForAccessibility(getString(R.string.ufg_code_paired_now))
+				}
 			}
 
 			refresh()
@@ -205,11 +331,13 @@ class UfgHabitActivity
 
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
+		ufgEdgeToEdge(this)
 		super.onCreate(savedInstanceState)
 		setContentView(R.layout.ufg_habit)
 		store = StayUpStore(this)
 		habitId = intent.getLongExtra(EXTRA_HABIT, 0)
 		wantsCode = savedInstanceState?.getBoolean(STATE_WANTS_CODE) ?: false
+		problem = savedInstanceState?.getInt(STATE_PROBLEM) ?: 0
 
 		val habit = habit()
 
@@ -224,7 +352,21 @@ class UfgHabitActivity
 			findViewById<EditText>(R.id.ufg_habit_name).setText(habit.name)
 		}
 
-		findViewById<View>(R.id.ufg_habit_back).setOnClickListener { finish() }
+		val sheet = findViewById<View>(R.id.ufg_habit_sheet)
+
+		line = UfgUndoLine(findViewById(R.id.ufg_undo_line))
+		line.asPane(true)
+		ufgSidePage(findViewById(R.id.ufg_habit_root), findViewById(R.id.ufg_habit_column), withKeyboard = true)
+		ufgBackKey(this, R.id.ufg_habit_back)
+		findViewById<EditText>(R.id.ufg_habit_name).setOnEditorActionListener { view, action, _ ->
+			(action == EditorInfo.IME_ACTION_DONE).also {
+				if (it)
+				{
+					saveName()
+					view.clearFocus()
+				}
+			}
+		}
 		findViewById<View>(R.id.ufg_habit_up).setOnClickListener { move(-1) }
 		findViewById<View>(R.id.ufg_habit_down).setOnClickListener { move(1) }
 		findViewById<View>(R.id.ufg_habit_by_hand).setOnClickListener { chooseByHand() }
@@ -235,23 +377,20 @@ class UfgHabitActivity
 		findViewById<View>(R.id.ufg_habit_test).setOnClickListener {
 			testLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_TEST))
 		}
-		findViewById<View>(R.id.ufg_habit_scan).setOnClickListener {
+		sheet.findViewById<View>(R.id.ufg_sheet_scan).setOnClickListener {
 			saveName()
+			problem = 0
 			pairLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_PAIR))
 		}
-		findViewById<View>(R.id.ufg_habit_make).setOnClickListener {
+		sheet.findViewById<View>(R.id.ufg_sheet_make).setOnClickListener {
 			saveName()
+			problem = 0
 			startActivity(UfgMakeCodeActivity.habitIntent(this, habitId))
 		}
+		// It goes at once; the habits page says so, with "Undo"
 		findViewById<View>(R.id.ufg_habit_remove).setOnClickListener {
-			AlertDialog.Builder(this)
-				.setMessage(R.string.ufg_habit_remove_ask)
-				.setPositiveButton(R.string.ufg_habit_remove) { _, _ ->
-					store.removeHabit(habitId)
-					finish()
-				}
-				.setNegativeButton(R.string.ufg_not_today_back, null)
-				.show()
+			store.removeHabit(habitId)?.let { setResult(RESULT_OK, removedResult(it)) }
+			finish()
 		}
 	}
 
@@ -275,10 +414,32 @@ class UfgHabitActivity
 		saveName()
 	}
 
+	override fun onStop()
+	{
+		super.onStop()
+
+		// The page is left: an offer of "Undo" ends, and the code stays unpaired
+		if (::line.isInitialized)
+		{
+			line.hide()
+		}
+	}
+
+	override fun onDestroy()
+	{
+		if (::line.isInitialized)
+		{
+			line.hide()
+		}
+
+		super.onDestroy()
+	}
+
 	override fun onSaveInstanceState(outState: Bundle)
 	{
 		super.onSaveInstanceState(outState)
 		outState.putBoolean(STATE_WANTS_CODE, wantsCode)
+		outState.putInt(STATE_PROBLEM, problem)
 	}
 
 	private fun habit(): Habit? = store.habits.firstOrNull { it.id == habitId }
@@ -320,28 +481,31 @@ class UfgHabitActivity
 	}
 
 	/**
-	 * Back to ticking by hand. A paired code is let go, after asking.
+	 * Back to ticking by hand. A paired code is let go at once, and the line
+	 * at the foot offers "Undo" for a few seconds.
 	 */
 	private fun chooseByHand()
 	{
 		val habit = habit() ?: return
 
-		if (!habit.hasCode)
+		problem = 0
+		wantsCode = false
+
+		if (habit.hasCode)
 		{
-			wantsCode = false
-			refresh()
-			return
+			UfgCodes.removeHabitCode(this, habitId)?.let { removed ->
+				line.show(R.string.ufg_habit_code_unpaired, undo = { restoreCode(removed) })
+			}
 		}
 
-		AlertDialog.Builder(this)
-			.setMessage(R.string.ufg_habit_code_remove_ask)
-			.setPositiveButton(R.string.ufg_habit_code_remove) { _, _ ->
-				UfgCodes.removeHabitCode(this, habitId)
-				wantsCode = false
-				refresh()
-			}
-			.setNegativeButton(R.string.ufg_not_today_back, null)
-			.show()
+		refresh()
+	}
+
+	/** "Undo": the same code back, if nothing has taken its place. */
+	private fun restoreCode(removed: RemovedHabitCode)
+	{
+		problem = store.restoreHabitCode(removed)?.let { undoRefusalText(it) } ?: 0
+		refresh()
 	}
 
 	private fun refresh()
@@ -350,34 +514,63 @@ class UfgHabitActivity
 		val habits = store.habits
 		val at = habits.indexOfFirst { it.id == habitId }
 		val byCode = habit.hasCode || wantsCode
+		val sheet = findViewById<View>(R.id.ufg_habit_sheet)
 
 		findViewById<TextView>(R.id.ufg_habit_title).text = habit.name
-		findViewById<View>(R.id.ufg_habit_up).isEnabled = (at > 0)
-		findViewById<View>(R.id.ufg_habit_up).alpha = if (at > 0) 1f else 0.4f
-		findViewById<View>(R.id.ufg_habit_down).isEnabled = (at < habits.size - 1)
-		findViewById<View>(R.id.ufg_habit_down).alpha = if (at < habits.size - 1) 1f else 0.4f
 
-		for ((id, on) in listOf(R.id.ufg_habit_by_hand to !byCode, R.id.ufg_habit_by_code to byCode))
-		{
-			findViewById<TextView>(id).apply {
-				setBackgroundResource(if (on) R.drawable.ufg_seg_on else 0)
-				setTextColor(ContextCompat.getColor(context, if (on) R.color.ufg_text else R.color.ufg_quiet))
-				paint.isFakeBoldText = on
-				isSelected = on
-				invalidate()
+		// The ends of the list: shown unavailable, not hidden
+		findViewById<View>(R.id.ufg_habit_up).isEnabled = (at > 0)
+		findViewById<View>(R.id.ufg_habit_down).isEnabled = (at < habits.size - 1)
+
+		ufgChoose(findViewById(R.id.ufg_habit_by_hand), !byCode)
+		ufgChoose(findViewById(R.id.ufg_habit_by_code), byCode)
+
+		findViewById<TextView>(R.id.ufg_habit_problem).apply {
+			visibility = if (problem != 0) View.VISIBLE else View.GONE
+
+			if (problem != 0)
+			{
+				setText(problem)
 			}
 		}
 
-		findViewById<View>(R.id.ufg_habit_code_section).visibility = if (byCode) View.VISIBLE else View.GONE
-		findViewById<TextView>(R.id.ufg_habit_code_state).setText(when
+		// Its code's sheet, or the dashed place where it will lie. A code the
+		// person already had keeps only its fingerprint, so it has no sheet
+		val made = habit.hasCode && habit.text.isNotEmpty()
+		val had = habit.hasCode && !made
+		val paper = sheet.findViewById<View>(R.id.ufg_sheet_paper)
+
+		sheet.visibility = if (byCode) View.VISIBLE else View.GONE
+		(paper.parent as View).visibility = if (had) View.GONE else View.VISIBLE
+		(sheet.findViewById<View>(R.id.ufg_sheet_kind).parent as View).layoutParams.let {
+			(it as ViewGroup.MarginLayoutParams).marginStart =
+				if (had) 0 else resources.getDimensionPixelSize(R.dimen.ufg_s24)
+		}
+		paper.visibility = if (made) View.VISIBLE else View.GONE
+		sheet.findViewById<TextView>(R.id.ufg_sheet_none).apply {
+			visibility = if (habit.hasCode) View.GONE else View.VISIBLE
+			setText(R.string.ufg_habit_no_code)
+		}
+		sheet.findViewById<TextView>(R.id.ufg_sheet_kind).setText(when
 		{
-			!habit.hasCode -> R.string.ufg_habit_code_none
-			habit.text.isNotEmpty() -> R.string.ufg_code_kind_made
-			else -> R.string.ufg_code_kind_other
+			made -> R.string.ufg_code_kind_made
+			had -> R.string.ufg_code_kind_other
+			else -> R.string.ufg_habit_until
 		})
+		sheet.findViewById<TextView>(R.id.ufg_sheet_says).apply {
+			visibility = if (had) View.VISIBLE else View.GONE
+			setText(R.string.ufg_code_had_note)
+		}
+
+		if (made)
+		{
+			sheet.findViewById<ImageView>(R.id.ufg_sheet_qr).setImageBitmap(
+				UfgCodes.bitmap(habit.text, resources.getDimensionPixelSize(R.dimen.ufg_sheet_qr_small)))
+			sheet.findViewById<TextView>(R.id.ufg_sheet_name).text =
+				StayUpLogic.subtitleOf(habit.text) ?: habit.name
+		}
+
 		findViewById<View>(R.id.ufg_habit_test).visibility = if (habit.hasCode) View.VISIBLE else View.GONE
-		findViewById<TextView>(R.id.ufg_habit_change_label).setText(
-			if (habit.hasCode) R.string.ufg_code_change else R.string.ufg_code_set)
 	}
 
 	private fun toast(message: Int)
@@ -389,10 +582,48 @@ class UfgHabitActivity
 	{
 		private const val EXTRA_HABIT = "habit"
 		private const val STATE_WANTS_CODE = "wants_code"
+		private const val STATE_PROBLEM = "problem"
+
+		/** In the result: the habit removed, its place and its draft, for "Undo" on the habits page. */
+		private const val EXTRA_REMOVED_ID = "removed_id"
+		private const val EXTRA_REMOVED_NAME = "removed_name"
+		private const val EXTRA_REMOVED_HASH = "removed_hash"
+		private const val EXTRA_REMOVED_TEXT = "removed_text"
+		private const val EXTRA_REMOVED_INDEX = "removed_index"
+		private const val EXTRA_REMOVED_DRAFT = "removed_draft"
 
 		fun intent(context: Context, habitId: Long): Intent
 		{
 			return Intent(context, UfgHabitActivity::class.java).putExtra(EXTRA_HABIT, habitId)
+		}
+
+		private fun removedResult(removed: RemovedHabit): Intent
+		{
+			return Intent()
+				.putExtra(EXTRA_REMOVED_ID, removed.habit.id)
+				.putExtra(EXTRA_REMOVED_NAME, removed.habit.name)
+				.putExtra(EXTRA_REMOVED_HASH, removed.habit.hash)
+				.putExtra(EXTRA_REMOVED_TEXT, removed.habit.text)
+				.putExtra(EXTRA_REMOVED_INDEX, removed.index)
+				.putExtra(EXTRA_REMOVED_DRAFT, removed.draft)
+		}
+
+		/** The habit this page removed, from its result, or null. */
+		fun removedFrom(data: Intent?): RemovedHabit?
+		{
+			val id = data?.getLongExtra(EXTRA_REMOVED_ID, 0) ?: 0
+			val name = data?.getStringExtra(EXTRA_REMOVED_NAME)
+
+			if ((data == null) || (id <= 0) || name.isNullOrEmpty())
+			{
+				return null
+			}
+
+			return RemovedHabit(
+				Habit(id, name, data.getStringExtra(EXTRA_REMOVED_HASH) ?: "",
+					data.getStringExtra(EXTRA_REMOVED_TEXT) ?: ""),
+				data.getIntExtra(EXTRA_REMOVED_INDEX, Int.MAX_VALUE),
+				data.getStringExtra(EXTRA_REMOVED_DRAFT) ?: "")
 		}
 	}
 

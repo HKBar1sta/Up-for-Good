@@ -1,15 +1,55 @@
-<?xml version="1.0" ?>
-<!-- Up for Good: one day in the diary. GPL-3.0-or-later. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-	<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="62dp" android:paddingTop="6dp" android:paddingBottom="6dp">
-		<TextView style="@style/Ufg.Body" android:id="@+id/ufg_row_day" android:layout_width="100dp" tools:text="Mon 7"/>
-		<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1">
-			<TextView style="@style/Ufg.Serif" android:id="@+id/ufg_row_time" android:textSize="24sp" tools:text="08:05"/>
-			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_row_status" android:textSize="12.5sp"/>
-			<TextView style="@style/Ufg.Quiet" android:id="@+id/ufg_row_habits" android:textSize="12.5sp" android:layout_marginTop="2dp" android:visibility="gone" tools:text="A glass of water · A walk outside"/>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: one day in the diary (design/mockups/diary.html): the day; when the window
+     closed (the time right-aligned in a fixed column, AM in its own, as the serif has no figures
+     of equal width); what happened when it was not the usual, and the habits done; the In and Out
+     knobs. At the largest text the day takes a line of its own (UfgDiaryActivity moves it).
+     GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:layout_width="match_parent"
+	android:layout_height="wrap_content"
+	android:orientation="vertical"
+	android:paddingTop="@dimen/ufg_s8"
+	android:paddingBottom="@dimen/ufg_s8">
+	<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_row_day_top" android:layout_width="match_parent"
+		android:layout_height="wrap_content" android:visibility="gone" />
+	<LinearLayout android:id="@+id/ufg_row_line" android:layout_width="match_parent"
+		android:layout_height="wrap_content" android:orientation="horizontal">
+		<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_row_day" android:layout_width="56dp"
+			android:layout_height="wrap_content" android:layout_marginEnd="@dimen/ufg_s12"
+			android:lineHeight="28sp" tools:ignore="UnusedAttribute" tools:text="Mon 7" />
+		<LinearLayout android:id="@+id/ufg_row_mid" android:layout_width="0dp" android:layout_height="wrap_content"
+			android:layout_weight="1" android:orientation="vertical">
+			<LinearLayout android:id="@+id/ufg_row_when" android:layout_width="wrap_content"
+				android:layout_height="wrap_content" android:orientation="horizontal" android:baselineAligned="true">
+				<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_row_time" android:layout_width="44dp"
+					android:layout_height="wrap_content" android:gravity="end" android:maxLines="1" tools:text="6:48" />
+				<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_row_ampm" android:layout_width="28dp"
+					android:layout_height="wrap_content" android:layout_marginStart="@dimen/ufg_s4"
+					android:maxLines="1" tools:text="AM" />
+			</LinearLayout>
+			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_row_unanswered" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:lineHeight="28sp" android:visibility="gone"
+				tools:ignore="UnusedAttribute" />
+			<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_row_status" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:textColor="@color/ufg_unlit" android:visibility="gone" />
+			<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_row_habits" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:textColor="@color/ufg_unlit" android:visibility="gone"
+				tools:text="A glass of water, Daylight" />
 		</LinearLayout>
-		<com.nfcalarmclock.stayup.UfgTickBox android:id="@+id/ufg_row_in" android:layout_width="30dp" android:layout_height="30dp" android:importantForAccessibility="no"/>
-		<com.nfcalarmclock.stayup.UfgTickBox android:id="@+id/ufg_row_out" android:layout_width="30dp" android:layout_height="30dp" android:importantForAccessibility="no"/>
+		<LinearLayout android:id="@+id/ufg_row_knobs" android:layout_width="wrap_content"
+			android:layout_height="28dp" android:layout_marginStart="@dimen/ufg_s12"
+			android:orientation="horizontal" android:gravity="center_vertical" android:importantForAccessibility="no">
+			<FrameLayout android:id="@+id/ufg_row_in_cell" android:layout_width="@dimen/ufg_diary_cell"
+				android:layout_height="wrap_content">
+				<com.nfcalarmclock.stayup.UfgKnobView android:id="@+id/ufg_row_in" android:layout_width="@dimen/ufg_knob"
+					android:layout_height="@dimen/ufg_knob" android:layout_gravity="center" android:importantForAccessibility="no" />
+			</FrameLayout>
+			<FrameLayout android:id="@+id/ufg_row_out_cell" android:layout_width="@dimen/ufg_diary_cell"
+				android:layout_height="wrap_content" android:layout_marginStart="@dimen/ufg_s16">
+				<com.nfcalarmclock.stayup.UfgKnobView android:id="@+id/ufg_row_out" android:layout_width="@dimen/ufg_knob"
+					android:layout_height="@dimen/ufg_knob" android:layout_gravity="center" android:importantForAccessibility="no" />
+			</FrameLayout>
+		</LinearLayout>
 	</LinearLayout>
-	<View style="@style/Ufg.Rule"/>
 </LinearLayout>

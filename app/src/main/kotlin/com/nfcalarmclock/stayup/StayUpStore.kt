@@ -287,15 +287,65 @@ class StayUpStore(context: Context)
 
 	/**
 	 * Remove a habit, and the code made for it that was not paired yet.
+	 *
+	 * @return The habit as it was removed, its place and its draft, copied in
+	 *         the same step as the removal, for "Undo"; null if there was no
+	 *         such habit.
 	 */
-	fun removeHabit(id: Long): HabitRefusal?
+	fun removeHabit(id: Long): RemovedHabit?
 	{
 		synchronized(LOCK)
 		{
+			val before = habits
+			val index = before.indexOfFirst { it.id == id }
+			val draft = habitDraft(id)
 			val refusal = changeHabits { StayUpHabitLogic.remove(it, id) }
 
 			setHabitDraft(id, "")
-			return refusal
+			return if ((refusal == null) && (index >= 0)) RemovedHabit(before[index], index, draft) else null
+		}
+	}
+
+	/**
+	 * "Undo" after removing a habit: the habit back into the list as it is
+	 * now, and its draft with it. The stored morning list is not changed.
+	 *
+	 * @return null if it went back, or why not.
+	 */
+	fun restoreHabit(removed: RemovedHabit): StayUpUndoRefusal?
+	{
+		synchronized(LOCK)
+		{
+			val result = StayUpHabitLogic.restore(habits, removed, config, morning)
+
+			if (result.refusal == null)
+			{
+				prefs.edit().putString(KEY_HABITS, StayUpHabitLogic.encodeHabits(result.habits)).commit()
+				setHabitDraft(removed.habit.id, removed.draft)
+			}
+
+			return result.refusal
+		}
+	}
+
+	/**
+	 * "Undo" after "Tick by hand" let a habit's code go: the code back, if
+	 * nothing has taken its place. The stored morning list is not changed.
+	 *
+	 * @return null if it went back, or why not.
+	 */
+	fun restoreHabitCode(removed: RemovedHabitCode): StayUpUndoRefusal?
+	{
+		synchronized(LOCK)
+		{
+			val result = StayUpHabitLogic.restoreCode(habits, removed, habitDraft(removed.habitId), config, morning)
+
+			if (result.refusal == null)
+			{
+				prefs.edit().putString(KEY_HABITS, StayUpHabitLogic.encodeHabits(result.habits)).commit()
+			}
+
+			return result.refusal
 		}
 	}
 

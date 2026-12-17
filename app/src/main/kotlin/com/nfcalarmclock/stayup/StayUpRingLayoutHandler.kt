@@ -6,6 +6,9 @@ package com.nfcalarmclock.stayup
 
 import android.content.Context
 import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.nfcalarmclock.R
@@ -16,14 +19,16 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The ringing screen.
+ * The ringing screen (0.4.0: the door shut, design/mockups/screens.html).
  *
- * First ring: the plan for the morning and one key, "Scan the inside code".
- * When the alarm rings again because the window was missed: "Scan the outside
- * code", and "Not today".
+ * First ring: the time on the door, the plan for the morning, the two codes,
+ * and one key, "Scan the inside code". When the alarm rings again because the
+ * window was missed: the door stands ajar, "Scan the outside code", and "Not
+ * today".
  *
- * With no inside code paired, the one key is "Stop the alarm", and it asks
- * for a sentence to be typed. There is no snooze and no plain dismiss.
+ * With no inside code paired, or no outside code, the one key is "Stop the
+ * alarm", and it asks for a sentence to be typed. There is no snooze and no
+ * plain dismiss.
  */
 class StayUpRingLayoutHandler(
 	private val activity: AppCompatActivity,
@@ -38,6 +43,36 @@ class StayUpRingLayoutHandler(
 
 	private val store = StayUpStore(activity)
 
+	/** At the largest text sizes the note under the key moves to the end of the scroll. */
+	private val large = ufgLargeText(activity)
+
+	init
+	{
+		val door = activity.findViewById<UfgDoorView>(R.id.ufg_door)
+
+		// At 200% the door runs off the left edge, 456 tall, so the time can
+		// stand at full size (DESIGN.md, section 5; mockups, large.html)
+		if (large)
+		{
+			val params = door.layoutParams as LinearLayout.LayoutParams
+			val res = activity.resources
+
+			params.width = ViewGroup.LayoutParams.MATCH_PARENT
+			params.height = res.getDimensionPixelSize(R.dimen.ufg_door_ring_h_large)
+			params.marginStart = -res.getDimensionPixelSize(R.dimen.ufg_margin)
+			door.layoutParams = params
+			door.leafStart = res.getDimensionPixelSize(R.dimen.ufg_margin)
+		}
+
+		ufgDoorScreen(
+			root = activity.findViewById(R.id.ufg_ring_root),
+			scroll = activity.findViewById<ScrollView>(R.id.ufg_ring_scroll),
+			room = activity.findViewById(R.id.ufg_ring_room),
+			column = activity.findViewById(R.id.ufg_ring_column),
+			bar = activity.findViewById(R.id.ufg_ring_bar),
+			door = door)
+	}
+
 	override fun setup(context: Context)
 	{
 		val config = store.config
@@ -45,31 +80,44 @@ class StayUpRingLayoutHandler(
 		val isAgain = (gate == StayUpGate.OUTSIDE)
 
 		text(R.id.ufg_ring_date).text = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date())
-		text(R.id.ufg_ring_time).text = ufgTime(activity, System.currentTimeMillis())
+		activity.findViewById<UfgTimeRow>(R.id.ufg_ring_time_row).show(activity, System.currentTimeMillis())
+
+		// While the window is open the door stands ajar, and more light comes in
+		activity.findViewById<UfgDoorView>(R.id.ufg_door).opening = if (isAgain) 1f else 0f
 
 		// The plan written the evening before
 		show(R.id.ufg_ring_wanted_label, R.id.ufg_ring_wanted, config.wantedThing)
 		show(R.id.ufg_ring_step_label, R.id.ufg_ring_step,
 			if (isAgain) activity.getString(R.string.ufg_ring_again_step) else config.firstStep)
 
-		// At the second ring the sentence is not a first step: it stands alone
+		// At the second ring the sentence is not a first step: it stands alone,
+		// closer to the floor line
+		val step = text(R.id.ufg_ring_step)
+
+		(step.layoutParams as ViewGroup.MarginLayoutParams).topMargin = activity.resources.getDimensionPixelSize(
+			if (isAgain) R.dimen.ufg_s16 else R.dimen.ufg_s4)
+
 		if (isAgain)
 		{
 			text(R.id.ufg_ring_step_label).visibility = View.GONE
 		}
 
-		// The morning's two codes
-		val inside = activity.findViewById<View>(R.id.ufg_ring_inside)
-		val outside = activity.findViewById<View>(R.id.ufg_ring_outside)
+		// The morning's two codes, each with its knob: the fill is the kind,
+		// the tick is the state
+		val notPaired = activity.getString(R.string.ufg_code_not_paired)
 
-		showTickRow(inside, isAgain, activity.getString(R.string.ufg_code_inside),
-			if (isAgain) activity.getString(
-				if (window.typed) R.string.ufg_typed_at else R.string.ufg_scanned_at,
-				ufgTime(activity, window.openedAt))
-			else config.insideLabel)
-		showTickRow(outside, false, activity.getString(R.string.ufg_code_outside), config.outsideLabel)
-		inside.visibility = if (config.insideHash.isEmpty() && !isAgain) View.GONE else View.VISIBLE
-		outside.visibility = if (config.outsideHash.isEmpty()) View.GONE else View.VISIBLE
+		showKnobRow(activity.findViewById(R.id.ufg_ring_inside), isAgain,
+			activity.getString(R.string.ufg_code_inside),
+			when
+			{
+				isAgain -> activity.getString(if (window.typed) R.string.ufg_typed_at else R.string.ufg_scanned_at,
+					ufgTime(activity, window.openedAt))
+				config.insideHash.isEmpty() -> notPaired
+				else -> config.insideLabel
+			})
+		showKnobRow(activity.findViewById(R.id.ufg_ring_outside), false,
+			activity.getString(R.string.ufg_code_outside),
+			if (config.outsideHash.isEmpty()) notPaired else config.outsideLabel)
 
 		val button = text(R.id.ufg_ring_button)
 		val notToday = text(R.id.ufg_ring_not_today)
@@ -83,6 +131,7 @@ class StayUpRingLayoutHandler(
 			{
 				button.setText(R.string.ufg_scan_outside)
 				button.setOnClickListener { onScan(StayUpScanActivity.MODE_OUTSIDE) }
+				showNote(null)
 			}
 
 			StayUpGate.INSIDE ->
@@ -94,11 +143,22 @@ class StayUpRingLayoutHandler(
 
 			else ->
 			{
-				// No inside code is paired (and perhaps no outside code
-				// either): the alarm stops once a sentence has been typed
+				// No inside code is paired, or no outside code: the alarm stops
+				// once a sentence has been typed, and the note and the sheet say
+				// which is missing
+				val noInside = config.insideHash.isEmpty()
+				val note = when
+				{
+					gate == StayUpGate.INSIDE_OPEN -> R.string.ufg_ring_note_no_inside
+					noInside -> R.string.ufg_ring_note_no_codes
+					else -> R.string.ufg_ring_note_no_outside
+				}
+				val lead = if (noInside) R.string.ufg_ring_stop_lead else R.string.ufg_ring_stop_lead_no_outside
+
 				button.setText(R.string.ufg_ring_stop)
+				showNote(activity.getString(note))
 				button.setOnClickListener {
-					showSentenceDialog(activity, R.string.ufg_ring_stop, R.string.ufg_ring_stop_message,
+					showSentenceDialog(activity, R.string.ufg_ring_stop, lead, null,
 						R.string.ufg_ring_stop_sentence, R.string.ufg_ring_stop_confirm) {
 						alarm?.let { onAlarmActionListener.onDismiss(it) }
 					}
@@ -109,7 +169,7 @@ class StayUpRingLayoutHandler(
 
 	override fun start(context: Context)
 	{
-		text(R.id.ufg_ring_time).text = ufgTime(activity, System.currentTimeMillis())
+		activity.findViewById<UfgTimeRow>(R.id.ufg_ring_time_row).show(activity, System.currentTimeMillis())
 
 		// The wait may have ended while the screen was not in front
 		if (gate == StayUpGate.INSIDE)
@@ -126,13 +186,26 @@ class StayUpRingLayoutHandler(
 	private val showTypingLater = Runnable { showTyping() }
 
 	/**
+	 * The note under the key, or at the end of the scroll at the largest text
+	 * sizes; null for none.
+	 */
+	private fun showNote(note: String?)
+	{
+		val here = text(if (large) R.id.ufg_ring_type_note_end else R.id.ufg_ring_type_note)
+		val other = text(if (large) R.id.ufg_ring_type_note else R.id.ufg_ring_type_note_end)
+
+		other.visibility = View.GONE
+		here.text = note ?: ""
+		here.visibility = if (note == null) View.GONE else View.VISIBLE
+	}
+
+	/**
 	 * For a code that is lost or will not scan: once the alarm has rung for
 	 * the set time, words can be typed in its place. Until then a line says
 	 * so, without a clock counting down.
 	 */
 	private fun showTyping()
 	{
-		val note = text(R.id.ufg_ring_type_note)
 		val key = text(R.id.ufg_ring_type)
 		val wait = store.typingWaitMinutes
 		val since = StayUp.ringingSince
@@ -142,17 +215,16 @@ class StayUpRingLayoutHandler(
 
 		if (StayUpLogic.typingAllowed(since, now, wait))
 		{
-			note.visibility = View.GONE
+			showNote(null)
 			key.visibility = View.VISIBLE
 			key.setOnClickListener {
-				showWordsDialog(activity, R.string.ufg_type_title, R.string.ufg_type_message,
+				showWordsDialog(activity, R.string.ufg_type_title, R.string.ufg_type_lead, R.string.ufg_type_after,
 					R.string.ufg_ring_stop_confirm) { onTyped() }
 			}
 		}
 		else
 		{
-			note.text = activity.resources.getQuantityString(R.plurals.ufg_type_note, wait, wait)
-			note.visibility = View.VISIBLE
+			showNote(activity.resources.getQuantityString(R.plurals.ufg_type_note, wait, wait))
 			key.visibility = View.GONE
 
 			// Look again when the time is up (or shortly, if the start of the
