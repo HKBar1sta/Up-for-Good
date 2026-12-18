@@ -62,6 +62,9 @@ class StayUpDiaryActivity
 
 	private var large = false
 
+	/** The time column's width in pixels, measured with the first row; 0 until then. */
+	private var timeWidth = 0
+
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
 		ufgEdgeToEdge(this)
@@ -219,6 +222,13 @@ class StayUpDiaryActivity
 			{
 				fitLarge(row)
 			}
+			else
+			{
+				row.findViewById<TextView>(R.id.ufg_row_time).let { time ->
+					if (timeWidth == 0) timeWidth = timeColumnWidth(time)
+					time.layoutParams.width = timeWidth
+				}
+			}
 
 			dayView.text = dayName
 			dayView.visibility = View.VISIBLE
@@ -281,6 +291,25 @@ class StayUpDiaryActivity
 				.filter { it.isNotEmpty() }.joinToString(", ")
 			list.addView(row)
 		}
+	}
+
+	/**
+	 * Up for Good: the time column is as wide as the longest time the phone's
+	 * own clock can show, measured in the serif, and never narrower than the
+	 * layout's 44 dp. A fixed column, drawn for "6:48", cut the last figure of
+	 * a 24-hour "09:35" (the owner's phone, 18 December 2026). The serif's
+	 * figures differ in width, so the widest stands in every place of a time
+	 * of full length ("10:22" on a 12-hour clock, "22:22" on a 24-hour one).
+	 */
+	private fun timeColumnWidth(time: TextView): Int
+	{
+		val paint = time.paint
+		val sample = ufgTimeParts(this, 22, 22).first
+		val widest = "0123456789".maxBy { paint.measureText(it.toString()) }
+		val padded = sample.map { if (it.isDigit()) widest else it }.joinToString("")
+		val need = kotlin.math.ceil(maxOf(paint.measureText(padded), paint.measureText(sample))).toInt()
+
+		return maxOf(time.layoutParams.width, need + time.paddingStart + time.paddingEnd)
 	}
 
 	/**

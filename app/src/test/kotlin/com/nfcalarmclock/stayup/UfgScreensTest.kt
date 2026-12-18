@@ -42,6 +42,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -489,6 +490,44 @@ class UfgScreensTest
 		return activity
 	}
 
+	/**
+	 * Every time of day the phone's clock could show, in its own format,
+	 * fits the width of each time shown in the diary, on one line.
+	 */
+	private fun assertDiaryTimesFit(diary: Activity, hours: Int)
+	{
+		val shown = mutableListOf<TextView>()
+
+		fun walk(view: View)
+		{
+			if ((view.id == R.id.ufg_row_time) && view.isShown)
+			{
+				shown.add(view as TextView)
+			}
+
+			(view as? ViewGroup)?.let { group -> for (i in 0 until group.childCount) walk(group.getChildAt(i)) }
+		}
+
+		walk(diary.window.decorView)
+		assertTrue("no time is shown in the diary", shown.isNotEmpty())
+
+		for (view in shown)
+		{
+			val room = view.width - view.totalPaddingLeft - view.totalPaddingRight
+
+			for (hour in 0 until 24)
+			{
+				for (minute in 0 until 60)
+				{
+					val text = ufgTimeParts(diary, hour, minute).first
+
+					assertTrue("\"$text\" ($hours-hour clock) is wider than its column ($room px)",
+						view.paint.measureText(text) <= room)
+				}
+			}
+		}
+	}
+
 	/** The first-run guide at one of its steps. */
 	private fun guide(step: Int): UfgGuideActivity
 	{
@@ -878,6 +917,18 @@ class UfgScreensTest
 			// The diary: this week, an earlier week with no mornings, and this
 			// week on a new install with no alarm saved
 			snap(open(StayUpDiaryActivity::class.java), "diary-$mode")
+
+			// The diary on a 24-hour clock: every time it could show fits its
+			// column on one line (a fixed column cut the last figure of a
+			// 24-hour "09:35" on the owner's phone, 18 December 2026)
+			ShadowSettings.set24HourTimeFormat(true)
+
+			val diary24 = open(StayUpDiaryActivity::class.java)
+
+			assertDiaryTimesFit(diary24, 24)
+			snap(diary24, "diary-24h-$mode")
+			ShadowSettings.set24HourTimeFormat(false)
+			assertDiaryTimesFit(open(StayUpDiaryActivity::class.java), 12)
 
 			val earlier = open(StayUpDiaryActivity::class.java)
 
