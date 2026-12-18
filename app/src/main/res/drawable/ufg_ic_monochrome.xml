@@ -1,15 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Up for Good 0.4.0 launcher icon in one colour, for themed icons (Android 13 and later): the
-     door's leaf with its pull cut out, and the crack and the strip of light round its latch side
-     and its foot. The system tints it. GPL-3.0-or-later. -->
+<!-- Up for Good 0.4.0 launcher icon in one colour, for themed icons (Android 13 and later). The
+     same picture as the coloured icon, told in one ink and its strengths: the daylight is the
+     full ink (the crack and the strip under the door, as one shape, so no seam), its glow on the
+     wall and its shaft across the floor fade out, and the door is a faint leaf with a fainter
+     pull. The system tints it, keeping each part's strength. GPL-3.0-or-later. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:aapt="http://schemas.android.com/aapt"
 	android:width="108dp" android:height="108dp"
 	android:viewportWidth="108" android:viewportHeight="108">
-	<!-- Drawn on a 108 unit grid, then set at 85% about the middle, so that the mark stands
-	     clear of a launcher's mask -->
+	<!-- Drawn on a 108 unit grid, then set at 85% about the middle, as the coloured icon is -->
 	<group android:scaleX="0.85" android:scaleY="0.85" android:pivotX="54" android:pivotY="54">
-		<path android:pathData="M39.5,25h24v42h-24z M57,42h2.5v10h-2.5z" android:fillType="evenOdd"
-			android:fillColor="#FFFFFFFF" />
+		<!-- The crack's light on the wall beside it -->
+		<path android:pathData="M68.5,21h23.5v48.5h-23.5z" android:fillAlpha="0.35">
+			<aapt:attr name="android:fillColor">
+				<gradient android:type="radial" android:centerX="68" android:centerY="47"
+					android:gradientRadius="24">
+					<item android:offset="0" android:color="#FFFFFFFF" />
+					<item android:offset="1" android:color="#00FFFFFF" />
+				</gradient>
+			</aapt:attr>
+		</path>
+
+		<!-- The line where the wall meets the floor -->
+		<path android:pathData="M-10,69.5h128v0.6h-128z" android:fillColor="#FFFFFFFF"
+			android:fillAlpha="0.2" />
+
+		<!-- The shaft of daylight across the floor, from the strip under the door -->
+		<path android:pathData="M39.5,69.5h29l11.5,15.5h-44z" android:fillAlpha="0.8">
+			<aapt:attr name="android:fillColor">
+				<gradient android:type="linear" android:startX="0" android:startY="69.5"
+					android:endX="0" android:endY="85">
+					<item android:offset="0" android:color="#FFFFFFFF" />
+					<item android:offset="1" android:color="#00FFFFFF" />
+				</gradient>
+			</aapt:attr>
+		</path>
+
+		<!-- The leaf, faint, with the pull cut out of it, lit a little at its foot -->
+		<path android:pathData="M39.5,25h26.5v42h-26.5z M57,43.25a1.25,1.25 0 0 1 2.5,0v7.5a1.25,1.25 0 0 1 -2.5,0z"
+			android:fillType="evenOdd" android:fillAlpha="0.3">
+			<aapt:attr name="android:fillColor">
+				<gradient android:type="linear" android:startX="0" android:startY="25"
+					android:endX="0" android:endY="67">
+					<item android:offset="0" android:color="#B3FFFFFF" />
+					<item android:offset="0.55" android:color="#B3FFFFFF" />
+					<item android:offset="1" android:color="#FFFFFFFF" />
+				</gradient>
+			</aapt:attr>
+		</path>
+
+		<!-- The pull, a little stronger than the leaf -->
+		<path android:pathData="M57,43.25a1.25,1.25 0 0 1 2.5,0v7.5a1.25,1.25 0 0 1 -2.5,0z"
+			android:fillColor="#FFFFFFFF" android:fillAlpha="0.6" />
+
+		<!-- The crack and the strip under the door: daylight, the full ink, one shape -->
 		<path android:pathData="M66,25h2.5v44.5h-29v-2.5h26.5z" android:fillColor="#FFFFFFFF" />
 	</group>
 </vector>
