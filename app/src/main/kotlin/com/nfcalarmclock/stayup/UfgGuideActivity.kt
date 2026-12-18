@@ -412,7 +412,7 @@ class UfgGuideActivity
 			visibility = if ((problem != 0) && (slot != null)) View.VISIBLE else View.GONE
 		}
 
-		showAlarm(insidePaired)
+		showAlarm()
 
 		// The keys
 		findViewById<TextView>(R.id.ufg_guide_key).setText(when
@@ -449,7 +449,7 @@ class UfgGuideActivity
 	}
 
 	/** The fourth step: what stops the alarm, its days and its window. */
-	private fun showAlarm(insidePaired: Boolean)
+	private fun showAlarm()
 	{
 		findViewById<View>(R.id.ufg_guide_alarm).visibility = if (step == STEPS) View.VISIBLE else View.GONE
 
@@ -458,10 +458,11 @@ class UfgGuideActivity
 			return
 		}
 
-		findViewById<TextView>(R.id.ufg_guide_stops).setText(when (UfgMainLogic.guideStop(insidePaired))
+		findViewById<TextView>(R.id.ufg_guide_stops).setText(when (UfgMainLogic.guideStop(store.config))
 		{
 			UfgGuideStop.INSIDE_CODE -> R.string.ufg_alarm_note
 			UfgGuideStop.SENTENCE -> R.string.ufg_guide_alarm_typed
+			UfgGuideStop.NO_OUTSIDE -> R.string.ufg_ring_note_no_outside
 		})
 		findViewById<TextView>(R.id.ufg_guide_days_label).text = UfgAlarmActivity.daysInWords(this, days)
 		UfgAlarmActivity.showDays(findViewById(R.id.ufg_guide_days), days, large, locked = false) { day ->

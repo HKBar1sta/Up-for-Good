@@ -146,4 +146,5 @@ fun undoRefusalText(refusal: StayUpUndoRefusal): Int = when (refusal)
 	StayUpUndoRefusal.HABIT_GONE -> R.string.ufg_habit_gone
 	StayUpUndoRefusal.HAS_CODE -> R.string.ufg_undo_has_code
 	StayUpUndoRefusal.NEW_DRAFT -> R.string.ufg_undo_new_draft
+	StayUpUndoRefusal.NOT_STORED -> R.string.ufg_undo_not_stored
 }

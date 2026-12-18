@@ -64,12 +64,56 @@ object UfgExactAlarms
 			{
 				// As it is now: it may have been changed, or deleted, since the
 				// list was read
-				val alarm = dao.findAlarm(id) ?: continue
+				val read = dao.findAlarm(id) ?: continue
+
+				// A row marked as ringing while a ring is in hand is that ring's,
+				// or one it took over, which rings again when the ring in hand
+				// is dismissed: either is set when it is dismissed, and is left
+				// alone. Likewise while the service is up between a dismissal
+				// and ringing the one it took over again, when nothing is ringing
+				// for a moment. The mark stays, so this is done again later, even
+				// if the ring ends before this run does (gate 3)
+				if (read.isActive && (StayUp.isRinging || StayUp.ringServiceUp))
+				{
+					found.add(read)
+					allSet = false
+					continue
+				}
+
+				// A row marked as ringing with no ring in hand: the ring died
+				// with the app. Dismiss the row as it stands, as the clean-up
+				// service does, so that a once-only alarm whose ring had started
+				// is not set for tomorrow, and a ring's time is not charged to
+				// the next one (gate 3)
+				val alarm = if (read.isActive)
+				{
+					when (val row = UfgAlarmRows.dismissRow(context, id, onlyIfActive = true))
+					{
+						is UfgAlarmRow.Found -> row.alarm
+						UfgAlarmRow.Gone -> continue
+
+						// Done again at the next chance. The open window is still
+						// to find its alarm, or it would be written off
+						UfgAlarmRow.Unread ->
+						{
+							found.add(read)
+							allSet = false
+							continue
+						}
+					}
+				}
+				else
+				{
+					read
+				}
 
 				found.add(alarm)
 
-				// One that is ringing is set again when it is dismissed
-				if (!alarm.isActive && !setAgain(context, alarm))
+				// The one ringing now is set again when it is dismissed. Left
+				// alone, it is done again later too (gate 3)
+				val ringingNow = StayUp.isRinging && (StayUp.ringingAlarmId == alarm.id)
+
+				if (ringingNow || !setAgain(context, alarm))
 				{
 					allSet = false
 				}
@@ -77,7 +121,7 @@ object UfgExactAlarms
 
 			// A ring in hand settles its own window; what is left is done at the
 			// next chance
-			if (StayUp.isRinging || !StayUp.onBoot(context, found))
+			if (StayUp.isRinging || StayUp.ringServiceUp || !StayUp.onBoot(context, found))
 			{
 				allSet = false
 			}

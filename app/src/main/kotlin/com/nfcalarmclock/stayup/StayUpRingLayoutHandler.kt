@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.nfcalarmclock.R
 import com.nfcalarmclock.alarm.activealarm.NacActiveAlarmLayoutHandler
@@ -37,7 +38,8 @@ class StayUpRingLayoutHandler(
 	private val gate: StayUpGate,
 	private val onScan: (mode: String) -> Unit,
 	private val onTyped: () -> Unit,
-	private val onNotToday: () -> Unit
+	private val onNotToday: (window: Long) -> Unit,
+	private val onPromptShown: (prompt: StayUpRingPrompt, dialog: AlertDialog) -> Unit
 ) : NacActiveAlarmLayoutHandler(activity, alarm, onAlarmActionListener)
 {
 
@@ -123,7 +125,7 @@ class StayUpRingLayoutHandler(
 		val notToday = text(R.id.ufg_ring_not_today)
 
 		notToday.visibility = if (isAgain) View.VISIBLE else View.GONE
-		notToday.setOnClickListener { onNotToday() }
+		notToday.setOnClickListener { showPrompt(promptFor(StayUpRingPrompt.Kind.NOT_TODAY)) }
 
 		when (StayUpLogic.asksFor(gate))
 		{
@@ -153,16 +155,10 @@ class StayUpRingLayoutHandler(
 					noInside -> R.string.ufg_ring_note_no_codes
 					else -> R.string.ufg_ring_note_no_outside
 				}
-				val lead = if (noInside) R.string.ufg_ring_stop_lead else R.string.ufg_ring_stop_lead_no_outside
 
 				button.setText(R.string.ufg_ring_stop)
 				showNote(activity.getString(note))
-				button.setOnClickListener {
-					showSentenceDialog(activity, R.string.ufg_ring_stop, lead, null,
-						R.string.ufg_ring_stop_sentence, R.string.ufg_ring_stop_confirm) {
-						alarm?.let { onAlarmActionListener.onDismiss(it) }
-					}
-				}
+				button.setOnClickListener { showPrompt(promptFor(StayUpRingPrompt.Kind.STOP)) }
 			}
 		}
 	}
@@ -218,8 +214,7 @@ class StayUpRingLayoutHandler(
 			showNote(null)
 			key.visibility = View.VISIBLE
 			key.setOnClickListener {
-				showWordsDialog(activity, R.string.ufg_type_title, R.string.ufg_type_lead, R.string.ufg_type_after,
-					R.string.ufg_ring_stop_confirm) { onTyped() }
+				showPrompt(promptFor(StayUpRingPrompt.Kind.WORDS, StayUpLogic.freshWords()))
 			}
 		}
 		else
@@ -235,6 +230,40 @@ class StayUpRingLayoutHandler(
 		}
 	}
 
+	/** A prompt opened now, for the ring in hand (0.4.0, gate 3). */
+	private fun promptFor(kind: StayUpRingPrompt.Kind, words: String = ""): StayUpRingPrompt =
+		StayUpRingPrompt(kind, alarmId = alarm?.id ?: 0L, ringFor = StayUp.reRingWindow, words = words)
+
+	/**
+	 * Show one of the screen's typing prompts (0.4.0, gate 3): opened now, or
+	 * opened again, with what was typed, when the screen was made again. "Not
+	 * today" answers for the ring it was opened for.
+	 */
+	fun showPrompt(prompt: StayUpRingPrompt, typed: String = "")
+	{
+		val dialog = when (prompt.kind)
+		{
+			StayUpRingPrompt.Kind.STOP ->
+			{
+				val lead = if (store.config.insideHash.isEmpty()) R.string.ufg_ring_stop_lead
+					else R.string.ufg_ring_stop_lead_no_outside
+
+				showSentenceDialog(activity, R.string.ufg_ring_stop, lead, null,
+					R.string.ufg_ring_stop_sentence, R.string.ufg_ring_stop_confirm,
+					{ alarm?.let { onAlarmActionListener.onDismiss(it) } }, typed = typed)
+			}
+
+			StayUpRingPrompt.Kind.WORDS ->
+				showWordsDialog(activity, R.string.ufg_type_title, R.string.ufg_type_lead, R.string.ufg_type_after,
+					R.string.ufg_ring_stop_confirm, words = prompt.words, typed = typed) { onTyped() }
+
+			StayUpRingPrompt.Kind.NOT_TODAY ->
+				showNotTodayDialog(activity, typed = typed) { onNotToday(prompt.ringFor) }
+		}
+
+		onPromptShown(prompt, dialog)
+	}
+
 	private fun text(id: Int): TextView = activity.findViewById(id)
 
 	private fun show(labelId: Int, textId: Int, value: String)
@@ -245,5 +274,35 @@ class StayUpRingLayoutHandler(
 		text(textId).visibility = visibility
 		text(textId).text = value.trim()
 	}
+
+}
+
+/**
+ * A typing prompt open on the ringing screen (0.4.0, gate 3), kept when the
+ * screen is made again: which one, the ring it was opened for (the alarm, and
+ * the window whose second ring it was, or 0), and the words it showed.
+ */
+data class StayUpRingPrompt(
+	val kind: Kind,
+	val alarmId: Long,
+	val ringFor: Long,
+	val words: String = "")
+{
+
+	enum class Kind
+	{
+		/** The sentence that stops the alarm when a code is not paired. */
+		STOP,
+
+		/** The words typed in place of the inside code. */
+		WORDS,
+
+		/** "Not today", at the second ring. */
+		NOT_TODAY
+	}
+
+	/** Whether the ring in hand is still the one it was opened for. */
+	fun isFor(isRinging: Boolean, ringingAlarmId: Long, reRingWindow: Long): Boolean =
+		isRinging && (alarmId == ringingAlarmId) && (ringFor == reRingWindow)
 
 }

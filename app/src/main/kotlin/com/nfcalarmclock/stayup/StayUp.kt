@@ -12,6 +12,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Parcel
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -48,6 +49,16 @@ object StayUp
 	@Volatile
 	var isRinging: Boolean = false
 
+	/**
+	 * True from the moment the alarm service starts a ring until the service
+	 * is destroyed (0.4.0, gate 3). Unlike [isRinging], it stays true while a
+	 * dismissal hands the service on to an alarm the ring had displaced: that
+	 * alarm's row is still marked as ringing, and nothing else may put it right
+	 * in that moment, or it would never ring again.
+	 */
+	@Volatile
+	var ringServiceUp: Boolean = false
+
 	/** The alarm that is ringing, or 0. */
 	@Volatile
 	var ringingAlarmId: Long = 0
@@ -60,7 +71,11 @@ object StayUp
 	@Volatile
 	var ringingSince: Long = 0
 
-	/** The dismissal in progress came from typing in place of the inside code. */
+	/**
+	 * The dismissal just asked for came from typing in place of the inside
+	 * code. Set by the alarm service as it asks, and taken and cleared by the
+	 * dismissal itself, which hands it on to [onAlarmDismissed] (0.4.0).
+	 */
 	@Volatile
 	var typedStop: Boolean = false
 
@@ -242,6 +257,9 @@ object StayUp
 	 * @param reRingFor The window the ring was accepted for, when it was a
 	 *                  second ring, or 0. That window is closed, and no other.
 	 * @param outcome Set when the person chose "not today".
+	 * @param typed This dismissal came from typing in place of the inside
+	 *              code (0.4.0: passed in, so that no dismissal reads
+	 *              another's).
 	 */
 	fun onAlarmDismissed(
 		context: Context,
@@ -250,6 +268,7 @@ object StayUp
 		gateBefore: StayUpGate,
 		reRingFor: Long,
 		outcome: StayUpOutcome? = null,
+		typed: Boolean = false,
 		now: Long = System.currentTimeMillis())
 	{
 		when (gateBefore)
@@ -287,7 +306,7 @@ object StayUp
 				}
 				else
 				{
-					openWindow(context, alarm, now)
+					openWindow(context, alarm, now, typed)
 				}
 			}
 		}
@@ -295,8 +314,10 @@ object StayUp
 
 	/**
 	 * Open the window and schedule what happens if it is missed.
+	 *
+	 * @param typed The dismissal came from typing in place of the inside code.
 	 */
-	private fun openWindow(context: Context, alarm: NacAlarm, now: Long)
+	private fun openWindow(context: Context, alarm: NacAlarm, now: Long, typed: Boolean)
 	{
 		val store = StayUpStore(context)
 		val minutes = store.minutesFor(alarm.id)
@@ -304,9 +325,7 @@ object StayUp
 			openedAt = now,
 			deadline = now + minutes * 60_000L,
 			alarmId = alarm.id,
-			typed = typedStop)
-
-		typedStop = false
+			typed = typed)
 
 		NacLog.i("Up for Good: opening the stay-up window for $minutes min")
 
@@ -571,7 +590,7 @@ object StayUp
 			// The alarm. Same route as an ordinary alarm: an alarm clock that
 			// starts the alarm service in the foreground. Its request code is
 			// its own, so it never replaces the alarm's ordinary schedule
-			val ringIntent = NacActiveAlarmService.getStartIntent(context, alarm)
+			val ringIntent = NacActiveAlarmService.getStartIntent(context, secondRingCopy(alarm))
 				.putExtra(EXTRA_RERING, true)
 				.putExtra(EXTRA_WINDOW, window.openedAt)
 			val flags = PendingIntent.FLAG_CANCEL_CURRENT or immutable
@@ -602,6 +621,27 @@ object StayUp
 		}
 
 		return allSet
+	}
+
+	/**
+	 * The alarm as its second ring carries it (gate 3): a copy with no time
+	 * charged, so that the second ring always gets its full time before it
+	 * stops by itself. The alarm itself is not changed.
+	 */
+	private fun secondRingCopy(alarm: NacAlarm): NacAlarm
+	{
+		val parcel = Parcel.obtain()
+
+		return try
+		{
+			alarm.writeToParcel(parcel, 0)
+			parcel.setDataPosition(0)
+			NacAlarm.CREATOR.createFromParcel(parcel).also { it.timeActive = 0 }
+		}
+		finally
+		{
+			parcel.recycle()
+		}
 	}
 
 	/**
@@ -829,11 +869,20 @@ class StayUpNudgeReceiver
 	override fun onReceive(context: Context, intent: Intent)
 	{
 		// Only nudge for the window it was set for (0.4.0)
-		val window = StayUpStore(context).window
+		val store = StayUpStore(context)
+		val carried = intent.getLongExtra(StayUp.EXTRA_WINDOW, 0L)
 
-		if (StayUpLogic.deliveryIsFor(window, intent.getLongExtra(StayUp.EXTRA_WINDOW, 0L)))
-		{
-			StayUp.showNudgeNotification(context, window)
+		// Checked and posted as one step under the store's lock: closeWindow
+		// closes the window under the same lock and takes the nudge away only
+		// after it, so a nudge can never be posted for a window just closed
+		// (gate 3 of 0.4.0, finding 8)
+		store.withLock {
+			val window = store.window
+
+			if (StayUpLogic.deliveryIsFor(window, carried))
+			{
+				StayUp.showNudgeNotification(context, window)
+			}
 		}
 	}
 

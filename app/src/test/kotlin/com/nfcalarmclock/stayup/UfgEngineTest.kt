@@ -24,6 +24,7 @@ import com.nfcalarmclock.alarm.activealarm.NacActiveAlarmNotification
 import com.nfcalarmclock.alarm.db.NacAlarm
 import com.nfcalarmclock.db.NacAlarmDatabase
 import com.nfcalarmclock.system.NacCalendar.Day
+import com.nfcalarmclock.system.getAlarm
 import com.nfcalarmclock.system.scheduler.NacScheduler
 import java.text.DateFormat
 import java.util.Date
@@ -123,8 +124,11 @@ class UfgEngineTest
 		UfgAlarmManagerShadow.refuseExact = false
 		UfgNotificationShadow.allowed = true
 		StayUp.isRinging = false
+		StayUp.ringServiceUp = false
+		StayUp.ringingAlarmId = 0
 		StayUp.reRingWindow = 0
 		StayUp.secondRing = null
+		StayUp.typedStop = false
 	}
 
 	private fun alarm(hour: Int, on: Boolean = true, active: Boolean = false): NacAlarm
@@ -147,6 +151,8 @@ class UfgEngineTest
 		return alarm
 	}
 
+	private fun row(id: Long): NacAlarm? = runBlocking { NacAlarmDatabase.getInstance(app).alarmDao().findAlarm(id) }
+
 	/** A window opened five minutes ago, with fifteen to go. */
 	private fun openWindow(alarm: NacAlarm): StayUpWindow
 	{
@@ -167,6 +173,21 @@ class UfgEngineTest
 	private fun nudges(): Int = scheduled().count { it.component?.className == StayUpNudgeReceiver::class.java.name }
 	private fun secondRings(): Int = scheduled().count { it.getBooleanExtra(StayUp.EXTRA_RERING, false) }
 	private fun ordinaryRings(): Int = scheduled().size - nudges() - secondRings()
+
+	// ------------------------------------------------------------ new alarms
+
+	@Test
+	fun aNewAlarmWithNoDayRingsOnce()
+	{
+		// gate 3: the default preference repeats, and normalise then gave it every day
+		val once = runBlocking { UfgAlarms.newAlarm(app, hour = 6, minute = 30, days = EnumSet.noneOf(Day::class.java)) }
+		val weekdays = runBlocking { UfgAlarms.newAlarm(app, hour = 6, minute = 30, days = Day.WEEKDAY) }
+
+		assertTrue(once.days.isEmpty())
+		assertFalse(once.shouldRepeat)
+		assertEquals(Day.WEEKDAY, weekdays.days)
+		assertTrue(weekdays.shouldRepeat)
+	}
 
 	// ------------------------------------------------------------ exact alarms
 
@@ -224,14 +245,114 @@ class UfgEngineTest
 	}
 
 	@Test
-	fun anAlarmThatIsRingingIsNotSetAgain()
+	fun theAlarmRingingNowIsNotSetAgain()
 	{
+		// Not yet marked in its row: the ring writes that a moment after it starts
+		val ringing = save(alarm(6))
+
+		save(alarm(8))
+		store.exactAlarmsRefused = true
+		StayUp.isRinging = true
+		StayUp.ringingAlarmId = ringing.id
+		runBlocking { UfgExactAlarms.setAgain(app) }
+
+		assertEquals(1, ordinaryRings())
+	}
+
+	@Test
+	fun aRowOnlyMarkedRingingIsSetAgain()
+	{
+		// gate 3: a process that died while it rang leaves the mark, and no ring
 		save(alarm(6, active = true))
 		save(alarm(8))
 		store.exactAlarmsRefused = true
 		runBlocking { UfgExactAlarms.setAgain(app) }
 
+		assertEquals(2, ordinaryRings())
+	}
+
+	@Test
+	fun aOnceOnlyRowLeftRingingIsDismissedAndNotSetForTomorrow()
+	{
+		// gate 3: its ring had started, and died with the app
+		val once = save(alarm(6, active = true).apply {
+			days = EnumSet.noneOf(Day::class.java)
+			shouldRepeat = false
+			timeActive = 10 * 60_000L
+		})
+
+		store.exactAlarmsRefused = true
+		runBlocking { UfgExactAlarms.setAgain(app) }
+
+		val stored = requireNotNull(row(once.id))
+
+		assertFalse(stored.isEnabled)
+		assertFalse(stored.isActive)
+		assertEquals(0L, stored.timeActive)
+		assertEquals(0, ordinaryRings())
+		assertFalse(store.exactAlarmsRefused)
+	}
+
+	@Test
+	fun aRepeatingRowLeftRingingIsDismissedAndSetWithItsFullTime()
+	{
+		val repeating = save(alarm(6, active = true).apply { timeActive = 10 * 60_000L })
+
+		store.exactAlarmsRefused = true
+		runBlocking { UfgExactAlarms.setAgain(app) }
+
+		val stored = requireNotNull(row(repeating.id))
+
+		assertTrue(stored.isEnabled)
+		assertFalse(stored.isActive)
+		assertEquals(0L, stored.timeActive)
 		assertEquals(1, ordinaryRings())
+		assertEquals(0L, requireNotNull(scheduled().single().getAlarm()).timeActive)
+	}
+
+	@Test
+	fun whileARingIsInHandARowMarkedRingingIsLeftAlone()
+	{
+		// gate 3: the alarm the ring in hand displaced keeps its mark, so that
+		// it rings again once that ring is dismissed
+		val displaced = save(alarm(6, active = true).apply { timeActive = 5 * 60_000L })
+		val ringing = save(alarm(8, active = true))
+		val before = requireNotNull(row(displaced.id))
+
+		store.exactAlarmsRefused = true
+		StayUp.isRinging = true
+		StayUp.ringingAlarmId = ringing.id
+		runBlocking { UfgExactAlarms.setAgain(app) }
+
+		assertEquals(0, ordinaryRings())
+		assertEquals(before, row(displaced.id))
+		assertTrue(store.exactAlarmsRefused)
+	}
+
+	@Test
+	fun whileTheRingServiceHandsOnARowMarkedRingingIsLeftAlone()
+	{
+		// gate 3: a dismissal has cleared the ringing state and has yet to ring
+		// the alarm it displaced again. That alarm's row keeps its mark, or it
+		// would never ring again
+		val displaced = save(alarm(6, active = true).apply {
+			days = EnumSet.noneOf(Day::class.java)
+			shouldRepeat = false
+			timeActive = 5 * 60_000L
+		})
+		val before = requireNotNull(row(displaced.id))
+
+		store.exactAlarmsRefused = true
+		StayUp.ringServiceUp = true
+		runBlocking { UfgExactAlarms.setAgain(app) }
+
+		val stored = requireNotNull(row(displaced.id))
+
+		assertTrue(stored.isEnabled)
+		assertTrue(stored.isActive)
+		assertEquals(before, stored)
+		assertEquals(0, ordinaryRings())
+		assertTrue(store.exactAlarmsRefused)
 	}
 
 	@Test
@@ -299,6 +420,21 @@ class UfgEngineTest
 	}
 
 	@Test
+	fun aSecondRingAlwaysGetsItsFullTime()
+	{
+		// gate 3: a row may carry the time an earlier ring was charged
+		val alarm = save(alarm(6).apply { timeActive = 10 * 60_000L })
+
+		openWindow(alarm)
+		StayUp.onBoot(app, listOf(alarm))
+
+		val ring = scheduled().single { it.getBooleanExtra(StayUp.EXTRA_RERING, false) }
+
+		assertEquals(0L, requireNotNull(ring.getAlarm()).timeActive)
+		assertEquals(10 * 60_000L, alarm.timeActive)
+	}
+
+	@Test
 	fun aRefusedSecondRingDoesNotKeepTheNudgeFromBeingSet()
 	{
 		val alarm = save(alarm(6))
@@ -310,6 +446,34 @@ class UfgEngineTest
 		assertEquals(1, nudges())
 		assertEquals(StayUpLateLine.NONE, StayUpLogic.lateLine(window, StayUp.secondRing))
 		assertTrue(store.exactAlarmsRefused)
+	}
+
+	// ------------------------------------------------------------ the window's typing mark
+
+	@Test
+	fun aDismissalOpensItsWindowWithoutAnotherRingsTyping()
+	{
+		// gate 3: the shared mark may be another ring's by the time the window opens
+		val alarm = save(alarm(6))
+
+		store.config = StayUpConfig(insideHash = inside, outsideHash = outside)
+		StayUp.typedStop = true
+		StayUp.onAlarmDismissed(app, alarm, false, StayUpGate.INSIDE, 0L)
+
+		assertTrue(store.window.isOpen)
+		assertFalse(store.window.typed)
+	}
+
+	@Test
+	fun aDismissalByTypingOpensItsWindowAsTyped()
+	{
+		val alarm = save(alarm(6))
+
+		store.config = StayUpConfig(insideHash = inside, outsideHash = outside)
+		StayUp.onAlarmDismissed(app, alarm, false, StayUpGate.INSIDE, 0L, typed = true)
+
+		assertTrue(store.window.isOpen)
+		assertTrue(store.window.typed)
 	}
 
 	// ------------------------------------------------------------ notifications

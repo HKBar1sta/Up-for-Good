@@ -722,6 +722,7 @@
 	<string name="ufg_undo_same_id">The habits have changed since, so this one could not go back.</string>
 	<string name="ufg_undo_has_code">This habit has a code again, so the earlier one stays out.</string>
 	<string name="ufg_undo_new_draft">A new code was made for this habit since, so the earlier one stays out.</string>
+	<string name="ufg_undo_not_stored">The phone could not store it just now, so it could not go back.</string>
 
 	<!-- Notifications -->
 	<string name="ufg_channel_window">Stay-up window</string>

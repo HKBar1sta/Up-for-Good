@@ -175,8 +175,11 @@ enum class UfgGuideStop
 	/** The inside code. */
 	INSIDE_CODE,
 
-	/** A typed sentence, until an inside code is paired. */
-	SENTENCE
+	/** A typed sentence, until an inside code is paired; the window still opens. */
+	SENTENCE,
+
+	/** A typed sentence, and no window opens: the outside code is not paired. */
+	NO_OUTSIDE
 
 }
 
@@ -342,9 +345,25 @@ object UfgMainLogic
 		}
 	}
 
-	/** What the guide's fourth step says stops its alarm: what is really paired. */
-	fun guideStop(insidePaired: Boolean): UfgGuideStop =
-		if (insidePaired) UfgGuideStop.INSIDE_CODE else UfgGuideStop.SENTENCE
+	/**
+	 * What the guide's fourth step says stops its alarm: what its first ring
+	 * will really ask for, by the engine's own rule.
+	 */
+	fun guideStop(config: StayUpConfig): UfgGuideStop =
+		when (StayUpLogic.gate(config, StayUpWindow(), isReRing = false))
+		{
+			StayUpGate.INSIDE -> UfgGuideStop.INSIDE_CODE
+			StayUpGate.INSIDE_OPEN -> UfgGuideStop.SENTENCE
+			StayUpGate.NONE, StayUpGate.OUTSIDE -> UfgGuideStop.NO_OUTSIDE
+		}
+
+	/**
+	 * Whether the main screen finds the phone set up already (0.4.0): an
+	 * alarm, a code, a habit or a diary. Once seen, the guide is not opened by
+	 * itself again, even if everything is removed later.
+	 */
+	fun setUpAlready(alarms: Int, codePaired: Boolean, habits: Int, hasDiary: Boolean): Boolean =
+		(alarms > 0) || codePaired || (habits > 0) || hasDiary
 
 	/**
 	 * Whether the door opening moves (0.4.0): not with the phone's animations

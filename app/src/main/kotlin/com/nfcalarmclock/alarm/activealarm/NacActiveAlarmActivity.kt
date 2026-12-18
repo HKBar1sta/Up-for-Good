@@ -14,9 +14,11 @@ import android.os.Handler
 import android.os.IBinder
 import android.view.Window
 import android.view.WindowManager
+import android.widget.EditText
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.annotation.OptIn
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
@@ -39,7 +41,7 @@ import com.nfcalarmclock.stayup.StayUp
 import com.nfcalarmclock.stayup.StayUpGate
 import com.nfcalarmclock.stayup.StayUpRingLayoutHandler
 import com.nfcalarmclock.stayup.StayUpScanActivity
-import com.nfcalarmclock.stayup.showNotTodayDialog
+import com.nfcalarmclock.stayup.StayUpRingPrompt
 import com.nfcalarmclock.stayup.ufgEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.nfcalarmclock.system.NacBundle
@@ -197,6 +199,15 @@ class NacActiveAlarmActivity
 	 * an old result cannot stop a newer ring.
 	 */
 	private var stayUpScanFor: Long = 0
+
+	/**
+	 * Up for Good 0.4.0: the typing prompt last opened on this screen, and the
+	 * prompt itself, kept so that one still open when the screen is made
+	 * again (turned, or switched between light and dark) is opened again for
+	 * the same ring, with what was typed (gate 3).
+	 */
+	private var stayUpPrompt: StayUpRingPrompt? = null
+	private var stayUpPromptDialog: AlertDialog? = null
 
 	/**
 	 * Up for Good: the code scanner. When it comes back with the right code,
@@ -366,6 +377,10 @@ class NacActiveAlarmActivity
 		requestWindowFeature(Window.FEATURE_NO_TITLE)
 		setupAlarmScreen()
 		setupScreenOn()
+
+		// Up for Good 0.4.0: a typing prompt that was open, if the screen was
+		// made again (gate 3)
+		reopenStayUpPrompt(savedInstanceState)
 		onBackPressedDispatcher.addCallback(this, onBackPressedCallback)
 
 		// Register device unlocked receiver
@@ -522,6 +537,45 @@ class NacActiveAlarmActivity
 		// started for, even if this screen is made again meanwhile
 		outState.putString(STATE_STAY_UP_SCAN_MODE, stayUpScanMode)
 		outState.putLong(STATE_STAY_UP_SCAN_FOR, stayUpScanFor)
+
+		// Up for Good 0.4.0: likewise a typing prompt still open, with what
+		// was typed (gate 3)
+		val prompt = stayUpPrompt
+
+		if ((prompt != null) && (stayUpPromptDialog?.isShowing == true))
+		{
+			val typed = stayUpPromptDialog?.findViewById<EditText>(R.id.ufg_typing_field)?.text?.toString() ?: ""
+
+			outState.putString(STATE_STAY_UP_PROMPT_KIND, prompt.kind.name)
+			outState.putLong(STATE_STAY_UP_PROMPT_ALARM, prompt.alarmId)
+			outState.putLong(STATE_STAY_UP_PROMPT_FOR, prompt.ringFor)
+			outState.putString(STATE_STAY_UP_PROMPT_WORDS, prompt.words)
+			outState.putString(STATE_STAY_UP_PROMPT_TYPED, typed)
+		}
+	}
+
+	/**
+	 * Up for Good 0.4.0: open again the typing prompt that was open when the
+	 * screen was made again, only if the ring it was opened for is still the
+	 * one in hand (gate 3).
+	 */
+	private fun reopenStayUpPrompt(savedInstanceState: Bundle?)
+	{
+		val kindName = savedInstanceState?.getString(STATE_STAY_UP_PROMPT_KIND) ?: return
+		val kind = StayUpRingPrompt.Kind.entries.firstOrNull { it.name == kindName } ?: return
+		val prompt = StayUpRingPrompt(kind,
+			alarmId = savedInstanceState.getLong(STATE_STAY_UP_PROMPT_ALARM),
+			ringFor = savedInstanceState.getLong(STATE_STAY_UP_PROMPT_FOR),
+			words = savedInstanceState.getString(STATE_STAY_UP_PROMPT_WORDS) ?: "")
+
+		if (isFinishing || !prompt.isFor(StayUp.isRinging, StayUp.ringingAlarmId, StayUp.reRingWindow))
+		{
+			NacLog.i("Up for Good: a typing prompt was open for a ring no longer in hand. Not opened again")
+			return
+		}
+
+		(layoutHandler as? StayUpRingLayoutHandler)?.showPrompt(prompt,
+			typed = savedInstanceState.getString(STATE_STAY_UP_PROMPT_TYPED) ?: "")
 	}
 
 
@@ -633,14 +687,15 @@ class NacActiveAlarmActivity
 				NacActiveAlarmService.dismissAlarmServiceWithCode(this, alarm,
 					outside = false, notToday = false, window = StayUp.reRingWindow, typed = true)
 			},
-			onNotToday = {
-				// Up for Good 0.4.0: the ring "not today" was opened for
-				val notTodayFor = StayUp.reRingWindow
-
-				showNotTodayDialog(this) {
-					NacActiveAlarmService.dismissAlarmServiceWithCode(this, alarm,
-						outside = true, notToday = true, window = notTodayFor)
-				}
+			onNotToday = { notTodayFor ->
+				// Up for Good 0.4.0: the ring "not today" was opened for (gate
+				// 3: kept with the prompt if the screen is made again)
+				NacActiveAlarmService.dismissAlarmServiceWithCode(this, alarm,
+					outside = true, notToday = true, window = notTodayFor)
+			},
+			onPromptShown = { prompt, dialog ->
+				stayUpPrompt = prompt
+				stayUpPromptDialog = dialog
 			})
 	}
 
@@ -828,6 +883,16 @@ class NacActiveAlarmActivity
 		 */
 		private const val STATE_STAY_UP_SCAN_MODE = "stay_up_scan_mode"
 		private const val STATE_STAY_UP_SCAN_FOR = "stay_up_scan_for"
+
+		/**
+		 * Up for Good 0.4.0: keys of a typing prompt still open, kept when the
+		 * screen is made again (gate 3).
+		 */
+		private const val STATE_STAY_UP_PROMPT_KIND = "stay_up_prompt_kind"
+		private const val STATE_STAY_UP_PROMPT_ALARM = "stay_up_prompt_alarm"
+		private const val STATE_STAY_UP_PROMPT_FOR = "stay_up_prompt_for"
+		private const val STATE_STAY_UP_PROMPT_WORDS = "stay_up_prompt_words"
+		private const val STATE_STAY_UP_PROMPT_TYPED = "stay_up_prompt_typed"
 
 		/**
 		 * Create an intent that will be used to start the Alarm activity.

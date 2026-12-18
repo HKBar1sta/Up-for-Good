@@ -690,7 +690,7 @@ class UfgScreensTest
 
 			ufgEdgeToEdge(activity)
 			activity.setContentView(R.layout.ufg_ring)
-			StayUpRingLayoutHandler(activity, alarms[0], listener, gate, {}, {}, {}).setup(activity)
+			StayUpRingLayoutHandler(activity, alarms[0], listener, gate, {}, {}, {}, { _, _ -> }).setup(activity)
 			settle()
 
 			return activity

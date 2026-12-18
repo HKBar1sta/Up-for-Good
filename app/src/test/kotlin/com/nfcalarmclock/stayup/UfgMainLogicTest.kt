@@ -352,8 +352,25 @@ class UfgMainLogicTest
 	@Test
 	fun theFirstAlarmSaysWhatReallyStopsIt()
 	{
-		assertEquals(UfgGuideStop.INSIDE_CODE, UfgMainLogic.guideStop(insidePaired = true))
-		assertEquals(UfgGuideStop.SENTENCE, UfgMainLogic.guideStop(insidePaired = false))
+		val inside = StayUpLogic.hash("inside")
+		val outside = StayUpLogic.hash("outside")
+
+		assertEquals(UfgGuideStop.INSIDE_CODE, UfgMainLogic.guideStop(StayUpConfig(insideHash = inside, outsideHash = outside)))
+		assertEquals(UfgGuideStop.SENTENCE, UfgMainLogic.guideStop(StayUpConfig(outsideHash = outside)))
+
+		// gate 3: with the inside code alone the ring asks for a sentence and no window opens
+		assertEquals(UfgGuideStop.NO_OUTSIDE, UfgMainLogic.guideStop(StayUpConfig(insideHash = inside)))
+		assertEquals(UfgGuideStop.NO_OUTSIDE, UfgMainLogic.guideStop(StayUpConfig()))
+	}
+
+	@Test
+	fun aPhoneWithAnythingSetUpIsFoundSetUp()
+	{
+		assertFalse(UfgMainLogic.setUpAlready(alarms = 0, codePaired = false, habits = 0, hasDiary = false))
+		assertTrue(UfgMainLogic.setUpAlready(alarms = 1, codePaired = false, habits = 0, hasDiary = false))
+		assertTrue(UfgMainLogic.setUpAlready(alarms = 0, codePaired = true, habits = 0, hasDiary = false))
+		assertTrue(UfgMainLogic.setUpAlready(alarms = 0, codePaired = false, habits = 1, hasDiary = false))
+		assertTrue(UfgMainLogic.setUpAlready(alarms = 0, codePaired = false, habits = 0, hasDiary = true))
 	}
 
 	@Test

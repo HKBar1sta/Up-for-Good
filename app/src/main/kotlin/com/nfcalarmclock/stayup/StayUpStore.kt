@@ -381,10 +381,24 @@ class StayUpStore(context: Context)
 			val before = habits
 			val index = before.indexOfFirst { it.id == id }
 			val draft = habitDraft(id)
-			val refusal = changeHabits { StayUpHabitLogic.remove(it, id) }
 
-			setHabitDraft(id, "")
-			return if ((refusal == null) && (index >= 0)) RemovedHabit(before[index], index, draft) else null
+			// The list and the draft in one write, so that neither is left
+			// without the other
+			val stored = try
+			{
+				val result = StayUpHabitLogic.remove(before, id)
+
+				result.isOk && prefs.edit()
+					.putString(KEY_HABITS, StayUpHabitLogic.encodeHabits(result.habits))
+					.remove(KEY_DRAFT_HABIT + id)
+					.commit()
+			}
+			catch (_: Exception)
+			{
+				false
+			}
+
+			return if (stored && (index >= 0)) RemovedHabit(before[index], index, draft) else null
 		}
 	}
 
@@ -400,13 +414,18 @@ class StayUpStore(context: Context)
 		{
 			val result = StayUpHabitLogic.restore(habits, removed, config, morning)
 
-			if (result.refusal == null)
+			if (result.refusal != null)
 			{
-				prefs.edit().putString(KEY_HABITS, StayUpHabitLogic.encodeHabits(result.habits)).commit()
-				setHabitDraft(removed.habit.id, removed.draft)
+				return result.refusal
 			}
 
-			return result.refusal
+			// The list and the draft in one write
+			val edit = prefs.edit().putString(KEY_HABITS, StayUpHabitLogic.encodeHabits(result.habits))
+			val key = KEY_DRAFT_HABIT + removed.habit.id
+
+			if (removed.draft.isEmpty()) edit.remove(key) else edit.putString(key, removed.draft)
+
+			return if (edit.commit()) null else StayUpUndoRefusal.NOT_STORED
 		}
 	}
 

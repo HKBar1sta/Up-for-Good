@@ -222,11 +222,21 @@ class UfgMainActivity
 	private fun openGuide(alarmCount: Int)
 	{
 		val config = store.config
+		val codePaired = StayUpSlot.entries.any { config.hash(it).isNotEmpty() }
+
+		// A phone found set up is never offered the guide by itself again, so
+		// that removing its last alarm later does not bring the guide up
+		if (!store.guideDone && UfgMainLogic.setUpAlready(alarmCount, codePaired, store.habits.size, store.hasDiary))
+		{
+			store.guideDone = true
+			return
+		}
+
 		val shows = UfgMainLogic.showsGuide(
 			done = store.guideDone,
 			openedHere = guideOpened,
 			alarms = alarmCount,
-			codePaired = StayUpSlot.entries.any { config.hash(it).isNotEmpty() },
+			codePaired = codePaired,
 			habits = store.habits.size,
 			hasDiary = store.hasDiary,
 			ringing = StayUp.isRinging,

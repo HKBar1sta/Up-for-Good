@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nfcalarmclock.alarm.db.NacAlarm
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -27,6 +28,14 @@ class NacAlarmViewModel @Inject constructor(
 	 * Live data list of all alarms.
 	 */
 	val allAlarms: LiveData<List<NacAlarm>> = alarmRepository.allAlarms
+
+	/**
+	 * Up for Good 0.4.0: the save of a new alarm made on the editor, under way
+	 * or done, giving the ID it was stored under, or 0 if it was not. Kept
+	 * here so that an editor made again while it runs waits for it, and does
+	 * not offer "Save" a second time (gate 3).
+	 */
+	var ufgNewAlarmSave: Deferred<Long>? = null
 
 	/**
 	 * List of alarm IDs corresponding to alarm cards that are expanded.

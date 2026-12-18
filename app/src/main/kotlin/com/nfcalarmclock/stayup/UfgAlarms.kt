@@ -126,6 +126,10 @@ object UfgAlarms
 		alarm.hour = hour
 		alarm.days = days
 		alarm.shouldVibrate = true
+
+		// With no day chosen it rings once: the default preference would
+		// otherwise make it repeat, and normalise would then give it every day
+		alarm.shouldRepeat = days.isNotEmpty()
 		normalise(alarm)
 
 		// An alarm with no sound would ring silently

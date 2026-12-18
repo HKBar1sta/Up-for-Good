@@ -22,6 +22,7 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
 import com.google.android.material.timepicker.MaterialTimePicker
 import com.google.android.material.timepicker.TimeFormat
 import com.nfcalarmclock.R
@@ -31,8 +32,10 @@ import com.nfcalarmclock.log.NacLog
 import com.nfcalarmclock.system.NacCalendar.Day
 import com.nfcalarmclock.system.scheduler.NacScheduler
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -98,6 +101,17 @@ class UfgAlarmActivity
 		val id = intent.getLongExtra(EXTRA_ID, 0)
 
 		isNew = (id == 0L)
+
+		// Up for Good 0.4.0: a new alarm's save begun before this screen was
+		// made again is waited for, not offered again (gate 3)
+		val saving = if (isNew) alarmViewModel.ufgNewAlarmSave else null
+
+		if (saving != null)
+		{
+			isSaving = true
+			finishWhenSaved(saving)
+		}
+
 		ufgBackKey(this, R.id.ufg_alarm_back)
 		setUpDoor()
 		findViewById<View>(R.id.ufg_alarm_delete).visibility = if (isNew) View.GONE else View.VISIBLE
@@ -402,43 +416,78 @@ class UfgAlarmActivity
 
 		val context = applicationContext
 		val repository = alarmViewModel.alarmRepository
-		val wasNew = isNew
 		val name = findViewById<EditText>(R.id.ufg_alarm_name).text.toString().trim()
 
+		// A new alarm is stored and scheduled as the first-run guide's is
+		// (0.4.0): on, and started afresh from the time on this screen
+		// Up for Good 0.4.0: in the view model's scope, where an editor made
+		// again while it runs finds it (gate 3)
+		if (isNew)
+		{
+			val store = store
+			val minutes = minutes
+
+			alarm.name = name
+
+			val saving = alarmViewModel.viewModelScope.async {
+				if (UfgAlarms.addNew(context, repository, store, alarm, minutes)) alarm.id else 0L
+			}
+
+			alarmViewModel.ufgNewAlarmSave = saving
+			finishWhenSaved(saving)
+			return
+		}
+
 		lifecycleScope.launch {
-			// A new alarm is stored and scheduled as the first-run guide's is
-			// (0.4.0): on, and started afresh from the time on this screen
-			val ok = if (wasNew)
-			{
-				alarm.name = name
-				UfgAlarms.addNew(context, repository, store, alarm, minutes)
-			}
-			else
-			{
-				// What is in the database now, not what this screen loaded: the
-				// alarm may have rung, or been switched off, since
-				val target = current(alarm)
+			// What is in the database now, not what this screen loaded: the
+			// alarm may have rung, or been switched off, since
+			val target = current(alarm)
 
-				if (target == null)
-				{
-					isSaving = false
-					return@launch
-				}
-
-				saveChanged(target, alarm, name)
+			if (target == null)
+			{
+				isSaving = false
+				return@launch
 			}
 
-			if (ok)
+			if (saveChanged(target, alarm, name))
 			{
 				finish()
 			}
 			else
 			{
-				NacLog.e("Up for Good: the alarm could not be saved")
-				isSaving = false
-				Toast.makeText(context, R.string.ufg_alarm_not_saved, Toast.LENGTH_LONG).show()
+				notSaved()
 			}
 		}
+	}
+
+	/**
+	 * Up for Good 0.4.0: close once the new alarm is stored, or say that it
+	 * could not be and offer "Save" again (gate 3).
+	 */
+	private fun finishWhenSaved(saving: Deferred<Long>)
+	{
+		lifecycleScope.launch {
+			if (saving.await() > 0L)
+			{
+				finish()
+				return@launch
+			}
+
+			if (alarmViewModel.ufgNewAlarmSave === saving)
+			{
+				alarmViewModel.ufgNewAlarmSave = null
+			}
+
+			notSaved()
+		}
+	}
+
+	/** The alarm could not be stored: say so, and offer "Save" again. */
+	private fun notSaved()
+	{
+		NacLog.e("Up for Good: the alarm could not be saved")
+		isSaving = false
+		Toast.makeText(applicationContext, R.string.ufg_alarm_not_saved, Toast.LENGTH_LONG).show()
 	}
 
 	/**

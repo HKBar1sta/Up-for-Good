@@ -683,7 +683,10 @@ enum class StayUpUndoRefusal
 	HAS_CODE,
 
 	/** A new code has been made for the habit since. */
-	NEW_DRAFT
+	NEW_DRAFT,
+
+	/** The phone did not store it. */
+	NOT_STORED
 
 }
 

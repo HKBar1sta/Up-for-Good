@@ -189,6 +189,8 @@ fun ufgTime(context: Context, hour: Int, minute: Int): String
  *
  * @param lead What the sentence is for, said before it.
  * @param after A line after the sentence, or null.
+ * @param typed 0.4.0: what was typed before the screen was made again.
+ * @return 0.4.0: the prompt, so that the screen can keep it.
  */
 fun showSentenceDialog(
 	activity: Activity,
@@ -197,13 +199,20 @@ fun showSentenceDialog(
 	after: Int?,
 	sentenceId: Int,
 	confirm: Int,
-	onConfirmed: () -> Unit)
+	onConfirmed: () -> Unit,
+	typed: String = ""): AlertDialog
 {
-	showSentenceDialog(activity, title, lead, after, activity.getString(sentenceId), confirm, onConfirmed)
+	return showSentenceDialog(activity, title, lead, after, activity.getString(sentenceId), confirm, onConfirmed,
+		typed = typed)
 }
 
 /**
  * Ask the person to type a few words that are different every time.
+ *
+ * @param words 0.4.0: the words to type; fresh ones unless a prompt is
+ *              opened again after its screen was made again.
+ * @param typed 0.4.0: what was typed before the screen was made again.
+ * @return 0.4.0: the prompt, so that the screen can keep it.
  */
 fun showWordsDialog(
 	activity: Activity,
@@ -211,10 +220,12 @@ fun showWordsDialog(
 	lead: Int,
 	after: Int?,
 	confirm: Int,
-	onConfirmed: () -> Unit)
+	words: String = StayUpLogic.freshWords(),
+	typed: String = "",
+	onConfirmed: () -> Unit): AlertDialog
 {
-	showSentenceDialog(activity, title, lead, after, StayUpLogic.freshWords(), confirm, onConfirmed,
-		isWords = true)
+	return showSentenceDialog(activity, title, lead, after, words, confirm, onConfirmed,
+		isWords = true, typed = typed)
 }
 
 /**
@@ -222,6 +233,9 @@ fun showWordsDialog(
  * AlertDialog). Its key is unavailable until what is typed matches, a line
  * under the field says so in words, and the match is checked again when the
  * key is pressed.
+ *
+ * @param typed 0.4.0: what was typed before the screen was made again.
+ * @return 0.4.0: the prompt, so that the screen can keep it.
  */
 fun showSentenceDialog(
 	activity: Activity,
@@ -231,7 +245,8 @@ fun showSentenceDialog(
 	sentence: String,
 	confirm: Int,
 	onConfirmed: () -> Unit,
-	isWords: Boolean = false)
+	isWords: Boolean = false,
+	typed: String = ""): AlertDialog
 {
 	val view = activity.layoutInflater.inflate(R.layout.ufg_typing_sheet, null)
 	val input = view.findViewById<EditText>(R.id.ufg_typing_field)
@@ -283,6 +298,13 @@ fun showSentenceDialog(
 		override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
 	})
 
+	// Opened again with what was typed, and the key and its line to match
+	if (typed.isNotEmpty())
+	{
+		input.setText(typed)
+		input.setSelection(input.text.length)
+	}
+
 	// In front of the room: the raised tone, square, flat, the width of the
 	// screen at its foot; the keyboard's room is taken from its own window, so
 	// the keys stay in view and the words above them scroll
@@ -300,6 +322,8 @@ fun showSentenceDialog(
 	dialog.show()
 	dialog.window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
 		android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+
+	return dialog
 }
 
 /** How far the room behind a typing prompt is dimmed (the scrim, DESIGN.md, section 3). */
@@ -307,16 +331,20 @@ private const val TYPING_DIM = 0.46f
 
 /**
  * "Not today": no penalty, the morning is written in the diary as such.
+ *
+ * @param typed 0.4.0: what was typed before the screen was made again.
+ * @return 0.4.0: the prompt, so that the screen can keep it.
  */
 fun showNotTodayDialog(
 	activity: Activity,
 	title: Int = R.string.ufg_not_today,
 	lead: Int = R.string.ufg_not_today_lead,
 	after: Int = R.string.ufg_not_today_after,
-	onConfirmed: () -> Unit)
+	typed: String = "",
+	onConfirmed: () -> Unit): AlertDialog
 {
-	showSentenceDialog(activity, title, lead, after, R.string.ufg_not_today_sentence,
-		R.string.ufg_not_today_confirm, onConfirmed)
+	return showSentenceDialog(activity, title, lead, after, R.string.ufg_not_today_sentence,
+		R.string.ufg_not_today_confirm, onConfirmed, typed = typed)
 }
 
 /**

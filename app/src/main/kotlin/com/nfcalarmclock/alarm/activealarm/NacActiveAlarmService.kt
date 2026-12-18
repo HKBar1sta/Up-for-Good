@@ -29,6 +29,8 @@ import com.nfcalarmclock.stayup.StayUpLogic
 import com.nfcalarmclock.stayup.StayUpOutcome
 import com.nfcalarmclock.stayup.StayUpSecondRingCheck
 import com.nfcalarmclock.stayup.StayUpStore
+import com.nfcalarmclock.stayup.UfgAlarmRow
+import com.nfcalarmclock.stayup.UfgAlarmRows
 import com.nfcalarmclock.statistics.NacAlarmStatisticRepository
 import com.nfcalarmclock.system.NacLifecycleService
 import com.nfcalarmclock.system.addAlarm
@@ -41,6 +43,7 @@ import com.nfcalarmclock.view.toast
 import com.nfcalarmclock.widget.refreshAllWidgets
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -152,6 +155,14 @@ class NacActiveAlarmService
 	 */
 	private var isStayUpQuietStop: Boolean = false
 
+	/**
+	 * Up for Good 0.4.0: which ring is in hand, raised each time one starts
+	 * (gate 3). A dismissal that the next ring has overtaken still does its
+	 * own bookkeeping, but leaves the ringing state and the service to that
+	 * ring.
+	 */
+	private var ringSession: Int = 0
+
 	fun attemptSnooze()
 	{
 		// Up for Good: no snooze while the two codes are in use
@@ -221,6 +232,13 @@ class NacActiveAlarmService
 		viaOutside: Boolean = false,
 		stayUpOutcome: StayUpOutcome? = null)
 	{
+		// Up for Good 0.4.0: whether this request came from typing, taken once
+		// and cleared at once, whether the request goes through or not: the
+		// window this dismissal opens is given this value, and no other
+		// dismissal can read it (gate 3)
+		val typedStop = StayUp.typedStop
+		StayUp.typedStop = false
+
 		// Up for Good: one dismissal at a time
 		if (isDismissing)
 		{
@@ -244,6 +262,19 @@ class NacActiveAlarmService
 			return
 		}
 
+		// Up for Good 0.4.0: the ring this dismissal is for, taken once. Another
+		// alarm may start while the database is written, and replace the
+		// service's alarm (gate 3)
+		val dismissed = alarm
+
+		if (dismissed == null)
+		{
+			NacLog.e("Up for Good: no alarm to dismiss")
+			return
+		}
+
+		val session = ringSession
+
 		isDismissing = true
 
 		// Up for Good: the ring for a window that ran out. The alarm's own
@@ -253,14 +284,24 @@ class NacActiveAlarmService
 		{
 			lifecycleScope.launch {
 				NacLog.i("Up for Good: dismissing the ring for a missed window")
-				StayUp.isRinging = false; StayUp.ringingAlarmId = 0; StayUp.ringingSince = 0
-				StayUp.reRingWindow = 0
-				StayUp.onAlarmDismissed(this@NacActiveAlarmService, alarm!!, wasMissed,
-					stayUpGate, stayUpReRing, stayUpOutcome)
-				restartOtherActiveAlarmOrStop(R.string.message_alarm_dismiss)
+
+				if (session == ringSession)
+				{
+					StayUp.isRinging = false; StayUp.ringingAlarmId = 0; StayUp.ringingSince = 0
+					StayUp.reRingWindow = 0
+				}
+
+				StayUp.onAlarmDismissed(this@NacActiveAlarmService, dismissed, wasMissed,
+					stayUpGate, stayUpReRing, stayUpOutcome, typed = typedStop)
+				restartOtherActiveAlarmOrStop(R.string.message_alarm_dismiss, session)
 			}
 			return
 		}
+
+		// Up for Good 0.4.0: a second ring this ring took over belongs to this
+		// dismissal, not to a ring that starts meanwhile
+		val displaced = stayUpDisplacedReRing
+		stayUpDisplacedReRing = 0
 
 		// Update the alarm
 		lifecycleScope.launch {
@@ -268,36 +309,37 @@ class NacActiveAlarmService
 			NacLog.i("Dismissing active alarm service")
 
 			// Dismiss the alarm
-			alarm!!.dismiss()
+			dismissed.dismiss()
 
 			// Check if the alarm missed and had to be dismissed via auto
 			// dismiss
 			if (wasMissed)
 			{
 				// Write the missed alarm to the statistics table
-				statisticRepository.insertMissed(alarm)
+				statisticRepository.insertMissed(dismissed)
 			}
 			// Alarm was dismissed normally
 			else
 			{
 				// Write the dismissed alarm to the statistics table (used NFC)
-				statisticRepository.insertDismissed(alarm, usedNfc)
+				statisticRepository.insertDismissed(dismissed, usedNfc)
 			}
 
 			// Delete the alarm after it is dismissed and cancel any subsequent alarms.
 			// This will also write to the stats table
-			if (alarm!!.shouldDeleteAfterDismissed)
+			if (dismissed.shouldDeleteAfterDismissed)
 			{
 				NacLog.i("Deleting active alarm after dismiss")
-				alarmRepository.delete(alarm!!)
-				statisticRepository.insertDeleted(alarm)
-				NacScheduler.cancel(this@NacActiveAlarmService, alarm!!)
+				alarmRepository.delete(dismissed)
+				statisticRepository.insertDeleted(dismissed)
+				NacScheduler.cancel(this@NacActiveAlarmService, dismissed)
 			}
 			// Update and reschedule the alarm
+			// Up for Good 0.4.0: unless it was deleted or switched off while it
+			// rang (gate 3)
 			else
 			{
-				alarmRepository.update(alarm!!)
-				NacScheduler.update(this@NacActiveAlarmService, alarm!!)
+				storeAfterDismissal(dismissed)
 			}
 
 			// Save the next alarm
@@ -305,16 +347,19 @@ class NacActiveAlarmService
 
 			// Up for Good: open the stay-up window. This alarm is no longer
 			// ringing, so the window's screen may show
-			StayUp.isRinging = false; StayUp.ringingAlarmId = 0; StayUp.ringingSince = 0
-			StayUp.onAlarmDismissed(this@NacActiveAlarmService, alarm!!, wasMissed,
-				stayUpGate, stayUpReRing, stayUpOutcome)
+			// Up for Good 0.4.0: the ringing state is the next ring's, if one
+			// has started meanwhile (gate 3)
+			if (session == ringSession)
+			{
+				StayUp.isRinging = false; StayUp.ringingAlarmId = 0; StayUp.ringingSince = 0
+			}
+
+			StayUp.onAlarmDismissed(this@NacActiveAlarmService, dismissed, wasMissed,
+				stayUpGate, stayUpReRing, stayUpOutcome, typed = typedStop)
 
 			// Up for Good 0.4.0: this alarm took over a second ring and used it
 			// up. Set that ring again if its window is still open (a window this
 			// dismissal has just opened is another one, and is not touched)
-			val displaced = stayUpDisplacedReRing
-			stayUpDisplacedReRing = 0
-
 			if (displaced != 0L)
 			{
 				StayUp.ringAgain(this@NacActiveAlarmService, displaced,
@@ -325,7 +370,7 @@ class NacActiveAlarmService
 			sharedPreferences.wasNfcJustScannedToDismiss = usedNfc
 
 			// Clear the dismiss early notification
-			NacDismissEarlyService.stopService(this@NacActiveAlarmService, alarm)
+			NacDismissEarlyService.stopService(this@NacActiveAlarmService, dismissed)
 
 			// Disable the NFC just scanned flag (after a delay)
 			if (usedNfc)
@@ -334,7 +379,7 @@ class NacActiveAlarmService
 			}
 
 			// Restart any other active alarm or stop the service
-			restartOtherActiveAlarmOrStop(R.string.message_alarm_dismiss)
+			restartOtherActiveAlarmOrStop(R.string.message_alarm_dismiss, session)
 
 			// Refresh widgets
 			val userManager = getSystemService(USER_SERVICE) as UserManager
@@ -417,6 +462,9 @@ class NacActiveAlarmService
 		NacLog.i("Destroying the active alarm service")
 		StayUp.isRinging = false; StayUp.ringingAlarmId = 0; StayUp.ringingSince = 0
 		StayUp.reRingWindow = 0
+		// Up for Good 0.4.0: no ring in hand any more, nor one to hand on to
+		// (gate 3)
+		StayUp.ringServiceUp = false
 
 		// Disable the activity alias so that tapping an NFC tag will not do anything
 		disableActivityAlias(this)
@@ -434,11 +482,24 @@ class NacActiveAlarmService
 		NacActiveAlarmActivity.stopAlarmActivity(this)
 
 		// Set the alarm as not active and update the alarm
+		// Up for Good 0.4.0: in the row as it stands, never by writing the
+		// ringing copy back: after a dismissal that copy would undo an edit or
+		// a switch-off made while the alarm rang, which the dismissal kept
+		// (gate 3). NonCancellable: this scope is cancelled as the service
+		// goes, and a transaction cancelled part way is undone
 		lifecycleScope.launch {
-			if (alarm != null)
-			{
-				alarm!!.isActive = false
-				alarmRepository.update(alarm!!)
+			val stopped = alarm ?: return@launch
+
+			stopped.isActive = false
+
+			withContext(NonCancellable) {
+				if (UfgAlarmRows.markNotRinging(this@NacActiveAlarmService, stopped.id) == UfgAlarmRow.Unread)
+				{
+					// Room cannot be read: write the copy, as before. If that
+					// fails too, it was logged; the row is put right when the
+					// main screen next finds it marked with nothing ringing
+					UfgAlarmRows.fallbackWrite(stopped.id) { alarmRepository.update(stopped) }
+				}
 			}
 		}
 
@@ -648,12 +709,29 @@ class NacActiveAlarmService
 	/**
 	 * Restart any other active alarm that may be set, or show a toast and stop the
 	 * service.
+	 *
+	 * @param session Up for Good 0.4.0: the ring that was dismissed or snoozed.
+	 *                If another ring has started since, the service is that
+	 *                ring's, and nothing is done here (gate 3).
 	 */
-	private suspend fun restartOtherActiveAlarmOrStop(messageId: Int)
+	private suspend fun restartOtherActiveAlarmOrStop(messageId: Int, session: Int)
 	{
+		if (session != ringSession)
+		{
+			NacLog.i("Up for Good: another ring started during the dismissal. It keeps the service")
+			return
+		}
+
 		// Try and find an active alarm, ordered by the one that has been active the
 		// longest
 		val activeAlarm = alarmRepository.getActiveAlarm()
+
+		// Up for Good 0.4.0: likewise if one started while the database was asked
+		if (session != ringSession)
+		{
+			NacLog.i("Up for Good: another ring started during the dismissal. It keeps the service")
+			return
+		}
 
 		// Active alarm was found
 		if (activeAlarm != null)
@@ -667,10 +745,56 @@ class NacActiveAlarmService
 		else
 		{
 			// Show toast that the alarm was snoozed/dismissed and stop the service
-			withContext(Dispatchers.Main) {
-				NacLog.i("No other active alarms. Stopping service")
-				quickToast(this@NacActiveAlarmService, messageId)
-				stopThisService()
+			// Up for Good 0.4.0: at once, not in withContext(Dispatchers.Main).
+			// Both callers run in lifecycleScope, on Dispatchers.Main.immediate,
+			// so this is already the main thread; Dispatchers.Main is another
+			// dispatcher and would post the stop to the looper, and a start of
+			// the next ring could come in between the check above and the stop
+			// (gate 3). With nothing suspended from the check to here, no start
+			// can come between
+			NacLog.i("No other active alarms. Stopping service")
+			quickToast(this@NacActiveAlarmService, messageId)
+			stopThisService()
+		}
+	}
+
+	/**
+	 * Up for Good 0.4.0: store a dismissed alarm and set its next time (gate
+	 * 3). The row is dismissed as it stands now, in one transaction, and what
+	 * is set is that row: an edit, a switch-off or a delete made while the
+	 * alarm rang is kept, and the ringing copy is never written over it. One
+	 * deleted is not set again: that would make an alarm that rings every day
+	 * and that no screen lists.
+	 */
+	private suspend fun storeAfterDismissal(dismissed: NacAlarm)
+	{
+		when (val found = UfgAlarmRows.dismissRow(this, dismissed.id, onlyIfActive = false))
+		{
+			UfgAlarmRow.Gone ->
+			{
+				NacLog.i("Up for Good: alarm ${dismissed.id} was deleted while it rang. Not set again")
+				NacScheduler.cancel(this, dismissed)
+			}
+
+			// A row switched off is cancelled here, and not set
+			is UfgAlarmRow.Found -> NacScheduler.update(this, found.alarm)
+
+			// Room cannot be read: store and set the ringing copy, as before
+			UfgAlarmRow.Unread ->
+			{
+				when (UfgAlarmRows.fallbackWrite(dismissed.id) { alarmRepository.update(dismissed) })
+				{
+					// No row was written: the alarm was deleted
+					0 ->
+					{
+						NacLog.i("Up for Good: alarm ${dismissed.id} was deleted while it rang. Not set again")
+						NacScheduler.cancel(this, dismissed)
+					}
+
+					// Written; or still unwritable (null), and set all the same,
+					// so that a repeating alarm is not lost
+					else -> NacScheduler.update(this, dismissed)
+				}
 			}
 		}
 	}
@@ -753,7 +877,11 @@ class NacActiveAlarmService
 				return
 			}
 			// Update the active time of the current alarm
-			else
+			// Up for Good 0.4.0: not for a second ring, whose copy of the alarm
+			// was taken when the alarm was first stopped: written back, it would
+			// charge the alarm with the time the second ring rang. Nor for a
+			// ring that is being dismissed, whose dismissal stores it (gate 3)
+			else if (!isDismissing && !StayUp.isReRinging)
 			{
 				updateTimeActiveOfCurrentAlarm()
 			}
@@ -819,21 +947,26 @@ class NacActiveAlarmService
 	@UnstableApi
 	private fun snooze()
 	{
+		// Up for Good 0.4.0: the ring this is for, taken once, as for a
+		// dismissal (gate 3)
+		val snoozed = alarm ?: return
+		val session = ringSession
+
 		lifecycleScope.launch {
 
 			// Snooze the alarm and get the next time to run the alarm again
-			val cal = alarm!!.snooze()
+			val cal = snoozed.snooze()
 
 			// Update the time the alarm was active
-			alarm!!.timeActive += System.currentTimeMillis() - startTime
-			alarm!!.nextAlarmTimeMillis = cal.timeInMillis
+			snoozed.timeActive += System.currentTimeMillis() - startTime
+			snoozed.nextAlarmTimeMillis = cal.timeInMillis
 
-			NacLog.i("Snoozing the active alarm service: id=${alarm!!.id} | timeActive=${alarm!!.timeActive}")
+			NacLog.i("Snoozing the active alarm service: id=${snoozed.id} | timeActive=${snoozed.timeActive}")
 
 			// Update the alarm, write to the stats table, and reschedule the alarm
-			alarmRepository.update(alarm!!)
-			statisticRepository.insertSnoozed(alarm, alarm!!.snoozeDuration.toLong())
-			NacScheduler.update(this@NacActiveAlarmService, alarm!!, cal)
+			alarmRepository.update(snoozed)
+			statisticRepository.insertSnoozed(snoozed, snoozed.snoozeDuration.toLong())
+			NacScheduler.update(this@NacActiveAlarmService, snoozed, cal)
 
 			// Save the next alarm
 			saveNextAlarm(snoozeCal = cal)
@@ -842,7 +975,7 @@ class NacActiveAlarmService
 			sharedPreferences.shouldRefreshMainActivity = true
 
 			// Restart any other active alarm or stop the service
-			restartOtherActiveAlarmOrStop(R.string.message_alarm_snooze)
+			restartOtherActiveAlarmOrStop(R.string.message_alarm_snooze, session)
 
 			// Refresh widgets
 			val userManager = getSystemService(USER_SERVICE) as UserManager
@@ -892,6 +1025,9 @@ class NacActiveAlarmService
 
 		StayUp.isRinging = true
 		StayUp.ringingAlarmId = alarm!!.id
+		// Up for Good 0.4.0: until the service is destroyed, even while a
+		// dismissal hands it on to an alarm this ring displaced (gate 3)
+		StayUp.ringServiceUp = true
 		StayUp.ringingSince = android.os.SystemClock.elapsedRealtime()
 
 		// Up for Good: an alarm whose sound cannot be read at least vibrates
@@ -902,6 +1038,9 @@ class NacActiveAlarmService
 		// Up for Good 0.4.0: a second ring only from the identity accepted
 		StayUp.reRingWindow = stayUpReRing
 		isDismissing = false
+
+		// Up for Good 0.4.0: a new ring in hand (gate 3)
+		ringSession++
 
 		// Acquire the wakelock
 		wakeLock = acquireWakeLock(alarm!!.autoDismissTime, WAKELOCK_TAG)
@@ -921,13 +1060,37 @@ class NacActiveAlarmService
 		// Set the active flag and reset the skip flag, then update the alarm
 		// Up for Good: the ring for a window that ran out carries a copy of the
 		// alarm from when it was first stopped. Do not write that copy back
-		lifecycleScope.launch {
-			if (!StayUp.isReRinging)
-			{
-				alarm!!.isActive = true
-				alarm!!.shouldSkipNextAlarm = false
+		// Up for Good 0.4.0: nor switch on a row switched off since this
+		// delivery set out, nor write a row deleted since, nor undo an edit:
+		// the row as it stands is marked, in one transaction, never the
+		// ringing copy. The ring goes on either way and does not wait (gate 3)
+		if (stayUpReRing == 0L)
+		{
+			val ringing = alarm!!
 
-				alarmRepository.update(alarm!!)
+			ringing.isActive = true
+			ringing.shouldSkipNextAlarm = false
+
+			lifecycleScope.launch {
+				when (val found = UfgAlarmRows.markRinging(this@NacActiveAlarmService, ringing.id))
+				{
+					UfgAlarmRow.Gone ->
+						NacLog.i("Up for Good: alarm ${ringing.id} rings, but it was deleted. Not written")
+
+					is UfgAlarmRow.Found ->
+					{
+						if (!found.alarm.isEnabled)
+						{
+							NacLog.i("Up for Good: alarm ${ringing.id} rings, but it was switched off. It stays off")
+							ringing.isEnabled = false
+						}
+					}
+
+					// Room cannot be read: write the ringing copy, as before. A
+					// failure of that is logged, and the ring goes on
+					UfgAlarmRow.Unread ->
+						UfgAlarmRows.fallbackWrite(ringing.id) { alarmRepository.update(ringing) }
+				}
 			}
 		}
 
@@ -1007,10 +1170,26 @@ class NacActiveAlarmService
 				// alarm as inactive though because then it will not go off
 				// again. It should go off again because the alarm has not
 				// been finished being interacted with
-				currentAlarm.timeActive += System.currentTimeMillis() - currentStartTime
+				val elapsed = System.currentTimeMillis() - currentStartTime
+
+				currentAlarm.timeActive += elapsed
 
 				// Update the alarm
-				alarmRepository.update(currentAlarm)
+				// Up for Good 0.4.0: only the time is added, to the row as it
+				// stands, never by writing this copy back: that would undo a
+				// move or a switch-off made while the alarm rang (gate 3)
+				when (UfgAlarmRows.addTimeActive(this@NacActiveAlarmService, currentAlarm.id, elapsed))
+				{
+					is UfgAlarmRow.Found ->
+						NacLog.i("Up for Good: alarm ${currentAlarm.id} displaced. Charged $elapsed ms")
+
+					UfgAlarmRow.Gone ->
+						NacLog.i("Up for Good: alarm ${currentAlarm.id} was deleted while it rang. No time charged")
+
+					// Room cannot be read: write the copy, as before
+					UfgAlarmRow.Unread ->
+						UfgAlarmRows.fallbackWrite(currentAlarm.id) { alarmRepository.update(currentAlarm) }
+				}
 			}
 
 		}
