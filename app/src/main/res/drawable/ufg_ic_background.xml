@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0 launcher icon, the back layer: the dim room, its wall and its floor, meeting
+     at the strip under the door. Fixed tones, the same in light and dark. GPL-3.0-or-later. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="108dp" android:height="108dp"
+	android:viewportWidth="108" android:viewportHeight="108">
+	<path android:pathData="M0,0h108v67.2h-108z" android:fillColor="@color/ufg_icon_wall" />
+	<path android:pathData="M0,67.2h108v40.8h-108z" android:fillColor="@color/ufg_icon_floor" />
+</vector>

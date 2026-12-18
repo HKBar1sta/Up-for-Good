@@ -74,6 +74,113 @@ data class UfgDeleteOffer(val alarmId: Long, val endsAt: Long)
 data class UfgAlarmsShown<T, N>(val rows: List<T>, val next: N?, val empty: Boolean)
 
 /**
+ * What an alarm needs the phone to allow, in the order it is asked for
+ * (0.4.0). The names are stored (StayUpStore.noticesPutAway): never rename one.
+ */
+enum class UfgNoticeKind
+{
+
+	/** Notifications, for the whole app or for one of the three kinds it sends. */
+	NOTIFICATIONS,
+
+	/** Alarms at an exact time (Android 12 and later). */
+	EXACT_ALARMS,
+
+	/** Alarms over the whole screen (Android 14 and later). */
+	FULL_SCREEN,
+
+	/** Showing over other apps. */
+	OVERLAY
+
+}
+
+/** The row under (or in place of) the notice in full, and which words it uses. */
+enum class UfgNoticeRow
+{
+
+	/** No row. */
+	NONE,
+
+	/** "3 more to allow", under a notice in full. */
+	MORE,
+
+	/** "4 to allow", alone: the quiet row after "Not now". */
+	QUIET
+
+}
+
+/**
+ * The notices' panel on the main screen (UfgMainLogic.notices).
+ *
+ * @param full The kind that stands in full, with "Allow" and "Not now", or null.
+ * @param sheet The kinds the row counts, and the sheet it opens lists.
+ */
+data class UfgNotices(val full: UfgNoticeKind?, val sheet: List<UfgNoticeKind>)
+{
+
+	val row: UfgNoticeRow
+		get() = when
+		{
+			sheet.isEmpty() -> UfgNoticeRow.NONE
+			full != null -> UfgNoticeRow.MORE
+			else -> UfgNoticeRow.QUIET
+		}
+
+	/** Nothing to say: no panel. */
+	val isEmpty: Boolean
+		get() = (full == null) && sheet.isEmpty()
+
+}
+
+/** What "Allow" opens for notifications (UfgMainLogic.allowNotifications). */
+enum class UfgAllowNotifications
+{
+
+	/** Android's own question. */
+	ASK,
+
+	/** The app's notification settings. */
+	APP_SETTINGS,
+
+	/** The app's details page: Android 7 has no notification settings to open. */
+	APP_DETAILS,
+
+	/** The settings of the one kind of notification that is off. */
+	CHANNEL_SETTINGS,
+
+	/** Nothing: it has been allowed since the notice was drawn. */
+	NOTHING
+
+}
+
+/** What the first-run guide does on coming back from the scanner or the maker (0.4.0). */
+enum class UfgGuideReturn
+{
+
+	/** The slot is still not paired: the step stays. */
+	STAYS,
+
+	/** The slot is paired now: on to the next step. */
+	GOES_ON,
+
+	/** An alarm rings or a window is open: the guide ends and the main screen takes over. */
+	ENDS
+
+}
+
+/** What stops the first alarm made in the guide, as its fourth step says. */
+enum class UfgGuideStop
+{
+
+	/** The inside code. */
+	INSIDE_CODE,
+
+	/** A typed sentence, until an inside code is paired. */
+	SENTENCE
+
+}
+
+/**
  * The words the days of an alarm are written in (the phone's language).
  */
 class UfgDayWords(
@@ -142,6 +249,124 @@ object UfgMainLogic
 	 * deleted.
 	 */
 	fun offerSurvives(sameProcess: Boolean, endsAt: Long, now: Long): Boolean = sameProcess && (endsAt > now)
+
+	/**
+	 * The notices' panel. The first kind that is not allowed and not put away
+	 * stands in full. With "Not now" on everything there is only the quiet row,
+	 * and that only while an alarm could fail for it.
+	 *
+	 * @param notAllowed The kinds not allowed now, in their order.
+	 * @param putAway The kinds put away with "Not now".
+	 * @param inUse An alarm is on, or a window is open.
+	 */
+	fun notices(notAllowed: List<UfgNoticeKind>, putAway: Set<UfgNoticeKind>, inUse: Boolean): UfgNotices
+	{
+		val full = notAllowed.firstOrNull { it !in putAway }
+
+		return UfgNotices(full, notAllowed.filter { (it != full) && (inUse || (it !in putAway)) })
+	}
+
+	/**
+	 * The stored names of the kinds put away, read back. A name this version
+	 * does not know is ignored.
+	 */
+	fun noticeKinds(names: Set<String>): Set<UfgNoticeKind> =
+		UfgNoticeKind.entries.filter { it.name in names }.toSet()
+
+	/**
+	 * What "Allow" does for notifications. Android's question comes first,
+	 * while Android will still put it: it does so once, and again only while it
+	 * gives a rationale.
+	 *
+	 * @param sdk The phone's API level.
+	 * @param granted Whether the permission is held (always, before API 33).
+	 * @param askedBefore Whether this app has asked for it from here before.
+	 * @param rationale Whether Android says the reason should be shown.
+	 * @param appOn Whether the app's notifications are on.
+	 * @param channelBlocked Whether one of the app's own channels is off.
+	 */
+	fun allowNotifications(
+		sdk: Int,
+		granted: Boolean,
+		askedBefore: Boolean,
+		rationale: Boolean,
+		appOn: Boolean,
+		channelBlocked: Boolean): UfgAllowNotifications
+	{
+		return when
+		{
+			(sdk >= API_ASKS_NOTIFICATIONS) && !granted && (!askedBefore || rationale) -> UfgAllowNotifications.ASK
+			!appOn && (sdk >= API_CHANNELS) -> UfgAllowNotifications.APP_SETTINGS
+			!appOn -> UfgAllowNotifications.APP_DETAILS
+			channelBlocked -> UfgAllowNotifications.CHANNEL_SETTINGS
+			else -> UfgAllowNotifications.NOTHING
+		}
+	}
+
+	/**
+	 * Whether the main screen opens the first-run guide by itself (0.4.0):
+	 * once the database has answered, and only on a phone with nothing set up
+	 * at all (no alarm, on or off; no code in any slot; no habit; nothing in
+	 * the diary), never while an alarm rings or a window is open, never once
+	 * the guide has been shown, and at most once a main screen.
+	 *
+	 * @param done The guide has been shown before (StayUpStore.guideDone).
+	 * @param openedHere This main screen has opened it already.
+	 */
+	fun showsGuide(
+		done: Boolean,
+		openedHere: Boolean,
+		alarms: Int,
+		codePaired: Boolean,
+		habits: Int,
+		hasDiary: Boolean,
+		ringing: Boolean,
+		windowOpen: Boolean): Boolean
+	{
+		return !done && !openedHere && (alarms == 0) && !codePaired && (habits == 0) && !hasDiary
+			&& !ringing && !windowOpen
+	}
+
+	/**
+	 * The guide's step for a code, back from the scanner or the maker: it goes
+	 * on only once the slot is paired, read from the store; an alarm ringing or
+	 * a window open ends the guide whatever else.
+	 */
+	fun guideAfterReturn(paired: Boolean, ringing: Boolean, windowOpen: Boolean): UfgGuideReturn
+	{
+		return when
+		{
+			ringing || windowOpen -> UfgGuideReturn.ENDS
+			paired -> UfgGuideReturn.GOES_ON
+			else -> UfgGuideReturn.STAYS
+		}
+	}
+
+	/** What the guide's fourth step says stops its alarm: what is really paired. */
+	fun guideStop(insidePaired: Boolean): UfgGuideStop =
+		if (insidePaired) UfgGuideStop.INSIDE_CODE else UfgGuideStop.SENTENCE
+
+	/**
+	 * Whether the door opening moves (0.4.0): not with the phone's animations
+	 * off. Android 8 and later say so themselves; before that, a duration
+	 * scale of 0 means off.
+	 *
+	 * @param animatorsEnabled ValueAnimator.areAnimatorsEnabled, asked only on Android 8 and later.
+	 * @param durationScale Settings.Global.ANIMATOR_DURATION_SCALE, read only before Android 8.
+	 */
+	fun doorMoves(sdk: Int, animatorsEnabled: () -> Boolean, durationScale: () -> Float): Boolean
+	{
+		return if (sdk >= API_ANIMATORS_ENABLED) animatorsEnabled() else (durationScale() != 0f)
+	}
+
+	/** Android 8: ValueAnimator says whether animators are on. */
+	private const val API_ANIMATORS_ENABLED = 26
+
+	/** Android 13: notifications are a permission to ask for. */
+	private const val API_ASKS_NOTIFICATIONS = 33
+
+	/** Android 8: notifications have channels, and a settings page for an app's. */
+	private const val API_CHANNELS = 26
 
 	/**
 	 * An alarm's days in words, in the week's order here: three or more days

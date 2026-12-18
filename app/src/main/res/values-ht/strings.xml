@@ -276,7 +276,6 @@
 	<string name="title_select_color">Chwazi yon koulè</string>
 	<string name="title_select_next_alarm_format">Chwazi yon fòma</string>
 	<string name="title_folder_selected">Ou chwazi yon katab</string>
-	<string name="title_active_alarms">Alam aktif</string>
 	<string name="title_active_timers">Minitè aktif yo</string>
 	<string name="title_upcoming_reminders">Rapèl kap vini yo</string>
 	<string name="title_dismissed_alarms">Alam ranvwaye</string>
@@ -391,7 +390,6 @@
 	<string name="description_alarm_activity">Eskane tag NFC pou ranvwaye alam la.</string>
 	<string name="description_no_notification">Pa montre notifikasyon.</string>
 	<string name="description_upcoming_reminder">Rapèl pou alam k ap vini yo ki pral aktif.</string>
-	<string name="description_active_alarm">Alam ki aktif kounye a.</string>
 	<string name="description_active_timer">Minitè ki aktif kounye a.</string>
 	<string name="description_missed_alarm">Alam yo otomatikman ranvwaye.</string>
 	<string name="description_skipped_alarm">Alam ki sote.</string>

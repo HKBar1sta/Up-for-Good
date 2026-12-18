@@ -276,7 +276,6 @@
 	<string name="title_select_color">Bir renk seçin</string>
 	<string name="title_select_next_alarm_format">Bir format seçin</string>
 	<string name="title_folder_selected">Bir klasör seçtiniz.</string>
-	<string name="title_active_alarms">Aktif alarmlar</string>
 	<string name="title_active_timers">Aktif zamanlayıcılar</string>
 	<string name="title_upcoming_reminders">Yaklaşan hatırlatmalar</string>
 	<string name="title_dismissed_alarms">Reddedilen alarmlar</string>
@@ -391,7 +390,6 @@
 	<string name="description_alarm_activity">Alarmı kapatmak için NFC etiketini tarayın.</string>
 	<string name="description_no_notification">Bildirimleri gösterme.</string>
 	<string name="description_upcoming_reminder">Yakında aktif hale gelecek olan alarmlar için hatırlatma.</string>
-	<string name="description_active_alarm">Şu anda aktif olan alarmlar.</string>
 	<string name="description_active_timer">Şu anda aktif olan zamanlayıcılar.</string>
 	<string name="description_missed_alarm">Otomatik olarak kapatılan alarmlar.</string>
 	<string name="description_skipped_alarm">Atlanan alarmlar.</string>

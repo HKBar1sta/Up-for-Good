@@ -276,7 +276,6 @@
 	<string name="title_select_color">Sélectionnez une couleur</string>
 	<string name="title_select_next_alarm_format">Sélectionnez un format</string>
 	<string name="title_folder_selected">Vous avez sélectionné un dossier</string>
-	<string name="title_active_alarms">Alarmes actives</string>
 	<string name="title_active_timers">Minuteurs actifs</string>
 	<string name="title_upcoming_reminders">Prochains rappels</string>
 	<string name="title_dismissed_alarms">Alarmes désactivées</string>
@@ -391,7 +390,6 @@
 	<string name="description_alarm_activity">Scannez l\'étiquette NFC pour désactiver l\'alarme.</string>
 	<string name="description_no_notification">Ne pas afficher les notifications.</string>
 	<string name="description_upcoming_reminder">Rappel concernant les alarmes à venir qui vont se déclencher.</string>
-	<string name="description_active_alarm">Alarmes actuellement actives.</string>
 	<string name="description_active_timer">Minuteurs actuellement actifs.</string>
 	<string name="description_missed_alarm">Alarmes à désactivation automatique.</string>
 	<string name="description_skipped_alarm">Alarmes ignorées.</string>

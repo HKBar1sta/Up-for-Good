@@ -22,6 +22,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -488,6 +489,19 @@ class UfgScreensTest
 		return activity
 	}
 
+	/** The first-run guide at one of its steps. */
+	private fun guide(step: Int): UfgGuideActivity
+	{
+		val guide = open(UfgGuideActivity::class.java)
+
+		if (step != 1)
+		{
+			call(guide, "showStep", step)
+		}
+
+		return guide
+	}
+
 	private fun alarm(hour: Int, minute: Int, days: EnumSet<Day>, name: String, on: Boolean): NacAlarm
 	{
 		return NacAlarm.build().apply {
@@ -534,6 +548,16 @@ class UfgScreensTest
 			snap(open(UfgMainActivity::class.java), "main-empty-${night.second}")
 		}
 
+		// The first-run guide on a phone with nothing set up (0.4.0): the two
+		// codes, the inside code, and a first alarm with no inside code paired
+		for (night in listOf("notnight" to "light", "night" to "dark"))
+		{
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
+			snap(guide(1), "firstrun-1-${night.second}")
+			snap(guide(2), "firstrun-2-${night.second}")
+			snap(guide(4), "firstrun-4-typed-${night.second}")
+		}
+
 		// Sample alarms
 		val dao = NacAlarmDatabase.getInstance(app).alarmDao()
 		val alarms = listOf(
@@ -555,6 +579,17 @@ class UfgScreensTest
 		val outsideText = StayUpLogic.payload("Letterbox", StayUpLogic.kindLine(StayUpSlot.OUTSIDE, "P4T9"))
 
 		assertEquals(null, UfgCodes.pair(app, StayUpSlot.INSIDE, StayUpLogic.hash(insideText), insideText))
+
+		// The guide with the inside code paired and no outside code, as drawn
+		// (0.4.0): its own step says so; the outside code's step; the first alarm
+		for (night in listOf("notnight" to "light", "night" to "dark"))
+		{
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
+			snap(guide(2), "firstrun-2-paired-${night.second}")
+			snap(guide(3), "firstrun-3-${night.second}")
+			snap(guide(4), "firstrun-4-${night.second}")
+		}
+
 		assertEquals(null, UfgCodes.pair(app, StayUpSlot.OUTSIDE, StayUpLogic.hash(outsideText), outsideText))
 		assertEquals(null, UfgCodes.pair(app, StayUpSlot.BACKUP, StayUpLogic.hash("4006381333931"), "4006381333931"))
 		store.config = store.config
@@ -1040,6 +1075,31 @@ class UfgScreensTest
 			snapOver(notices, "dialog-notices-$mode")
 			diary.writeText(diaryText)
 			store.insidePairedAt = pairedAt
+
+			// "Not now": only the quiet row is left while an alarm is on, and it
+			// is still so when the screen is made again
+			val later = main()
+
+			later.findViewById<View>(R.id.ufg_main_notice_later).performClick()
+			settle()
+			assertEquals(UfgNoticeKind.entries.toSet(), store.noticesPutAway)
+
+			val quiet = main()
+
+			snap(quiet, "main-notices-quiet-$mode")
+			assertEquals(View.GONE, quiet.findViewById<View>(R.id.ufg_main_notice_lead).visibility)
+			assertEquals(View.GONE, quiet.findViewById<View>(R.id.ufg_main_notice_keys).visibility)
+			assertEquals("4 to allow", quiet.findViewById<TextView>(R.id.ufg_main_notice_more).text.toString())
+			quiet.findViewById<View>(R.id.ufg_main_notice_more).performClick()
+			settle()
+
+			val sheet = ShadowDialog.getLatestDialog()
+
+			assertEquals(app.getString(R.string.ufg_notice_not_yet),
+				sheet.findViewById<TextView>(R.id.ufg_notices_title).text.toString())
+			assertEquals(4, sheet.findViewById<LinearLayout>(R.id.ufg_notices_list).childCount)
+			sheet.dismiss()
+			store.clearNoticesPutAway()
 			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-locked-top-$mode",
 				end = "code-locked-end-$mode")
 			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-locked-$mode")
@@ -1057,6 +1117,7 @@ class UfgScreensTest
 				StayUpScanActivity.intent(app, StayUpScanActivity.MODE_INSIDE))), "scan-wide-$mode")
 			StayUp.ringingSince = 0
 			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-wide-$mode")
+			snap(guide(4), "firstrun-4-wide-$mode")
 
 			// The largest text: the layouts drawn at 200%
 			viewport = Viewport.STANDARD
@@ -1069,6 +1130,8 @@ class UfgScreensTest
 			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-200-top-$mode",
 				end = "alarm-200-end-$mode")
 			snap(open(StayUpDiaryActivity::class.java), "diary-200-top-$mode", end = "diary-200-end-$mode")
+			snap(guide(1), "firstrun-1-200-top-$mode", end = "firstrun-1-200-end-$mode")
+			snap(guide(4), "firstrun-4-200-top-$mode", end = "firstrun-4-200-end-$mode")
 			morningList(coded.take(1))
 			snap(open(UfgMorningActivity::class.java), "morning-200-top-$mode", end = "morning-200-end-$mode")
 			store.settleMorning(force = true)

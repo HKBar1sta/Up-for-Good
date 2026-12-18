@@ -1,12 +1,83 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Up for Good launcher icon: two stamps, the second one just landed. -->
+<!-- Up for Good 0.4.0 launcher icon, the front layer: a shut door in a dim room, daylight in the
+     crack at its latch side and in the strip under it, lighting the wall beside it and falling
+     across the floor. One source; every gradient is that light; the door has no outline. The
+     mark is about 37 by 51 units of 108, inside the 66 unit safe zone. Also the splash screen's icon.
+     GPL-3.0-or-later. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:aapt="http://schemas.android.com/aapt"
 	android:width="108dp" android:height="108dp"
 	android:viewportWidth="108" android:viewportHeight="108">
-	<group android:rotation="-6" android:pivotX="54" android:pivotY="54">
-		<path android:pathData="M33,37h42a4,4 0 0 1 4,4v26a4,4 0 0 1 -4,4h-42a4,4 0 0 1 -4,-4v-26a4,4 0 0 1 4,-4z"
-			android:strokeColor="#DE9A12" android:strokeWidth="4" android:fillColor="#00000000" />
-		<path android:pathData="M39,45h12v18h-12z" android:fillColor="#DE9A12" />
-		<path android:pathData="M57,45h12v18h-12z" android:fillColor="#DE9A12" />
+
+	<!-- Drawn on a 108 unit grid, then set at 85% about the middle, so that the mark stands
+	     clear of a launcher's mask -->
+	<group android:scaleX="0.85" android:scaleY="0.85" android:pivotX="54" android:pivotY="54">
+		<!-- The crack's light on the wall beside it -->
+		<path android:pathData="M68.5,21h23.5v48.5h-23.5z" android:fillAlpha="0.6">
+			<aapt:attr name="android:fillColor">
+				<gradient android:type="radial" android:centerX="68" android:centerY="47"
+					android:gradientRadius="24">
+					<item android:offset="0" android:color="@color/ufg_icon_day" />
+					<item android:offset="1" android:color="@color/ufg_icon_day_none" />
+				</gradient>
+			</aapt:attr>
+		</path>
+
+		<!-- The shaft of daylight across the floor, from the strip under the door -->
+		<path android:pathData="M39.5,69.5h29l11.5,15.5h-44z" android:fillAlpha="0.75">
+			<aapt:attr name="android:fillColor">
+				<gradient android:type="linear" android:startX="0" android:startY="69.5"
+					android:endX="0" android:endY="85">
+					<item android:offset="0" android:color="@color/ufg_icon_day" />
+					<item android:offset="1" android:color="@color/ufg_icon_day_none" />
+				</gradient>
+			</aapt:attr>
+		</path>
+
+		<!-- The leaf, darkest at its head -->
+		<path android:pathData="M39.5,25h24v42h-24z">
+			<aapt:attr name="android:fillColor">
+				<gradient android:type="linear" android:startX="0" android:startY="25"
+					android:endX="0" android:endY="67">
+					<item android:offset="0" android:color="@color/ufg_icon_door_hi" />
+					<item android:offset="0.36" android:color="@color/ufg_icon_door_hi" />
+					<item android:offset="1" android:color="@color/ufg_icon_door_lo" />
+				</gradient>
+			</aapt:attr>
+		</path>
+
+		<!-- Its foot, lit from the floor -->
+		<path android:pathData="M39.5,55h24v12h-24z" android:fillAlpha="0.7">
+			<aapt:attr name="android:fillColor">
+				<gradient android:type="linear" android:startX="0" android:startY="55"
+					android:endX="0" android:endY="67">
+					<item android:offset="0" android:color="@color/ufg_icon_day_none" />
+					<item android:offset="1" android:color="@color/ufg_icon_day" />
+				</gradient>
+			</aapt:attr>
+		</path>
+
+		<!-- The crack's light falling back on the leaf beside it -->
+		<path android:pathData="M51.5,25h12v42h-12z" android:fillAlpha="0.3">
+			<aapt:attr name="android:fillColor">
+				<gradient android:type="linear" android:startX="51.5" android:startY="0"
+					android:endX="63.5" android:endY="0">
+					<item android:offset="0" android:color="@color/ufg_icon_day_none" />
+					<item android:offset="1" android:color="@color/ufg_icon_day" />
+				</gradient>
+			</aapt:attr>
+		</path>
+
+		<!-- Its thickness on the latch side, catching the light -->
+		<path android:pathData="M63.5,25h2.5v42h-2.5z" android:fillColor="@color/ufg_icon_edge" android:fillAlpha="0.7" />
+
+		<!-- The crack and the strip under the door: daylight -->
+		<path android:pathData="M66,25h2.5v42h-2.5z" android:fillColor="@color/ufg_icon_sun" />
+		<path android:pathData="M39.5,67h29v2.5h-29z" android:fillColor="@color/ufg_icon_sun" />
+
+		<!-- The pull, flat, its side toward the light catching a line of it -->
+		<path android:pathData="M58.25,42a1.25,1.25 0 0 1 1.25,1.25v7.5a1.25,1.25 0 0 1 -2.5,0v-7.5a1.25,1.25 0 0 1 1.25,-1.25z"
+			android:fillColor="@color/ufg_icon_pull" />
+		<path android:pathData="M58.9,43h0.6v7.5h-0.6z" android:fillColor="@color/ufg_icon_sun" android:fillAlpha="0.5" />
 	</group>
 </vector>

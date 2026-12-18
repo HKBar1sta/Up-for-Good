@@ -158,6 +158,22 @@ enum class StayUpGate
 }
 
 /**
+ * What has to be done to stop a ring, as its screen and its notification say
+ * it (0.4.0; StayUpLogic.asksFor).
+ */
+enum class StayUpAsk
+{
+	/** Scan the inside code. */
+	INSIDE_CODE,
+
+	/** Type a sentence: a code is missing, so the two codes do not decide. */
+	SENTENCE,
+
+	/** Scan the outside code: the second ring. */
+	OUTSIDE_CODE
+}
+
+/**
  * One line of the diary.
  */
 data class StayUpEntry(
@@ -257,6 +273,20 @@ object StayUpLogic
 			config.insideHash.isNotEmpty() -> StayUpGate.INSIDE
 			else -> StayUpGate.INSIDE_OPEN
 		}
+	}
+
+	/**
+	 * What a gate asks the person for (0.4.0). The ringing screen and the
+	 * ringing notification both read it here, so that they cannot disagree.
+	 */
+	fun asksFor(gate: StayUpGate): StayUpAsk = when (gate)
+	{
+		StayUpGate.INSIDE -> StayUpAsk.INSIDE_CODE
+		StayUpGate.OUTSIDE -> StayUpAsk.OUTSIDE_CODE
+
+		// With an inside code but no outside code the gate is NONE, and the
+		// inside code is not asked for
+		StayUpGate.NONE, StayUpGate.INSIDE_OPEN -> StayUpAsk.SENTENCE
 	}
 
 	/**
@@ -360,6 +390,17 @@ object StayUpLogic
 		(kept == null) || !window.isOpen || (kept.openedAt != window.openedAt) -> StayUpLateLine.SHORTLY
 		kept.refused -> StayUpLateLine.NONE
 		else -> StayUpLateLine.AT
+	}
+
+	/**
+	 * The time the nudge says the alarm rings again (0.4.0): the nudge is only
+	 * ever set together with that ring, so the time is known also after a
+	 * restart. Null when setting the ring was refused for this window.
+	 */
+	fun nudgeNames(window: StayUpWindow, kept: StayUpSecondRing?): Long? = when (lateLine(window, kept))
+	{
+		StayUpLateLine.NONE -> null
+		StayUpLateLine.AT, StayUpLateLine.SHORTLY -> window.deadline + NUDGE_LEAD_MS
 	}
 
 	/**

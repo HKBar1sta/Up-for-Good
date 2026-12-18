@@ -1086,7 +1086,10 @@ class UfgRoomLayout @JvmOverloads constructor(
 		val crack = if (door.isOpen) 0 else door.crackWidth
 
 		doorRect.set(place.left.toFloat(), place.top.toFloat(), (place.right - crack).toFloat(), place.bottom.toFloat())
-		room.prepare(width, height, RectF(doorRect), door.opening, floorEnd)
+
+		// The room is lit by the door's state, not by each step of its opening
+		// (0.4.0): the soft layer is made once a state, never once a frame
+		room.prepare(width, height, RectF(doorRect), door.state, floorEnd)
 	}
 
 	companion object
@@ -1149,10 +1152,20 @@ class UfgDoorView @JvmOverloads constructor(
 	private val pullPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ufgColor(context, R.color.ufg_pull) }
 	private val pullLitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = sun }
 	private val pullShadePaint = Paint()
+	private val smallSkyPaint = Paint()
+	private val smallBandPaint = Paint()
+	private val smallGroundPaint = Paint()
+	private val groundLinePaint = Paint().apply { color = ufgColor(context, R.color.ufg_floor_line) }
+	private val outGround = ufgColor(context, R.color.ufg_out_ground)
+	private val outGroundLo = ufgColor(context, R.color.ufg_out_ground_lo)
 	private val rect = RectF()
 	private var shadersFor = ""
 
-	/** 0 shut, 1 ajar, 2 open. */
+	/**
+	 * 0 shut, 1 ajar, 2 open. Between 1 and 2 (the door opening, 0.4.0) it
+	 * draws as ajar, and the screen's sweep of daylight (UfgSweepDrawable)
+	 * carries the movement: nothing is laid out again until it is open.
+	 */
 	var opening: Float = 0f
 		set(value)
 		{
@@ -1160,9 +1173,41 @@ class UfgDoorView @JvmOverloads constructor(
 
 			if (field != clamped)
 			{
+				val before = state
+
 				field = clamped
-				applyState()
+
+				if (state == before)
+				{
+					invalidate()
+				}
+				else
+				{
+					applyState()
+				}
 			}
+		}
+
+	/** The door's state, as the room is lit by it: 0 shut, 1 ajar, 2 open. */
+	val state: Float
+		get() = when
+		{
+			isOpen -> 2f
+			isAjar -> 1f
+			else -> 0f
+		}
+
+	/**
+	 * Open, the doorway shows a small morning (the first-run guide, 0.4.0):
+	 * the sky, the horizon's daylight on a ground line, and the pale ground
+	 * below it, as the outdoor screen draws them.
+	 */
+	var smallMorning: Boolean = false
+		set(value)
+		{
+			field = value
+			shadersFor = ""
+			invalidate()
 		}
 
 	/** The door runs off the top of the screen (the main screen): no head, and the bar's inset above its words. */
@@ -1264,7 +1309,8 @@ class UfgDoorView @JvmOverloads constructor(
 	/** The shaders for this size and state; made once, outside the drawing itself. */
 	private fun makeShaders()
 	{
-		val key = "$width:$height:$opening"
+		// Between ajar and open the door draws as ajar: nothing to make again
+		val key = "$width:$height:${if (isOpen) 2f else opening.coerceAtMost(1f)}"
 
 		if (key == shadersFor)
 		{
@@ -1330,6 +1376,17 @@ class UfgDoorView @JvmOverloads constructor(
 		thresholdPaint.shader = LinearGradient(0f, h, 0f, h - dp(16f),
 			intArrayOf(sun, ufgFade(sun, 0.5f), ufgFade(sun, 0f)), floatArrayOf(0f, 0.25f, 1f), Shader.TileMode.CLAMP)
 
+		// A small morning: the sky down to the horizon, the daylight lying on
+		// the ground line, the ground palest at the line
+		val horizon = h * HORIZON_AT
+
+		smallSkyPaint.shader = LinearGradient(0f, 0f, 0f, horizon,
+			intArrayOf(skyHi, ufgMix(skyHi, skyLo, 0.45f), skyLo), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+		smallBandPaint.shader = LinearGradient(0f, horizon, 0f, horizon - dp(SMALL_BAND),
+			intArrayOf(ufgFade(sun, if (night) 0.7f else 0.9f), ufgFade(sun, if (night) 0.24f else 0.4f), ufgFade(sun, 0f)),
+			floatArrayOf(0f, 0.25f, 1f), Shader.TileMode.CLAMP)
+		smallGroundPaint.shader = LinearGradient(0f, horizon, 0f, h, outGround, outGroundLo, Shader.TileMode.CLAMP)
+
 		val pull = pullLeft(leafRight)
 
 		pullShadePaint.shader = LinearGradient(pull, 0f, pull - dp(5f), 0f, ufgFade(shade, 0.45f), ufgFade(shade, 0f),
@@ -1352,6 +1409,18 @@ class UfgDoorView @JvmOverloads constructor(
 		makeShaders()
 
 		val h = height.toFloat()
+
+		if (isOpen && smallMorning)
+		{
+			val w = width.toFloat()
+			val horizon = h * HORIZON_AT
+
+			canvas.drawRect(0f, 0f, w, horizon, smallSkyPaint)
+			canvas.drawRect(0f, horizon - dp(SMALL_BAND), w, horizon, smallBandPaint)
+			canvas.drawRect(0f, horizon, w, h, smallGroundPaint)
+			canvas.drawRect(0f, horizon, w, horizon + res.getDimension(R.dimen.ufg_floor_line), groundLinePaint)
+			return
+		}
 
 		if (isOpen)
 		{
@@ -1406,7 +1475,78 @@ class UfgDoorView @JvmOverloads constructor(
 	{
 		/** Where the pull stands, as a share of the leaf's height (164 of 384 on the ringing door, 88 of 204 on main). */
 		private const val PULL_AT = 0.43f
+
+		/** A small morning's horizon, as a share of the doorway's height (132 of 200 in the guide's drawing). */
+		private const val HORIZON_AT = 0.66f
+
+		/** How high the horizon's daylight reaches up a small morning's sky, in dp (as drawn, about 60 of 132). */
+		private const val SMALL_BAND = 56f
 	}
+
+}
+
+/**
+ * The door opening (DESIGN.md, section 6; 0.4.0): the morning sweeps across
+ * the screen from the door's latch side, both ways, as [share] goes from 0 to
+ * 1, until the screen is the morning. It stands in front of the window's
+ * screen while the door opens, and only then. Its one gradient is the
+ * morning's own sky, as the open doorway draws it.
+ *
+ * @param from Where the latch side stands, across the screen, in pixels.
+ */
+class UfgSweepDrawable(context: Context, private val from: Float) : Drawable()
+{
+
+	private val night = ufgIsNight(context)
+	private val sun = ufgColor(context, R.color.ufg_sun)
+	private val skyHi = ufgColor(context, R.color.ufg_sky_hi)
+	private val skyLo = ufgColor(context, R.color.ufg_sky_lo)
+	private val paint = Paint()
+
+	/** How far it has swept: 0 nothing, 1 the whole screen. */
+	var share: Float = 0f
+		set(value)
+		{
+			field = value.coerceIn(0f, 1f)
+			invalidateSelf()
+		}
+
+	override fun onBoundsChange(bounds: Rect)
+	{
+		super.onBoundsChange(bounds)
+
+		val top = bounds.top.toFloat()
+		val bottom = bounds.bottom.toFloat()
+
+		paint.shader = if (night)
+			LinearGradient(0f, top, 0f, bottom, intArrayOf(skyHi, skyLo, skyLo), floatArrayOf(0f, 0.6f, 1f),
+				Shader.TileMode.CLAMP)
+		else
+			LinearGradient(0f, top, 0f, bottom, intArrayOf(skyHi, skyLo, ufgMix(skyLo, sun, 0.3f), sun),
+				floatArrayOf(0f, 0.46f, 0.8f, 1f), Shader.TileMode.CLAMP)
+	}
+
+	override fun draw(canvas: Canvas)
+	{
+		val b = bounds
+
+		if (share <= 0f)
+		{
+			return
+		}
+
+		val left = from - (from - b.left) * share
+		val right = from + (b.right - from) * share
+
+		canvas.drawRect(left, b.top.toFloat(), right, b.bottom.toFloat(), paint)
+	}
+
+	override fun setAlpha(alpha: Int) {}
+
+	override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+	@Deprecated("Deprecated in Java")
+	override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 
 }
 

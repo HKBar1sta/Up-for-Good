@@ -276,7 +276,6 @@
 	<string name="title_select_color">เลือกสี</string>
 	<string name="title_select_next_alarm_format">เลือกรูปแบบ</string>
 	<string name="title_folder_selected">คุณเลือกโฟลเดอร์แล้ว</string>
-	<string name="title_active_alarms">สัญญาณเตือนที่ทำงานอยู่</string>
 	<string name="title_active_timers">ตัวจับเวลาที่ใช้งานอยู่</string>
 	<string name="title_upcoming_reminders">การแจ้งเตือนที่กำลังจะมาถึง</string>
 	<string name="title_dismissed_alarms">ยกเลิกสัญญาณเตือนภัย</string>
@@ -391,7 +390,6 @@
 	<string name="description_alarm_activity">สแกนแท็ก NFC เพื่อปิดเสียงเตือน</string>
 	<string name="description_no_notification">อย่าแสดงการแจ้งเตือน</string>
 	<string name="description_upcoming_reminder">แจ้งเตือนสำหรับนาฬิกาปลุกที่จะเริ่มทำงานในเร็วๆ นี้</string>
-	<string name="description_active_alarm">สัญญาณเตือนภัยที่กำลังทำงานอยู่</string>
 	<string name="description_active_timer">ตัวจับเวลาที่กำลังทำงานอยู่</string>
 	<string name="description_missed_alarm">สัญญาณเตือนที่ถูกปิดโดยอัตโนมัติ</string>
 	<string name="description_skipped_alarm">นาฬิกาปลุกที่ถูกข้ามไป</string>

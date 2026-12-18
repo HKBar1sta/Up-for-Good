@@ -48,7 +48,7 @@
 		     the main activity of NFC Alarm Clock and its NFC alias -->
 		<activity
 			android:name=".stayup.UfgMainActivity"
-			android:theme="@style/Theme.UpForGood"
+			android:theme="@style/Theme.UpForGood.Launch"
 			android:windowSoftInputMode="stateAlwaysHidden"
 			android:exported="true">
 
@@ -88,6 +88,12 @@
 			/>
 		<activity
 			android:name=".stayup.UfgAboutActivity"
+			android:theme="@style/Theme.UpForGood"
+			android:exported="false"
+			/>
+		<!-- Up for Good 0.4.0: the first-run guide -->
+		<activity
+			android:name=".stayup.UfgGuideActivity"
 			android:theme="@style/Theme.UpForGood"
 			android:exported="false"
 			/>
@@ -148,6 +154,16 @@
 			android:directBootAware="true"
 			android:exported="false"
 			/>
+		<!-- Up for Good 0.4.0: exact alarms given back (Android 12 and 12L). Sent by
+		     the system alone -->
+		<receiver
+			android:name=".stayup.UfgExactAlarmReceiver"
+			android:exported="false">
+
+			<intent-filter>
+				<action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+			</intent-filter>
+		</receiver>
 
 		<!-- Active alarm service (show notification and call alarm activity) -->
 		<service

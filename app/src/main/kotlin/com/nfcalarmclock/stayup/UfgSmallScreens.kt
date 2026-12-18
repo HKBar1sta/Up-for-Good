@@ -191,6 +191,25 @@ class UfgAboutActivity
 		findViewById<TextView>(R.id.ufg_about_source).text =
 			getString(R.string.ufg_about_source, BuildConfig.VERSION_NAME)
 
+		// The first-run guide again, whatever was done since; not while an
+		// alarm rings or a window is open. The guide ends on the main screen,
+		// so this page goes as it opens
+		findViewById<TextView>(R.id.ufg_about_guide).apply {
+			setCompoundDrawablesRelativeWithIntrinsicBounds(null, null,
+				UfgMarkDrawable(context, ufgColor(context, R.color.ufg_ctl)), null)
+			setOnClickListener {
+				if (StayUp.isRinging || StayUpStore(context).window.isOpen)
+				{
+					findViewById<View>(R.id.ufg_about_guide_locked).visibility = View.VISIBLE
+				}
+				else
+				{
+					startActivity(UfgGuideActivity.intent(context))
+					finish()
+				}
+			}
+		}
+
 		for ((id, file) in listOf(
 			R.id.ufg_about_gpl to "GPL-3.0.txt",
 			R.id.ufg_about_apache to "Apache-2.0.txt",

@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: the door with a crack of daylight, on the dim room; one colour for themed icons -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ufg_indigo"/>
+    <background android:drawable="@drawable/ufg_ic_background"/>
     <foreground android:drawable="@drawable/ufg_ic_foreground"/>
-
-    <!-- Starting with Android 13 (API level 33), you can opt-in to providing a <monochrome> drawable. -->
-    <monochrome android:drawable="@drawable/ufg_ic_foreground" />
+    <monochrome android:drawable="@drawable/ufg_ic_monochrome" />
 </adaptive-icon>

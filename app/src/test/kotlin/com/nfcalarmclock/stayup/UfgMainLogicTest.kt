@@ -179,4 +179,195 @@ class UfgMainLogicTest
 		assertFalse(UfgMainLogic.offerSurvives(sameProcess = false, endsAt = 5_000L, now = 4_000L))
 	}
 
+	// ---------------------------------------- the notices (0.4.0)
+
+	private val notifications = UfgNoticeKind.NOTIFICATIONS
+	private val exact = UfgNoticeKind.EXACT_ALARMS
+	private val fullScreen = UfgNoticeKind.FULL_SCREEN
+	private val overlay = UfgNoticeKind.OVERLAY
+	private val allKinds = listOf(notifications, exact, fullScreen, overlay)
+
+	@Test
+	fun theFirstKindNotAllowedStandsInFullAndTheRowCountsTheOthers()
+	{
+		val shown = UfgMainLogic.notices(allKinds, emptySet(), inUse = false)
+
+		assertEquals(notifications, shown.full)
+		assertEquals(listOf(exact, fullScreen, overlay), shown.sheet)
+		assertEquals(UfgNoticeRow.MORE, shown.row)
+		assertEquals(shown, UfgMainLogic.notices(allKinds, emptySet(), inUse = true))
+	}
+
+	@Test
+	fun theOnlyKindNotAllowedHasNoRowUnderIt()
+	{
+		val shown = UfgMainLogic.notices(listOf(overlay), emptySet(), inUse = true)
+
+		assertEquals(overlay, shown.full)
+		assertEquals(UfgNoticeRow.NONE, shown.row)
+		assertFalse(shown.isEmpty)
+	}
+
+	@Test
+	fun underANoticeInFullTheRowCountsWhatWasPutAwayOnlyWhileInUse()
+	{
+		val putAway = setOf(notifications, overlay)
+		val inUse = UfgMainLogic.notices(allKinds, putAway, inUse = true)
+		val idle = UfgMainLogic.notices(allKinds, putAway, inUse = false)
+
+		assertEquals(exact, inUse.full)
+		assertEquals(listOf(notifications, fullScreen, overlay), inUse.sheet)
+		assertEquals(exact, idle.full)
+		assertEquals(listOf(fullScreen), idle.sheet)
+	}
+
+	@Test
+	fun withEverythingPutAwayOnlyTheQuietRowIsLeftWhileInUse()
+	{
+		val shown = UfgMainLogic.notices(listOf(exact, overlay), allKinds.toSet(), inUse = true)
+
+		assertNull(shown.full)
+		assertEquals(UfgNoticeRow.QUIET, shown.row)
+		assertEquals(listOf(exact, overlay), shown.sheet)
+		assertFalse(shown.isEmpty)
+	}
+
+	@Test
+	fun withEverythingPutAwayAndNothingInUseThereIsNoPanel()
+	{
+		assertTrue(UfgMainLogic.notices(allKinds, allKinds.toSet(), inUse = false).isEmpty)
+	}
+
+	@Test
+	fun withEverythingAllowedThereIsNoPanel()
+	{
+		assertTrue(UfgMainLogic.notices(emptyList(), setOf(exact), inUse = true).isEmpty)
+	}
+
+	@Test
+	fun aStoredKindThisVersionDoesNotKnowIsIgnored()
+	{
+		// The names as stored: a change of any of them loses what was put away
+		assertEquals(allKinds.toSet(), UfgMainLogic.noticeKinds(
+			setOf("NOTIFICATIONS", "EXACT_ALARMS", "FULL_SCREEN", "OVERLAY", "BATTERY")))
+		assertTrue(UfgMainLogic.noticeKinds(emptySet()).isEmpty())
+	}
+
+	/** "Allow" for notifications, with the app's notifications off unless said. */
+	private fun allow(
+		sdk: Int = 36,
+		granted: Boolean = false,
+		askedBefore: Boolean = false,
+		rationale: Boolean = false,
+		appOn: Boolean = false,
+		channelBlocked: Boolean = false) =
+		UfgMainLogic.allowNotifications(sdk, granted, askedBefore, rationale, appOn, channelBlocked)
+
+	@Test
+	fun allowAsksWhileAndroidWillStillAsk()
+	{
+		assertEquals(UfgAllowNotifications.ASK, allow(sdk = 33))
+		assertEquals(UfgAllowNotifications.ASK, allow(askedBefore = true, rationale = true))
+	}
+
+	@Test
+	fun allowOpensTheAppsSettingsWhereAndroidDoesNotAsk()
+	{
+		assertEquals(UfgAllowNotifications.APP_SETTINGS, allow(askedBefore = true))
+
+		// The permission is held, and the app's notifications were switched off
+		assertEquals(UfgAllowNotifications.APP_SETTINGS, allow(granted = true))
+
+		// Both at once: the app first
+		assertEquals(UfgAllowNotifications.APP_SETTINGS, allow(granted = true, channelBlocked = true))
+
+		// Before Android 13 there is nothing to ask for
+		assertEquals(UfgAllowNotifications.APP_SETTINGS, allow(sdk = 32, granted = true))
+		assertEquals(UfgAllowNotifications.APP_SETTINGS, allow(sdk = 26, granted = true))
+		assertEquals(UfgAllowNotifications.APP_DETAILS, allow(sdk = 25, granted = true))
+	}
+
+	@Test
+	fun allowOpensTheOneChannelThatIsOff()
+	{
+		assertEquals(UfgAllowNotifications.CHANNEL_SETTINGS, allow(granted = true, appOn = true, channelBlocked = true))
+	}
+
+	@Test
+	fun allowDoesNothingOnceItHasBeenAllowed()
+	{
+		assertEquals(UfgAllowNotifications.NOTHING, allow(granted = true, appOn = true))
+	}
+
+	/** Whether the main screen opens the guide, on a phone with nothing set up unless said. */
+	private fun guide(
+		done: Boolean = false,
+		openedHere: Boolean = false,
+		alarms: Int = 0,
+		codePaired: Boolean = false,
+		habits: Int = 0,
+		hasDiary: Boolean = false,
+		ringing: Boolean = false,
+		windowOpen: Boolean = false) =
+		UfgMainLogic.showsGuide(done, openedHere, alarms, codePaired, habits, hasDiary, ringing, windowOpen)
+
+	@Test
+	fun theGuideShowsOnlyOnAPhoneWithNothingSetUp()
+	{
+		assertTrue(guide())
+		assertFalse(guide(alarms = 1))
+		assertFalse(guide(codePaired = true))
+		assertFalse(guide(habits = 1))
+		assertFalse(guide(hasDiary = true))
+	}
+
+	@Test
+	fun theGuideNeverShowsWhileAnAlarmRingsOrAWindowIsOpen()
+	{
+		assertFalse(guide(ringing = true))
+		assertFalse(guide(windowOpen = true))
+	}
+
+	@Test
+	fun theGuideShowsOnceAndOnceAMainScreen()
+	{
+		assertFalse(guide(done = true))
+		assertFalse(guide(openedHere = true))
+	}
+
+	@Test
+	fun aCodeStepGoesOnOnlyOnceItsSlotIsPaired()
+	{
+		assertEquals(UfgGuideReturn.STAYS, UfgMainLogic.guideAfterReturn(paired = false, ringing = false, windowOpen = false))
+		assertEquals(UfgGuideReturn.GOES_ON, UfgMainLogic.guideAfterReturn(paired = true, ringing = false, windowOpen = false))
+	}
+
+	@Test
+	fun aCodeStepEndsTheGuideWhileAnAlarmRingsOrAWindowIsOpen()
+	{
+		assertEquals(UfgGuideReturn.ENDS, UfgMainLogic.guideAfterReturn(paired = true, ringing = true, windowOpen = false))
+		assertEquals(UfgGuideReturn.ENDS, UfgMainLogic.guideAfterReturn(paired = false, ringing = false, windowOpen = true))
+	}
+
+	@Test
+	fun theFirstAlarmSaysWhatReallyStopsIt()
+	{
+		assertEquals(UfgGuideStop.INSIDE_CODE, UfgMainLogic.guideStop(insidePaired = true))
+		assertEquals(UfgGuideStop.SENTENCE, UfgMainLogic.guideStop(insidePaired = false))
+	}
+
+	@Test
+	fun fromAndroid8TheDoorMovesOnlyWithAnimatorsOn()
+	{
+		assertTrue(UfgMainLogic.doorMoves(26, animatorsEnabled = { true }, durationScale = { 0f }))
+		assertFalse(UfgMainLogic.doorMoves(36, animatorsEnabled = { false }, durationScale = { 1f }))
+	}
+
+	@Test
+	fun beforeAndroid8ADurationScaleOfNoneMeansNoMovement()
+	{
+		assertFalse(UfgMainLogic.doorMoves(25, animatorsEnabled = { true }, durationScale = { 0f }))
+		assertTrue(UfgMainLogic.doorMoves(24, animatorsEnabled = { false }, durationScale = { 0.5f }))
+	}
+
 }

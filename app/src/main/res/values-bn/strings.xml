@@ -276,7 +276,6 @@
 	<string name="title_select_color">একটি রং নির্বাচন করুন</string>
 	<string name="title_select_next_alarm_format">একটি বিন্যাস নির্বাচন করুন</string>
 	<string name="title_folder_selected">আপনি একটি ফোল্ডার নির্বাচন করেছেন</string>
-	<string name="title_active_alarms">সক্রিয় অ্যালার্ম</string>
 	<string name="title_active_timers">সক্রিয় টাইমার</string>
 	<string name="title_upcoming_reminders">আসন্ন অনুস্মারক</string>
 	<string name="title_dismissed_alarms">খারিজ অ্যালার্ম</string>
@@ -391,7 +390,6 @@
 	<string name="description_alarm_activity">অ্যালার্ম খারিজ করতে NFC ট্যাগ স্ক্যান করুন।</string>
 	<string name="description_no_notification">বিজ্ঞপ্তি দেখাবেন না।</string>
 	<string name="description_upcoming_reminder">আসন্ন অ্যালার্মগুলির জন্য অনুস্মারক যা সক্রিয় হতে চলেছে৷</string>
-	<string name="description_active_alarm">বর্তমানে সক্রিয় অ্যালার্ম।</string>
 	<string name="description_active_timer">বর্তমানে সক্রিয় টাইমার।</string>
 	<string name="description_missed_alarm">স্বয়ংক্রিয়ভাবে বাতিল হওয়া অ্যালার্ম।</string>
 	<string name="description_skipped_alarm">এড়িয়ে যাওয়া অ্যালার্ম।</string>

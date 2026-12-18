@@ -63,8 +63,23 @@
 	<!-- The system bars' icons: dark on the room's and the morning's grounds in light -->
 	<bool name="ufg_room_light_bars">true</bool>
 
-	<!-- The launcher icon keeps its own ground -->
-	<color name="ufg_indigo">#1E2547</color>
+	<!-- The ringing notification's tone, the same in both themes: the daylight blue
+	     of the outside place mark in light (ufg_place_out) -->
+	<color name="ufg_notification">#1E5890</color>
+
+	<!-- The launcher icon (0.4.0): the dim room at night whatever
+	     the phone's theme, so these have no night values. Each copies the dark theme's tone of
+	     the same name (values-night/ufg_colors.xml); "day_none" is its daylight at no
+	     strength, for a gradient to fade to. -->
+	<color name="ufg_icon_wall">#18121F</color>
+	<color name="ufg_icon_floor">#130E19</color>
+	<color name="ufg_icon_door_hi">#221A2C</color>
+	<color name="ufg_icon_door_lo">#23304F</color>
+	<color name="ufg_icon_edge">#4C7FB4</color>
+	<color name="ufg_icon_sun">#CDE7FB</color>
+	<color name="ufg_icon_day">#2367A3</color>
+	<color name="ufg_icon_day_none">#002367A3</color>
+	<color name="ufg_icon_pull">#463C5C</color>
 	<!-- The words on a printed sheet as drawn on screen: paper is pale in both themes -->
 	<color name="ufg_paper_ink">#1D1830</color>
 	<color name="ufg_paper_quiet">#3B3550</color>
@@ -96,6 +111,10 @@
 		<item name="android:fontFamily">@font/ufg_sans</item>
 		<item name="fontFamily">@font/ufg_sans</item>
 	</style>
+
+	<!-- The launch screen's theme (0.4.0). Below Android 12 the window's ground is already the
+	     room's tone (ufg_wall); from Android 12 the splash screen's is set in values-v31 -->
+	<style name="Theme.UpForGood.Launch" />
 
 	<!-- A sheet in front of the room: the raised tone, square, flat (DESIGN.md, section 2) -->
 	<style name="ThemeOverlay.UpForGood.Sheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
@@ -390,6 +409,7 @@
 	<string name="ufg_plan">Morning plan</string>
 	<string name="ufg_about">About</string>
 		<string name="ufg_notice_notifications">Notifications are off, so an alarm cannot show.</string>
+	<string name="ufg_notice_channel">One kind of notification is off, so an alarm or its window may not show.</string>
 	<string name="ufg_notice_exact">Exact alarms are not allowed, so an alarm may ring late.</string>
 	<string name="ufg_notice_full_screen">Full-screen alarms are not allowed, so an alarm may only show as a notification.</string>
 	<string name="ufg_notice_overlay">Showing over other apps is not allowed, so the alarm screen may not open by itself.</string>
@@ -400,6 +420,13 @@
 		<item quantity="other">%d more to allow</item>
 	</plurals>
 	<string name="ufg_notice_others">Also not allowed</string>
+	<!-- After "Not now": the quiet row, and the title of the sheet it opens -->
+	<plurals name="ufg_notice_quiet">
+		<item quantity="one">%d to allow</item>
+		<item quantity="other">%d to allow</item>
+	</plurals>
+	<string name="ufg_notice_not_yet">Not allowed yet</string>
+	<string name="ufg_notice_no_page">This can be allowed in the phone\'s settings, under Apps, Up for Good.</string>
 	<string name="ufg_notice_pair_again">Pair again</string>
 	<string name="ufg_main_empty_what">An alarm that stops for one code inside the home, and asks for a second code outside it.</string>
 	<string name="ufg_next_door">%1$s, %2$s</string>
@@ -563,6 +590,31 @@
 	<string name="ufg_about_ofl_sans">Jost licence</string>
 	<string name="ufg_close">Close</string>
 
+	<!-- The first-run guide (0.4.0, design/mockups/firstrun.html) -->
+	<string name="ufg_guide_count">%1$d of %2$d</string>
+	<string name="ufg_guide_two_title">An alarm with two codes</string>
+	<string name="ufg_guide_inside_where">In the home. Scanning it stops the alarm.</string>
+	<string name="ufg_guide_outside_where">Outside the home. Scanning it closes the stay-&#8288;up window.</string>
+	<string name="ufg_guide_inside_spoken">Inside code. In the home. Scanning it stops the alarm.</string>
+	<string name="ufg_guide_outside_spoken">Outside code. Outside the home. Scanning it closes the stay-up window.</string>
+	<string name="ufg_guide_start">Set up the inside code</string>
+	<string name="ufg_guide_skip_all">Skip the guide</string>
+	<string name="ufg_guide_skip">Skip this step</string>
+	<string name="ufg_guide_next">Next</string>
+	<string name="ufg_guide_inside_title">The inside code</string>
+	<string name="ufg_guide_inside_does">Scanning it stops the alarm and opens the stay-&#8288;up window. It stays somewhere in the home, such as the bathroom mirror.</string>
+	<string name="ufg_guide_inside_how">Print one made here, or use a code that is already in the home, such as a barcode.</string>
+	<string name="ufg_guide_inside_paired">An inside code is paired already.</string>
+	<string name="ufg_guide_outside_title">The outside code</string>
+	<string name="ufg_guide_outside_does">Scanning it closes the stay-&#8288;up window. It stays outside the home, such as on the letterbox or the front gate.</string>
+	<string name="ufg_guide_outside_window">The window is 20&#160;minutes by default; each alarm can have its own, from 5 to 120.</string>
+	<string name="ufg_guide_outside_paired">An outside code is paired already.</string>
+	<string name="ufg_guide_alarm_title">A first alarm</string>
+	<string name="ufg_guide_alarm_typed">A typed sentence stops it until an inside code is paired. No snooze.</string>
+	<string name="ufg_guide_set">Set this alarm</string>
+	<string name="ufg_about_guide">Show the guide again</string>
+	<string name="ufg_about_guide_locked">A window is open or an alarm is ringing, so the guide cannot be shown for now.</string>
+
 	<!-- Not today -->
 	<string name="ufg_not_today">Not today</string>
 	<string name="ufg_not_today_sentence">I am choosing not to go out this morning</string>
@@ -677,6 +729,13 @@
 	<string name="ufg_notification_window_title">The window is open</string>
 	<string name="ufg_notification_window_text">Scan the outside code by %1$s.</string>
 	<string name="ufg_notification_nudge_title">The window has run out</string>
-	<string name="ufg_notification_nudge_text">The alarm rings again in two minutes. The outside code closes the window.</string>
+	<string name="ufg_notification_nudge_text">The alarm rings again at %1$s.</string>
+	<string name="ufg_channel_ringing">Alarm ringing</string>
+	<string name="ufg_channel_ringing_what">Shown while an alarm rings.</string>
+	<string name="ufg_notification_ring_title">The alarm is ringing</string>
+	<string name="ufg_notification_ring_again_title">The alarm is ringing again</string>
+	<string name="ufg_notification_ring_inside">Scan the inside code to stop it.</string>
+	<string name="ufg_notification_ring_sentence">Type a sentence to stop it.</string>
+	<string name="ufg_notification_ring_outside">Scan the outside code to stop it.</string>
 
 </resources>

@@ -276,7 +276,6 @@
 	<string name="title_select_color">Selecione uma cor</string>
 	<string name="title_select_next_alarm_format">Selecione um formato</string>
 	<string name="title_folder_selected">Você selecionou uma pasta</string>
-	<string name="title_active_alarms">Alarmes ativos</string>
 	<string name="title_active_timers">Temporizadores ativos</string>
 	<string name="title_upcoming_reminders">Próximos lembretes</string>
 	<string name="title_dismissed_alarms">Alarmes dispensados</string>
@@ -391,7 +390,6 @@
 	<string name="description_alarm_activity">Escaneie a etiqueta NFC para ignorar o alarme.</string>
 	<string name="description_no_notification">Não mostrar notificações.</string>
 	<string name="description_upcoming_reminder">Lembrete para os próximos alarmes que estão prestes a serem ativados.</string>
-	<string name="description_active_alarm">Alarmes que estão ativos no momento.</string>
 	<string name="description_active_timer">Temporizadores que estão atualmente ativos.</string>
 	<string name="description_missed_alarm">Alarmes que são descartados automaticamente.</string>
 	<string name="description_skipped_alarm">Alarmes que são ignorados.</string>

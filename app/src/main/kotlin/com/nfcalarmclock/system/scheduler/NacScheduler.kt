@@ -15,6 +15,7 @@ import com.nfcalarmclock.alarm.db.NacAlarm
 import com.nfcalarmclock.alarm.options.dismissoptions.NacDismissEarlyService
 import com.nfcalarmclock.alarm.options.upcomingreminder.NacUpcomingReminderService
 import com.nfcalarmclock.main.NacMainActivity
+import com.nfcalarmclock.stayup.StayUpStore
 import com.nfcalarmclock.system.NacCalendar
 import java.util.Calendar
 import kotlin.random.Random
@@ -27,13 +28,16 @@ object NacScheduler
 
 	/**
 	 * Add all alarm days to the scheduler.
+	 *
+	 * @return Up for Good 0.4.0: Whether nothing was refused by the phone. An
+	 *         alarm that is off has nothing to set, so nothing is refused.
 	 */
-	fun add(context: Context, alarm: NacAlarm?)
+	fun add(context: Context, alarm: NacAlarm?): Boolean
 	{
 		// Check if the alarm is null or not enabled
 		if (alarm?.isEnabled != true)
 		{
-			return
+			return true
 		}
 
 		// Get the calendar for the next alarm
@@ -41,7 +45,7 @@ object NacScheduler
 		//NacLog.i("NacScheduler : Next alarm : ${nextAlarmCal.toFullTime()}")
 
 		// Add the alarm
-		addAlarm(context, alarm, nextAlarmCal)
+		val isSet = addAlarm(context, alarm, nextAlarmCal)
 
 		// Check if should show an upcoming reminder
 		if (alarm.shouldShowReminder && !alarm.shouldSkipNextAlarm)
@@ -58,15 +62,19 @@ object NacScheduler
 		{
 			addDismissEarly(context, alarm)
 		}
+
+		return isSet
 	}
 
 	/**
 	 * Add an alarm to the scheduler.
+	 *
+	 * @return Up for Good 0.4.0: Whether it was set; false if the phone refused.
 	 */
 	private fun addAlarm(
 		context: Context,
 		alarm: NacAlarm,
-		cal: Calendar)
+		cal: Calendar): Boolean
 	{
 		// Operation to perform when the alarm goes off
 		val pendingIntent = buildAddAlarmPendingIntent(context, alarm)
@@ -94,49 +102,27 @@ object NacScheduler
 			catch (e: SecurityException)
 			{
 				NacLog.e("Up for Good: not allowed to schedule alarm ${alarm.id}: $e")
+
+				// Up for Good 0.4.0: written down, so that the alarm is set once
+				// access is given back
+				StayUpStore(context).exactAlarmsRefused = true
+				return false
 			}
 		}
+
+		return true
 	}
 
 	/**
 	 * Add a dismiss early notification to the scheduler.
+	 *
+	 * Up for Good 0.4.0: shut. The app sends three kinds of notification and
+	 * this is not one of them, so nothing is set, whoever asks. Cancelling one
+	 * that an earlier version set still works.
 	 */
+	@Suppress("UNUSED_PARAMETER")
 	fun addDismissEarly(context: Context, alarm: NacAlarm)
 	{
-		// Get the current calendar and the calendar when the next alarm will run
-		val nextCal = NacCalendar.getNextAlarmDay(alarm)
-		val now = Calendar.getInstance()
-
-		// Get the time when the next alarm can be dismissed early
-		val nextMillis = nextCal!!.timeInMillis
-		var dismissMillis = nextMillis - alarm.dismissEarlyTime*60*1000
-		val diffMillis = dismissMillis - now.timeInMillis
-
-		// Check the time to make sure it is valid and not imminent
-		if (diffMillis < 0)
-		{
-			// Imminent so do not schedule anything
-			if ((nextMillis-now.timeInMillis) < 60000)
-			{
-				return
-			}
-			// Use the current time
-			else
-			{
-				dismissMillis = now.timeInMillis
-			}
-		}
-
-		// Create the intent
-		val intent = NacDismissEarlyService.getStartIntent(context, alarm)
-
-		// Build the pending intent
-		val pendingIntent = buildServicePendingIntent(context, alarm, intent, PendingIntent.FLAG_CANCEL_CURRENT)!!
-
-		// Schedule the notification, but not as an alarm so it does not show up in
-		// the status bar tile
-		val manager = getAlarmManager(context)
-		manager.setExactAndAllowWhileIdle(AlarmManager.RTC, dismissMillis, pendingIntent)
 	}
 
 	/**
@@ -163,32 +149,15 @@ object NacScheduler
 
 	/**
 	 * Add an upcoming reminder to the scheduler.
+	 *
+	 * Up for Good 0.4.0: shut, as addDismissEarly is.
 	 */
+	@Suppress("UNUSED_PARAMETER")
 	fun addUpcomingReminder(
 		context: Context,
 		alarm: NacAlarm,
 		reminderCal: Calendar)
 	{
-		// Get the current calendar and make a copy of the alarm calendar
-		val now = Calendar.getInstance()
-
-		// Check if the calendar for the upcoming reminder has already passed
-		if (reminderCal.before(now))
-		{
-			// Do not schedule the upcoming reminder
-			return
-		}
-
-		// Create the intent
-		val intent = NacUpcomingReminderService.getStartIntent(context, alarm)
-
-		// Build the pending intent
-		val pendingIntent = buildServicePendingIntent(context, alarm, intent, PendingIntent.FLAG_CANCEL_CURRENT)!!
-
-		// Schedule the notification, but not as an alarm so it does not show up in
-		// the status bar tile
-		val manager = getAlarmManager(context)
-		manager.setExactAndAllowWhileIdle(AlarmManager.RTC, reminderCal.timeInMillis, pendingIntent)
 	}
 
 	/**
@@ -473,26 +442,30 @@ object NacScheduler
 
 	/**
 	 * Update all days in a given alarm.
+	 *
+	 * @return Up for Good 0.4.0: Whether nothing was refused by the phone.
 	 */
-	fun update(context: Context, alarm: NacAlarm?)
+	fun update(context: Context, alarm: NacAlarm?): Boolean
 	{
 		// Cancel the alarm
 		cancel(context, alarm)
 
 		// Add the alarm
-		add(context, alarm)
+		return add(context, alarm)
 	}
 
 	/**
 	 * Update a single calendar in a given alarm.
+	 *
+	 * @return Up for Good 0.4.0: Whether nothing was refused by the phone.
 	 */
-	fun update(context: Context, alarm: NacAlarm, cal: Calendar)
+	fun update(context: Context, alarm: NacAlarm, cal: Calendar): Boolean
 	{
 		// Cancel the alarm
 		cancel(context, alarm)
 
 		// Add the alarm. This will not add the reminder, but that is OK
-		addAlarm(context, alarm, cal)
+		return addAlarm(context, alarm, cal)
 	}
 
 	/**

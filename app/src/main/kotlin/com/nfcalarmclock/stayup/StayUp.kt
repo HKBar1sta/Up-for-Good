@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.util.UnstableApi
 import com.nfcalarmclock.R
+import com.nfcalarmclock.alarm.activealarm.NacActiveAlarmNotification
 import com.nfcalarmclock.alarm.activealarm.NacActiveAlarmService
 import com.nfcalarmclock.alarm.db.NacAlarm
 import com.nfcalarmclock.log.NacLog
@@ -101,14 +102,23 @@ object StayUp
 	/**
 	 * What a ringing alarm asks for right now.
 	 */
-	fun gate(context: Context): StayUpGate
+	fun gate(context: Context): StayUpGate = gateFor(context, reRingWindow)
+
+	/**
+	 * What a ring asks for, when it is told which window it was accepted for
+	 * (0.4.0): the service shows a ring's notification before the ring is in
+	 * [reRingWindow].
+	 *
+	 * @param reRing The window whose second ring it is, or 0.
+	 */
+	fun gateFor(context: Context, reRing: Long): StayUpGate
 	{
 		val store = StayUpStore(context)
 		val window = store.window
 
 		// Up for Good 0.4.0: a second ring asks for the outside code only for
 		// the window it was accepted for
-		return StayUpLogic.gate(store.config, window, StayUpLogic.deliveryIsFor(window, reRingWindow))
+		return StayUpLogic.gate(store.config, window, StayUpLogic.deliveryIsFor(window, reRing))
 	}
 
 	/**
@@ -199,7 +209,8 @@ object StayUp
 		// A force stop cancels what was scheduled. Set it again, but leave a
 		// ring already set for this window as it is: setting it on every visit
 		// would keep pushing a late alarm further back
-		if ((alarm != null) && schedule(context, alarm, window, now, keepWhatIsSet = true))
+		if ((alarm != null)
+			&& (schedule(context, alarm, window, now, keepWhatIsSet = true) != Scheduled.NOT_NEEDED))
 		{
 			showWindowNotification(context, window)
 		}
@@ -402,16 +413,19 @@ object StayUp
 
 	/**
 	 * The phone has started. Alarms set with the system do not survive a
-	 * restart, so set them again if a window is still open.
+	 * restart, so set them again if a window is still open. Also used when
+	 * exact alarms are given back (0.4.0, UfgExactAlarms).
+	 *
+	 * @return Whether nothing was refused by the phone.
 	 */
-	fun onBoot(context: Context, alarms: List<NacAlarm>, now: Long = System.currentTimeMillis())
+	fun onBoot(context: Context, alarms: List<NacAlarm>, now: Long = System.currentTimeMillis()): Boolean
 	{
 		val store = StayUpStore(context)
 		val window = store.window
 
 		if (!window.isOpen)
 		{
-			return
+			return true
 		}
 
 		val alarm = alarms.firstOrNull { it.id == window.alarmId }
@@ -419,11 +433,11 @@ object StayUp
 		if ((alarm == null) || StayUpLogic.isStale(window, now, StayUpLogic.STALE_AT_RING_MS))
 		{
 			closeWindow(context, StayUpOutcome.LEFT_OPEN, now, openedAt = window.openedAt)
-			return
+			return true
 		}
 
-		NacLog.i("Up for Good: restart during an open window. Scheduling the alarm again")
-		schedule(context, alarm, window, now, keepWhatIsSet = true)
+		NacLog.i("Up for Good: what was set for an open window may be gone. Scheduling it again")
+		return schedule(context, alarm, window, now, keepWhatIsSet = true) != Scheduled.REFUSED
 	}
 
 	/**
@@ -454,6 +468,19 @@ object StayUp
 		schedule(context, alarm, window, now, keepWhatIsSet = false)
 	}
 
+	/** What [schedule] did (0.4.0). */
+	private enum class Scheduled
+	{
+		/** The window is gone, or its second ring was set already. */
+		NOT_NEEDED,
+
+		/** The nudge and the second ring were set. */
+		SET,
+
+		/** The phone refused at least one of them. */
+		REFUSED
+	}
+
 	/**
 	 * Schedule the nudge at the deadline and the alarm two minutes later, if
 	 * the window is still the one stored (0.4.0: checked and set as one step,
@@ -463,15 +490,13 @@ object StayUp
 	 *                      app's opening): leave a second ring already set for
 	 *                      this window as it is. One that was refused is tried
 	 *                      again.
-	 *
-	 * @return Whether anything was set (or tried and refused by the system).
 	 */
 	private fun schedule(
 		context: Context,
 		alarm: NacAlarm,
 		window: StayUpWindow,
 		now: Long,
-		keepWhatIsSet: Boolean): Boolean
+		keepWhatIsSet: Boolean): Scheduled
 	{
 		val store = StayUpStore(context)
 
@@ -481,14 +506,22 @@ object StayUp
 			when
 			{
 				// Closed since it was read, or another window opened
-				!stored.isOpen || (stored.openedAt != window.openedAt) -> false
+				!stored.isOpen || (stored.openedAt != window.openedAt) -> Scheduled.NOT_NEEDED
 
-				keepWhatIsSet && (StayUpLogic.secondRingFor(stored, secondRing) != null) -> false
+				keepWhatIsSet && (StayUpLogic.secondRingFor(stored, secondRing) != null) -> Scheduled.NOT_NEEDED
 
 				else ->
 				{
-					setAlarms(context, alarm, stored, now)
-					true
+					if (setAlarms(context, alarm, stored, now))
+					{
+						Scheduled.SET
+					}
+					else
+					{
+						// Written down, so that they are set once access is given back
+						store.exactAlarmsRefused = true
+						Scheduled.REFUSED
+					}
 				}
 			}
 		}
@@ -496,10 +529,13 @@ object StayUp
 
 	/**
 	 * Set the nudge and the second ring with the system, each carrying the
-	 * window's identity. Called under the store's lock.
+	 * window's identity. Called under the store's lock. Each is tried whatever
+	 * became of the other (0.4.0).
+	 *
+	 * @return Whether neither was refused.
 	 */
 	@OptIn(UnstableApi::class)
-	private fun setAlarms(context: Context, alarm: NacAlarm, window: StayUpWindow, now: Long)
+	private fun setAlarms(context: Context, alarm: NacAlarm, window: StayUpWindow, now: Long): Boolean
 	{
 		val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 		val immutable = PendingIntent.FLAG_IMMUTABLE
@@ -507,6 +543,7 @@ object StayUp
 		// Never schedule in the past: after a restart the deadline may be gone
 		val nudgeAt = maxOf(window.deadline, now + 5_000L)
 		val ringAt = maxOf(window.deadline + StayUpLogic.NUDGE_LEAD_MS, now + 30_000L)
+		var allSet = true
 
 		try
 		{
@@ -522,7 +559,15 @@ object StayUp
 			{
 				manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nudgeAt, nudge)
 			}
+		}
+		catch (e: SecurityException)
+		{
+			NacLog.e("Up for Good: not allowed to schedule the window's nudge: $e")
+			allSet = false
+		}
 
+		try
+		{
 			// The alarm. Same route as an ordinary alarm: an alarm clock that
 			// starts the alarm service in the foreground. Its request code is
 			// its own, so it never replaces the alarm's ordinary schedule
@@ -553,7 +598,10 @@ object StayUp
 
 			// Up for Good 0.4.0: the screen then names no time for it
 			secondRing = StayUpSecondRing(window.openedAt, 0L, refused = true)
+			allSet = false
 		}
+
+		return allSet
 	}
 
 	/**
@@ -615,11 +663,18 @@ object StayUp
 	}
 
 	/**
-	 * The nudge: vibration and the phone's notification tone.
+	 * The nudge: vibration and the phone's notification tone. It names the time
+	 * the alarm rings again (0.4.0), or, if the phone refused to set that ring,
+	 * says what closes the window.
 	 */
-	fun showNudgeNotification(context: Context)
+	fun showNudgeNotification(context: Context, window: StayUpWindow)
 	{
 		createChannels(context)
+
+		val text = StayUpLogic.nudgeNames(window, secondRing)?.let { at ->
+			context.getString(R.string.ufg_notification_nudge_text,
+				DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at)))
+		} ?: context.getString(R.string.ufg_window_closes)
 
 		val tap = PendingIntent.getActivity(context, REQUEST_SHOW,
 			StayUpWindowActivity.intent(context),
@@ -627,7 +682,7 @@ object StayUp
 		val notification = NotificationCompat.Builder(context, CHANNEL_NUDGE)
 			.setSmallIcon(R.drawable.alarm)
 			.setContentTitle(context.getString(R.string.ufg_notification_nudge_title))
-			.setContentText(context.getString(R.string.ufg_notification_nudge_text))
+			.setContentText(text)
 			.setContentIntent(tap)
 			.setCategory(NotificationCompat.CATEGORY_REMINDER)
 			.setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -698,6 +753,40 @@ object StayUp
 			})
 	}
 
+	/**
+	 * The first of the app's own channels that is switched off, or null
+	 * (0.4.0). One that has not been made yet is not off.
+	 */
+	fun blockedChannel(context: Context): String?
+	{
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O)
+		{
+			return null
+		}
+
+		val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+		return listOf(NacActiveAlarmNotification.CHANNEL_ID, CHANNEL_WINDOW, CHANNEL_NUDGE).firstOrNull {
+			manager.getNotificationChannel(it)?.importance == NotificationManager.IMPORTANCE_NONE
+		}
+	}
+
+	/**
+	 * Take away the channels of NFC Alarm Clock that nothing here posts to any
+	 * more (0.4.0): missed alarms, skipped alarms and timers. The "upcoming"
+	 * and "dismiss early" ones stay: a start set before the update may still
+	 * come once. Deleting a channel that is not there does nothing.
+	 */
+	fun deleteUnusedChannels(context: Context)
+	{
+		val manager = NotificationManagerCompat.from(context)
+
+		for (id in listOf("NacNotiChannelMissed", "NacNotiChannelSkipAlarm", "NacNotiChannelActiveTimer"))
+		{
+			manager.deleteNotificationChannel(id)
+		}
+	}
+
 }
 
 /**
@@ -740,10 +829,11 @@ class StayUpNudgeReceiver
 	override fun onReceive(context: Context, intent: Intent)
 	{
 		// Only nudge for the window it was set for (0.4.0)
-		if (StayUpLogic.deliveryIsFor(StayUpStore(context).window,
-				intent.getLongExtra(StayUp.EXTRA_WINDOW, 0L)))
+		val window = StayUpStore(context).window
+
+		if (StayUpLogic.deliveryIsFor(window, intent.getLongExtra(StayUp.EXTRA_WINDOW, 0L)))
 		{
-			StayUp.showNudgeNotification(context)
+			StayUp.showNudgeNotification(context, window)
 		}
 	}
 

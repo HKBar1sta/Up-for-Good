@@ -276,7 +276,6 @@
 	<string name="title_select_color">Chọn một màu</string>
 	<string name="title_select_next_alarm_format">Chọn một định dạng</string>
 	<string name="title_folder_selected">Bạn đã chọn một thư mục</string>
-	<string name="title_active_alarms">Báo động hoạt động</string>
 	<string name="title_active_timers">Bộ hẹn giờ hoạt động</string>
 	<string name="title_upcoming_reminders">Lời nhắc sắp tới</string>
 	<string name="title_dismissed_alarms">Đã loại bỏ cảnh báo</string>
@@ -391,7 +390,6 @@
 	<string name="description_alarm_activity">Quét thẻ NFC để loại bỏ cảnh báo.</string>
 	<string name="description_no_notification">Không hiển thị thông báo.</string>
 	<string name="description_upcoming_reminder">Lời nhắc về các báo thức sắp hoạt động.</string>
-	<string name="description_active_alarm">Báo động hiện đang hoạt động.</string>
 	<string name="description_active_timer">Bộ hẹn giờ hiện đang hoạt động.</string>
 	<string name="description_missed_alarm">Cảnh báo tự động bị loại bỏ.</string>
 	<string name="description_skipped_alarm">Báo thức bị bỏ qua.</string>

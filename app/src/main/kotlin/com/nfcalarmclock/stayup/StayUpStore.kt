@@ -145,6 +145,88 @@ class StayUpStore(context: Context)
 		}
 
 	/**
+	 * The notices on the main screen put away with "Not now" (0.4.0).
+	 */
+	var noticesPutAway: Set<UfgNoticeKind>
+		// Read into a set of its own: the one SharedPreferences returns is live
+		// and must never be handed on or changed
+		get() = UfgMainLogic.noticeKinds(prefs.getStringSet(KEY_NOTICES_PUT_AWAY, null).orEmpty())
+		set(value)
+		{
+			prefs.edit().putStringSet(KEY_NOTICES_PUT_AWAY, value.map { it.name }.toSet()).commit()
+		}
+
+	/**
+	 * A kind seen allowed is put away no longer: if it is lost again later, its
+	 * notice stands in full.
+	 *
+	 * @return The kinds still put away.
+	 */
+	fun keepNoticesPutAway(notAllowed: List<UfgNoticeKind>): Set<UfgNoticeKind>
+	{
+		synchronized(LOCK)
+		{
+			val before = noticesPutAway
+			val kept = before.intersect(notAllowed.toSet())
+
+			if (kept != before)
+			{
+				noticesPutAway = kept
+			}
+
+			return kept
+		}
+	}
+
+	/**
+	 * An alarm has been saved or switched on: what it needs is asked for again.
+	 */
+	fun clearNoticesPutAway()
+	{
+		prefs.edit().remove(KEY_NOTICES_PUT_AWAY).commit()
+	}
+
+	/**
+	 * Android's question about notifications has been put once from the main
+	 * screen (0.4.0), whatever the answer was.
+	 */
+	var notificationsAsked: Boolean
+		get() = prefs.getBoolean(KEY_NOTIFICATIONS_ASKED, false)
+		set(value)
+		{
+			prefs.edit().putBoolean(KEY_NOTIFICATIONS_ASKED, value).commit()
+		}
+
+	/**
+	 * The phone refused an exact alarm, so something that should be set is not
+	 * (0.4.0). Cleared only by UfgExactAlarms, once everything is set again.
+	 */
+	var exactAlarmsRefused: Boolean
+		get() = prefs.getBoolean(KEY_EXACT_REFUSED, false)
+		set(value)
+		{
+			prefs.edit().putBoolean(KEY_EXACT_REFUSED, value).commit()
+		}
+
+	/**
+	 * The first-run guide has been shown, from the main screen or from About
+	 * (0.4.0): the main screen does not open it again by itself.
+	 */
+	var guideDone: Boolean
+		get() = prefs.getBoolean(KEY_GUIDE_DONE, false)
+		set(value)
+		{
+			prefs.edit().putBoolean(KEY_GUIDE_DONE, value).commit()
+		}
+
+	/**
+	 * Whether the diary holds anything (0.4.0, for the first-run guide). Read
+	 * from the file's length, so that a line that cannot be read counts too.
+	 */
+	val hasDiary: Boolean
+		get() = synchronized(LOCK) { diaryFile.length() > 0 }
+
+	/**
 	 * The open window. A window with openedAt = 0 means there is none.
 	 */
 	var window: StayUpWindow
@@ -575,6 +657,10 @@ class StayUpStore(context: Context)
 		private const val KEY_TYPED = "window_typed"
 		private const val KEY_INSIDE_PAIRED_AT = "inside_paired_at"
 		private const val KEY_TYPING_WAIT = "typing_wait_minutes"
+		private const val KEY_NOTICES_PUT_AWAY = "notices_put_away"
+		private const val KEY_NOTIFICATIONS_ASKED = "notifications_asked"
+		private const val KEY_EXACT_REFUSED = "exact_alarms_refused"
+		private const val KEY_GUIDE_DONE = "guide_done"
 	}
 
 }

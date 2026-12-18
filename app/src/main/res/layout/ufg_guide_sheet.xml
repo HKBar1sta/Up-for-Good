@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: a printed sheet drawn small in the first-run guide's scene, on the wall
+     beside the door or standing in the doorway, with its soft shadow. Decoration: the code on
+     it is made from a fixed sample text, not a code of the person's. GPL-3.0-or-later. -->
+<com.nfcalarmclock.stayup.UfgPaneLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	android:layout_width="@dimen/ufg_guide_sheet"
+	android:layout_height="wrap_content"
+	android:gravity="center_horizontal"
+	android:paddingStart="@dimen/ufg_s12"
+	android:paddingEnd="@dimen/ufg_s12"
+	android:paddingTop="@dimen/ufg_s12"
+	android:paddingBottom="@dimen/ufg_s8"
+	android:importantForAccessibility="noHideDescendants"
+	app:ufgPaneFill="paper">
+	<ImageView android:id="@+id/ufg_guide_sheet_qr" android:layout_width="@dimen/ufg_guide_sheet_qr"
+		android:layout_height="@dimen/ufg_guide_sheet_qr" android:scaleType="fitXY"
+		android:importantForAccessibility="no" />
+	<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_guide_sheet_name"
+		android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s4"
+		android:gravity="center" android:letterSpacing="0" android:textColor="@color/ufg_paper_ink"
+		android:maxLines="2" android:ellipsize="end" />
+</com.nfcalarmclock.stayup.UfgPaneLayout>

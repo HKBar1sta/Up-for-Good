@@ -15,22 +15,25 @@ import com.nfcalarmclock.R
 import com.nfcalarmclock.alarm.db.NacAlarm
 import com.nfcalarmclock.nfc.NacNfc
 import com.nfcalarmclock.shared.NacSharedPreferences
-import com.nfcalarmclock.system.NacCalendar
+import com.nfcalarmclock.stayup.StayUpAsk
 import com.nfcalarmclock.view.notification.NacBaseNotificationBuilder
-import com.nfcalarmclock.view.toSpannedString
-import java.util.Calendar
 
 /**
  * Active alarm notification.
  *
+ * Up for Good 0.4.0: it says what stops this ring, and nothing that is the
+ * person's own words (the alarm's name, the plan).
+ *
  * @param context Context.
  * @param alarm Alarm.
+ * @param asks Up for Good 0.4.0: What this ring asks for.
  */
 @SuppressLint("FullScreenIntentPolicy")
 class NacActiveAlarmNotification(
 	context: Context,
-	private val alarm: NacAlarm?
-) : NacBaseNotificationBuilder(context, "NacNotiChannelActiveAlarm")
+	private val alarm: NacAlarm?,
+	private val asks: StayUpAsk
+) : NacBaseNotificationBuilder(context, CHANNEL_ID)
 {
 
 	/**
@@ -41,12 +44,12 @@ class NacActiveAlarmNotification(
 	/**
 	 * @see NacBaseNotificationBuilder.channelName
 	 */
-	override val channelName: String = context.getString(R.string.title_active_alarms)
+	override val channelName: String = context.getString(R.string.ufg_channel_ringing)
 
 	/**
 	 * @see NacBaseNotificationBuilder.channelDescription
 	 */
-	override val channelDescription: String = context.getString(R.string.description_active_alarm)
+	override val channelDescription: String = context.getString(R.string.ufg_channel_ringing_what)
 
 	/**
 	 * @see NacBaseNotificationBuilder.channelImportance
@@ -64,28 +67,25 @@ class NacActiveAlarmNotification(
 	override val group: String = "NacNotiGroupActiveAlarm"
 
 	/**
+	 * Up for Good 0.4.0: the title, which tells a second ring from a first.
+	 */
+	private val contentTitle: String
+		get() = context.getString(when (asks)
+		{
+			StayUpAsk.INSIDE_CODE, StayUpAsk.SENTENCE -> R.string.ufg_notification_ring_title
+			StayUpAsk.OUTSIDE_CODE -> R.string.ufg_notification_ring_again_title
+		})
+
+	/**
 	 * @see NacBaseNotificationBuilder.contentText
 	 */
 	override val contentText: String
-		get()
+		get() = context.getString(when (asks)
 		{
-			// Get the full time
-			val now = Calendar.getInstance()
-			val time = NacCalendar.getFullTime(context, now)
-
-			// Get the alarm name
-			val name = alarm?.name ?: ""
-
-			// Notification text
-			return if (name.isEmpty())
-			{
-				time
-			}
-			else
-			{
-				"$time  —  $name"
-			}
-		}
+			StayUpAsk.INSIDE_CODE -> R.string.ufg_notification_ring_inside
+			StayUpAsk.SENTENCE -> R.string.ufg_notification_ring_sentence
+			StayUpAsk.OUTSIDE_CODE -> R.string.ufg_notification_ring_outside
+		})
 
 	/**
 	 * @see NacBaseNotificationBuilder.contentPendingIntent
@@ -154,21 +154,18 @@ class NacActiveAlarmNotification(
 		// Create the channel
 		setupChannel()
 
-		// Get the title
-		val appName = context.getString(R.string.app_name)
-
 		// Build the notification
 		// Note: Added the parentheses so that the custom addAction() can be called
 		(this.setPriority(priorityLevel)
 			.setCategory(category)
 			.setGroup(group)
-			.setContentTitle("<b>$appName</b>".toSpannedString())
+			.setContentTitle(contentTitle)
 			.setContentText(contentText)
 			.setContentIntent(contentPendingIntent)
 			.setSmallIcon(smallIcon)
 			.setTicker(channelName)
 			.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-			.setColor(ContextCompat.getColor(context, R.color.ic_launcher_background))
+			.setColor(ContextCompat.getColor(context, R.color.ufg_notification))
 			.setAutoCancel(false)
 			.setOngoing(true)
 			.setShowWhen(true)
@@ -218,6 +215,17 @@ class NacActiveAlarmNotification(
 		channel.setBypassDnd(true)
 
 		return channel
+	}
+
+	companion object
+	{
+
+		/**
+		 * Up for Good 0.4.0: upstream's own id, kept: a channel made anew would
+		 * lose what the person set for it.
+		 */
+		const val CHANNEL_ID = "NacNotiChannelActiveAlarm"
+
 	}
 
 }

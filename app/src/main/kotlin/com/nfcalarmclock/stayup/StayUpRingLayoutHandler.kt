@@ -125,23 +125,23 @@ class StayUpRingLayoutHandler(
 		notToday.visibility = if (isAgain) View.VISIBLE else View.GONE
 		notToday.setOnClickListener { onNotToday() }
 
-		when (gate)
+		when (StayUpLogic.asksFor(gate))
 		{
-			StayUpGate.OUTSIDE ->
+			StayUpAsk.OUTSIDE_CODE ->
 			{
 				button.setText(R.string.ufg_scan_outside)
 				button.setOnClickListener { onScan(StayUpScanActivity.MODE_OUTSIDE) }
 				showNote(null)
 			}
 
-			StayUpGate.INSIDE ->
+			StayUpAsk.INSIDE_CODE ->
 			{
 				button.setText(R.string.ufg_scan_inside)
 				button.setOnClickListener { onScan(StayUpScanActivity.MODE_INSIDE) }
 				showTyping()
 			}
 
-			else ->
+			StayUpAsk.SENTENCE ->
 			{
 				// No inside code is paired, or no outside code: the alarm stops
 				// once a sentence has been typed, and the note and the sheet say

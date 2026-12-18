@@ -9,11 +9,14 @@ import android.media.RingtoneManager
 import android.net.Uri
 import androidx.core.net.toUri
 import com.nfcalarmclock.R
+import com.nfcalarmclock.alarm.NacAlarmRepository
 import com.nfcalarmclock.alarm.db.NacAlarm
 import com.nfcalarmclock.log.NacLog
+import com.nfcalarmclock.shared.NacSharedPreferences
 import com.nfcalarmclock.system.NacCalendar
 import com.nfcalarmclock.system.NacCalendar.Day
 import com.nfcalarmclock.system.getDeviceProtectedStorageContext
+import com.nfcalarmclock.system.scheduler.NacScheduler
 import com.nfcalarmclock.system.media.NacMedia
 import com.nfcalarmclock.system.media.buildLocalMediaPath
 import com.nfcalarmclock.system.media.isMediaDirectory
@@ -23,6 +26,10 @@ import com.nfcalarmclock.system.media.getMediaTitle
 import java.io.File
 import java.text.DateFormatSymbols
 import java.util.Calendar
+import java.util.EnumSet
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 object UfgAlarms
 {
@@ -102,6 +109,96 @@ object UfgAlarms
 		}
 
 		return before != signature(alarm)
+	}
+
+	/**
+	 * A new alarm, not stored yet: at this time on these days, vibrating, with
+	 * the phone's own alarm tone. The editor starts one at 07:00 on working
+	 * days; the first-run guide at 6:30 (0.4.0: taken out of the editor, so
+	 * that the two make an alarm the same way).
+	 */
+	suspend fun newAlarm(context: Context, hour: Int, minute: Int, days: EnumSet<Day>): NacAlarm
+	{
+		val alarm = NacAlarm.build(NacSharedPreferences(context))
+
+		alarm.name = ""
+		alarm.minute = minute
+		alarm.hour = hour
+		alarm.days = days
+		alarm.shouldVibrate = true
+		normalise(alarm)
+
+		// An alarm with no sound would ring silently
+		if (alarm.mediaPath.isEmpty())
+		{
+			withContext(Dispatchers.IO) {
+				defaultSound(context)?.let {
+					setSound(context, alarm, it)
+				}
+			}
+		}
+
+		return alarm
+	}
+
+	/**
+	 * What saving does to an alarm before it is stored, new or changed: it
+	 * starts afresh from the time it is given, rings once with no day chosen,
+	 * has every hidden option switched off, and at least vibrates without a
+	 * sound.
+	 */
+	fun startAfresh(alarm: NacAlarm)
+	{
+		alarm.date = ""
+		alarm.snoozeCount = 0
+		alarm.nextAlarmTimeMillis = 0
+		alarm.timeActive = 0
+		alarm.timeOfDismissEarlyAlarm = 0
+
+		// With no day chosen it rings once, whatever it did before
+		alarm.shouldRepeat = alarm.days.isNotEmpty()
+		normalise(alarm)
+
+		// Without a sound the alarm at least vibrates
+		if (!hasSound(alarm))
+		{
+			alarm.shouldVibrate = true
+		}
+	}
+
+	/**
+	 * Store a new alarm, switched on, and only then schedule it: it has no ID
+	 * until it is in the database. Its window is this many minutes, and what an
+	 * alarm needs is asked for again on the main screen. The editor's "Save"
+	 * and the first-run guide's "Set this alarm" both come this way (0.4.0).
+	 *
+	 * @return Whether it was stored (and so scheduled).
+	 */
+	suspend fun addNew(context: Context, repository: NacAlarmRepository, store: StayUpStore, alarm: NacAlarm,
+		minutes: Int): Boolean
+	{
+		alarm.isEnabled = true
+		startAfresh(alarm)
+
+		val ok = withContext(NonCancellable) {
+			val rowId = repository.insert(alarm)
+
+			if ((rowId > 0) && (alarm.id == 0L))
+			{
+				alarm.id = rowId
+			}
+
+			alarm.id > 0
+		}
+
+		if (ok)
+		{
+			store.setMinutesFor(alarm.id, minutes)
+			store.clearNoticesPutAway()
+			NacScheduler.update(context, alarm)
+		}
+
+		return ok
 	}
 
 	/**

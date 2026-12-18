@@ -140,6 +140,7 @@
 						android:breakStrategy="balanced" tools:ignore="UnusedAttribute"
 						tools:text="Notifications are off, so an alarm cannot show." />
 					<LinearLayout
+						android:id="@+id/ufg_main_notice_keys"
 						android:layout_width="match_parent"
 						android:layout_height="wrap_content"
 						android:layout_marginTop="@dimen/ufg_s8"

@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: the first-run guide (design/mockups/firstrun.html). Four steps on one
+     screen: one door, 200 dp square, in the same place on each, whose state changes (ajar;
+     shut with the inside code's sheet on the wall; open on a small morning with the outside
+     code's sheet in the doorway; shut with a first alarm's time on it). Under the floor, the
+     step's words, its controls and its keys; the keys stand at the foot while everything fits
+     and scroll with the rest at the largest text. GPL-3.0-or-later. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:id="@+id/ufg_guide_root"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	android:background="@color/ufg_floor">
+
+	<ScrollView
+		android:id="@+id/ufg_guide_scroll"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent"
+		android:fillViewport="true"
+		android:overScrollMode="never">
+
+		<com.nfcalarmclock.stayup.UfgRoomLayout
+			android:id="@+id/ufg_guide_room"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content">
+
+			<com.nfcalarmclock.stayup.UfgColumnLayout
+				android:id="@+id/ufg_guide_column"
+				android:layout_width="match_parent"
+				android:layout_height="match_parent"
+				android:layout_gravity="center_horizontal"
+				android:orientation="vertical"
+				android:paddingStart="@dimen/ufg_margin"
+				android:paddingEnd="@dimen/ufg_margin"
+				android:paddingTop="@dimen/ufg_s20"
+				android:paddingBottom="@dimen/ufg_s20">
+
+				<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_guide_count"
+					android:textColor="@color/ufg_unlit" android:accessibilityHeading="true"
+					tools:text="1 of 4" tools:ignore="UnusedAttribute" />
+
+				<!-- The scene: decoration, said in the words under it -->
+				<LinearLayout
+					android:id="@+id/ufg_guide_scene"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:layout_marginTop="@dimen/ufg_s32"
+					android:orientation="horizontal"
+					android:clipChildren="false"
+					android:importantForAccessibility="no">
+
+					<com.nfcalarmclock.stayup.UfgDoorView
+						android:id="@id/ufg_door"
+						android:layout_width="@dimen/ufg_door_guide_w"
+						android:layout_height="@dimen/ufg_door_guide_h">
+
+						<LinearLayout
+							android:id="@id/ufg_door_leaf"
+							android:layout_width="match_parent"
+							android:layout_height="match_parent"
+							android:orientation="vertical">
+							<!-- Step 4: the first alarm's time, which opens the time picker; drawn with no
+							     mark, as in the drawing -->
+							<LinearLayout
+								android:id="@+id/ufg_guide_time"
+								android:layout_width="match_parent"
+								android:layout_height="wrap_content"
+								android:orientation="horizontal"
+								android:gravity="center_vertical"
+								android:minHeight="@dimen/ufg_tap"
+								android:background="?attr/selectableItemBackground"
+								android:clickable="true"
+								android:focusable="true"
+								android:clipChildren="false"
+								android:clipToPadding="false"
+								android:visibility="gone">
+								<com.nfcalarmclock.stayup.UfgTimeRow
+									android:id="@+id/ufg_guide_time_row"
+									android:layout_width="0dp"
+									android:layout_height="wrap_content"
+									android:layout_weight="1"
+									android:layout_marginStart="-4dp"
+									android:importantForAccessibility="noHideDescendants"
+									app:ufgLineHeight="56sp">
+									<TextView style="@style/Ufg.T.Door" android:id="@+id/ufg_guide_time_text" tools:text="6:30" />
+									<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_guide_ampm" tools:text="AM" />
+								</com.nfcalarmclock.stayup.UfgTimeRow>
+							</LinearLayout>
+						</LinearLayout>
+
+						<FrameLayout
+							android:id="@id/ufg_door_open"
+							android:layout_width="match_parent"
+							android:layout_height="match_parent"
+							android:clipChildren="false">
+							<include android:id="@+id/ufg_guide_sheet_out" layout="@layout/ufg_guide_sheet"
+								android:layout_width="@dimen/ufg_guide_sheet" android:layout_height="wrap_content"
+								android:layout_gravity="bottom|center_horizontal"
+								android:layout_marginBottom="@dimen/ufg_s8" />
+						</FrameLayout>
+					</com.nfcalarmclock.stayup.UfgDoorView>
+
+					<FrameLayout
+						android:layout_width="0dp"
+						android:layout_height="wrap_content"
+						android:layout_weight="1"
+						android:clipChildren="false">
+						<include android:id="@+id/ufg_guide_sheet_in" layout="@layout/ufg_guide_sheet"
+							android:layout_width="@dimen/ufg_guide_sheet" android:layout_height="wrap_content"
+							android:layout_gravity="end" android:layout_marginTop="@dimen/ufg_s32" />
+					</FrameLayout>
+				</LinearLayout>
+
+				<TextView style="@style/Ufg.T.Title" android:id="@+id/ufg_guide_title"
+					android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s16"
+					android:accessibilityHeading="true" tools:text="An alarm with two codes"
+					tools:ignore="UnusedAttribute" />
+
+				<!-- Step 1: the two codes, each by its place mark -->
+				<LinearLayout
+					android:id="@+id/ufg_guide_codes"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:layout_marginTop="@dimen/ufg_s8"
+					android:orientation="vertical">
+					<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+						android:paddingTop="@dimen/ufg_s4" android:paddingBottom="@dimen/ufg_s4"
+						android:orientation="horizontal" android:focusable="true"
+						android:contentDescription="@string/ufg_guide_inside_spoken">
+						<com.nfcalarmclock.stayup.UfgPlaceView android:id="@+id/ufg_guide_place_in"
+							android:layout_width="@dimen/ufg_knob" android:layout_height="@dimen/ufg_knob"
+							android:layout_marginTop="3dp" />
+						<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+							android:layout_weight="1" android:layout_marginStart="@dimen/ufg_s16"
+							android:orientation="vertical" android:importantForAccessibility="noHideDescendants">
+							<TextView style="@style/Ufg.T.Name" android:text="@string/ufg_code_inside" />
+							<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
+								android:layout_marginTop="@dimen/ufg_s4" android:textColor="@color/ufg_quiet"
+								android:text="@string/ufg_guide_inside_where" />
+						</LinearLayout>
+					</LinearLayout>
+					<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+						android:layout_marginTop="@dimen/ufg_s12"
+						android:paddingTop="@dimen/ufg_s4" android:paddingBottom="@dimen/ufg_s4"
+						android:orientation="horizontal" android:focusable="true"
+						android:contentDescription="@string/ufg_guide_outside_spoken">
+						<com.nfcalarmclock.stayup.UfgPlaceView android:id="@+id/ufg_guide_place_out"
+							android:layout_width="@dimen/ufg_knob" android:layout_height="@dimen/ufg_knob"
+							android:layout_marginTop="3dp" />
+						<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+							android:layout_weight="1" android:layout_marginStart="@dimen/ufg_s16"
+							android:orientation="vertical" android:importantForAccessibility="noHideDescendants">
+							<TextView style="@style/Ufg.T.Name" android:text="@string/ufg_code_outside" />
+							<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
+								android:layout_marginTop="@dimen/ufg_s4" android:textColor="@color/ufg_quiet"
+								android:text="@string/ufg_guide_outside_where" />
+						</LinearLayout>
+					</LinearLayout>
+				</LinearLayout>
+
+				<!-- Steps 2 and 3: what the code does, and the two ways to get one -->
+				<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_guide_does"
+					android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s4" />
+				<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_guide_how"
+					android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s8"
+					android:textColor="@color/ufg_quiet" />
+				<TextView style="@style/Ufg.T.Lead" android:id="@+id/ufg_guide_paired"
+					android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s16"
+					android:visibility="gone" />
+				<TextView style="@style/Ufg.T.InFront" android:id="@+id/ufg_guide_problem"
+					android:layout_marginTop="@dimen/ufg_s16" android:visibility="gone"
+					android:accessibilityLiveRegion="polite" />
+
+				<!-- Step 4: what stops it, its days and its window. It reaches 12 dp into the column's
+				     margins and pads them back, so that the day keys, which reach into them as on an
+				     alarm's page, are not cut at its edges -->
+				<LinearLayout
+					android:id="@+id/ufg_guide_alarm"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:layout_marginStart="-12dp"
+					android:layout_marginEnd="-12dp"
+					android:paddingStart="12dp"
+					android:paddingEnd="12dp"
+					android:orientation="vertical"
+					android:clipToPadding="false">
+					<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_guide_stops"
+						android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s4"
+						android:breakStrategy="balanced" tools:ignore="UnusedAttribute" />
+					<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_guide_days_label"
+						android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s16"
+						tools:text="Rings on Mon to Fri" />
+					<LinearLayout android:id="@+id/ufg_guide_days" android:layout_width="match_parent"
+						android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
+						android:layout_marginStart="-12dp" android:layout_marginEnd="-12dp"
+						android:orientation="vertical" />
+					<LinearLayout
+						android:id="@+id/ufg_guide_stay_row"
+						android:layout_width="match_parent"
+						android:layout_height="wrap_content"
+						android:layout_marginTop="@dimen/ufg_s8"
+						android:minHeight="@dimen/ufg_row"
+						android:orientation="horizontal"
+						android:gravity="center_vertical">
+						<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_guide_stay_label"
+							android:layout_width="0dp" android:layout_weight="1" android:text="@string/ufg_alarm_stay_up_for" />
+						<LinearLayout android:id="@+id/ufg_guide_stepper" android:layout_width="wrap_content"
+							android:layout_height="wrap_content" android:layout_gravity="end"
+							android:orientation="horizontal" android:gravity="center_vertical">
+							<TextView style="@style/Ufg.T.Round" android:id="@+id/ufg_guide_less" android:text="−"
+								android:contentDescription="@string/ufg_alarm_less" />
+							<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_guide_minutes"
+								android:layout_marginStart="@dimen/ufg_s8" android:layout_marginEnd="@dimen/ufg_s8"
+								android:minWidth="72dp" android:gravity="center" android:maxLines="1" tools:text="20 min" />
+							<TextView style="@style/Ufg.T.Round" android:id="@+id/ufg_guide_more" android:text="+"
+								android:contentDescription="@string/ufg_alarm_more" />
+						</LinearLayout>
+					</LinearLayout>
+				</LinearLayout>
+
+				<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+					android:minHeight="@dimen/ufg_s24" />
+
+				<TextView style="@style/Ufg.T.MainKey" android:id="@+id/ufg_guide_key"
+					android:layout_height="wrap_content" tools:text="Set up the inside code" />
+				<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_guide_scan"
+					android:layout_width="match_parent" android:layout_height="wrap_content"
+					android:layout_marginTop="@dimen/ufg_s8" android:text="@string/ufg_code_scan_own" />
+				<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_guide_skip"
+					android:layout_width="match_parent" android:layout_height="wrap_content"
+					android:layout_marginTop="@dimen/ufg_s4" tools:text="Skip the guide" />
+			</com.nfcalarmclock.stayup.UfgColumnLayout>
+		</com.nfcalarmclock.stayup.UfgRoomLayout>
+	</ScrollView>
+
+	<!-- Holds no key: it takes the navigation bar's room, so the last key scrolls clear of it -->
+	<FrameLayout
+		android:id="@+id/ufg_guide_bar"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_gravity="bottom" />
+</FrameLayout>

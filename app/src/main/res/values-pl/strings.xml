@@ -276,7 +276,6 @@
 	<string name="title_select_color">Wybierz kolor</string>
 	<string name="title_select_next_alarm_format">Wybierz format</string>
 	<string name="title_folder_selected">Wybrałeś folder</string>
-	<string name="title_active_alarms">Aktywne alarmy</string>
 	<string name="title_active_timers">Aktywne timery</string>
 	<string name="title_upcoming_reminders">Nadchodzące przypomnienia</string>
 	<string name="title_dismissed_alarms">Odrzucone alarmy</string>
@@ -391,7 +390,6 @@
 	<string name="description_alarm_activity">Zeskanuj znacznik NFC, aby wyłączyć alarm.</string>
 	<string name="description_no_notification">Nie pokazuj powiadomień.</string>
 	<string name="description_upcoming_reminder">Przypomnienie o nadchodzących alarmach, które mają być aktywne.</string>
-	<string name="description_active_alarm">Alarmy, które są aktualnie aktywne.</string>
 	<string name="description_active_timer">Aktualnie aktywne liczniki czasu.</string>
 	<string name="description_missed_alarm">Alarmy, które są automatycznie odrzucane.</string>
 	<string name="description_skipped_alarm">Alarmy, które zostały pominięte.</string>

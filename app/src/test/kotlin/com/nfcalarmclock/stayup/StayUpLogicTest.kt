@@ -408,4 +408,49 @@ class StayUpLogicTest
 			listOf(habit.copy(hash = "")), stored, StayUpSlot.INSIDE, inside, locked = false))
 	}
 
+	// ---------------------------------------- what a ring asks for (0.4.0)
+
+	private fun asks(config: StayUpConfig, window: StayUpWindow, isReRing: Boolean): StayUpAsk =
+		StayUpLogic.asksFor(StayUpLogic.gate(config, window, isReRing))
+
+	@Test
+	fun aFirstRingAsksForTheInsideCodeOnlyWithBothCodesPaired()
+	{
+		assertEquals(StayUpAsk.INSIDE_CODE, asks(full, StayUpWindow(), isReRing = false))
+
+		// Also an ordinary alarm while a window is open
+		assertEquals(StayUpAsk.INSIDE_CODE, asks(full, open, isReRing = false))
+	}
+
+	@Test
+	fun withACodeMissingARingAsksForASentence()
+	{
+		// No inside code; an inside code alone; neither
+		assertEquals(StayUpAsk.SENTENCE, asks(full.copy(insideHash = ""), StayUpWindow(), isReRing = false))
+		assertEquals(StayUpAsk.SENTENCE, asks(full.copy(outsideHash = ""), StayUpWindow(), isReRing = false))
+		assertEquals(StayUpAsk.SENTENCE, asks(StayUpConfig(), StayUpWindow(), isReRing = false))
+	}
+
+	@Test
+	fun aSecondRingAsksForTheOutsideCode()
+	{
+		assertEquals(StayUpAsk.OUTSIDE_CODE, asks(full, open, isReRing = true))
+		assertEquals(StayUpAsk.OUTSIDE_CODE, asks(full.copy(insideHash = ""), open, isReRing = true))
+	}
+
+	@Test
+	fun theNudgeNamesTheSecondRingUnlessItWasRefusedForThisWindow()
+	{
+		val ringAt = open.deadline + 2 * 60_000L
+
+		assertEquals(ringAt, StayUpLogic.nudgeNames(open, StayUpSecondRing(open.openedAt, ringAt)))
+
+		// Not known in memory, as after a restart: the two are set together
+		assertEquals(ringAt, StayUpLogic.nudgeNames(open, null))
+		assertNull(StayUpLogic.nudgeNames(open, StayUpSecondRing(open.openedAt, 0L, refused = true)))
+
+		// Refused for an earlier window: that says nothing of this one
+		assertEquals(ringAt, StayUpLogic.nudgeNames(open, StayUpSecondRing(999L, 0L, refused = true)))
+	}
+
 }

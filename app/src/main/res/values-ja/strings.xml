@@ -276,7 +276,6 @@
 	<string name="title_select_color">色を選択してください</string>
 	<string name="title_select_next_alarm_format">フォーマットを選択してください</string>
 	<string name="title_folder_selected">フォルダを選択しました</string>
-	<string name="title_active_alarms">アクティブなアラーム</string>
 	<string name="title_active_timers">アクティブなタイマー</string>
 	<string name="title_upcoming_reminders">今後のリマインダー</string>
 	<string name="title_dismissed_alarms">警報を解除しました</string>
@@ -391,7 +390,6 @@
 	<string name="description_alarm_activity">NFCタグをスキャンしてアラームを解除してください。</string>
 	<string name="description_no_notification">通知を表示しない。</string>
 	<string name="description_upcoming_reminder">まもなく作動するアラームに関するリマインダーです。</string>
-	<string name="description_active_alarm">現在作動中のアラーム。</string>
 	<string name="description_active_timer">現在アクティブなタイマー。</string>
 	<string name="description_missed_alarm">自動的に解除されるアラーム。</string>
 	<string name="description_skipped_alarm">スキップされたアラーム。</string>

@@ -28,7 +28,6 @@ import com.nfcalarmclock.R
 import com.nfcalarmclock.alarm.NacAlarmViewModel
 import com.nfcalarmclock.alarm.db.NacAlarm
 import com.nfcalarmclock.log.NacLog
-import com.nfcalarmclock.shared.NacSharedPreferences
 import com.nfcalarmclock.system.NacCalendar.Day
 import com.nfcalarmclock.system.scheduler.NacScheduler
 import dagger.hilt.android.AndroidEntryPoint
@@ -216,29 +215,7 @@ class UfgAlarmActivity
 	 * A new alarm: working days at 07:00, with
 	 * the phone's own alarm tone.
 	 */
-	private suspend fun newAlarm(): NacAlarm
-	{
-		val alarm = NacAlarm.build(NacSharedPreferences(this))
-
-		alarm.name = ""
-		alarm.minute = 0
-		alarm.hour = 7
-		alarm.days = Day.WEEKDAY
-		alarm.shouldVibrate = true
-		UfgAlarms.normalise(alarm)
-
-		// An alarm with no sound would ring silently
-		if (alarm.mediaPath.isEmpty())
-		{
-			withContext(Dispatchers.IO) {
-				UfgAlarms.defaultSound(this@UfgAlarmActivity)?.let {
-					UfgAlarms.setSound(this@UfgAlarmActivity, alarm, it)
-				}
-			}
-		}
-
-		return alarm
-	}
+	private suspend fun newAlarm(): NacAlarm = UfgAlarms.newAlarm(this, hour = 7, minute = 0, days = Day.WEEKDAY)
 
 	/**
 	 * Wire the screen up once the alarm is known.
@@ -322,16 +299,7 @@ class UfgAlarmActivity
 		}
 
 		// Its days, in words over the keys
-		val order = UfgAlarms.weekFromMonday()
-		val chosen = order.map { alarm.days.contains(it) }
-
-		findViewById<TextView>(R.id.ufg_alarm_days_label).text = when (chosen.count { it })
-		{
-			0 -> getString(R.string.ufg_alarm_rings_once)
-			7 -> getString(R.string.ufg_alarm_rings_every_day)
-			else -> getString(R.string.ufg_alarm_rings_on, UfgMainLogic.daysInWords(chosen,
-				order.map { UfgAlarms.shortName(it) }, dayWords()))
-		}
+		findViewById<TextView>(R.id.ufg_alarm_days_label).text = daysInWords(this, alarm.days)
 		showDays(alarm, locked)
 
 		findViewById<EditText>(R.id.ufg_alarm_name).isEnabled = !locked
@@ -375,82 +343,18 @@ class UfgAlarmActivity
 		}
 	}
 
-	/** The words for a set of days, as the main screen writes them. */
-	private fun dayWords(): UfgDayWords = UfgDayWords(getString(R.string.ufg_alarm_every_day),
-		getString(R.string.ufg_alarm_once_word),
-		{ a, b -> getString(R.string.ufg_alarm_days_range, a, b) },
-		{ a, b -> getString(R.string.ufg_alarm_days_pair, a, b) })
-
-	/**
-	 * The seven days, each a round key drawn 40 in an area of 48, in one row
-	 * from the week's first day; at the largest text, 56 in 64, in as many rows
-	 * as the column needs.
-	 */
+	/** The seven days; one tapped is chosen or let go, and the page drawn again. */
 	private fun showDays(alarm: NacAlarm, locked: Boolean)
 	{
-		val holder = findViewById<LinearLayout>(R.id.ufg_alarm_days)
-		val days = UfgAlarms.weekOrder()
-		val area = resources.getDimensionPixelSize(if (large) R.dimen.ufg_day_area_large else R.dimen.ufg_day_area)
-		val gap = if (large) resources.getDimensionPixelSize(R.dimen.ufg_s8) else 0
-		val names = java.text.DateFormatSymbols.getInstance().weekdays
-		val perRow = if (large) daysPerRow(area, gap) else days.size
-		var row: LinearLayout? = null
-
-		holder.removeAllViews()
-
-		if (large)
-		{
-			(holder.layoutParams as ViewGroup.MarginLayoutParams).apply {
-				marginStart = 0
-				marginEnd = 0
-			}
+		showDays(findViewById(R.id.ufg_alarm_days), alarm.days, large, locked) { day ->
+			if (alarm.days.contains(day)) alarm.days.remove(day) else alarm.days.add(day)
+			show()
 		}
-
-		days.forEachIndexed { i, day ->
-			if (i % perRow == 0)
-			{
-				row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-				holder.addView(row)
-			}
-
-			val on = alarm.days.contains(day)
-			val key = layoutInflater.inflate(R.layout.ufg_day_key, row, false) as TextView
-
-			key.layoutParams = LinearLayout.LayoutParams(area, area).apply {
-				marginStart = if (i % perRow == 0) 0 else gap
-			}
-
-			// Two letters, as drawn: the whole name is read out
-			key.text = UfgAlarms.shortName(day).take(2)
-			key.isSelected = on
-			key.isEnabled = !locked
-			key.contentDescription = names[SUNDAY_FIRST.indexOf(day) + 1]
-			key.setOnClickListener {
-				if (on) alarm.days.remove(day) else alarm.days.add(day)
-				show()
-			}
-			row?.addView(key)
-		}
-	}
-
-	/** How many days stand in a row at the largest text: as many as the column holds. */
-	private fun daysPerRow(area: Int, gap: Int): Int
-	{
-		val column = resources.getDimensionPixelSize(R.dimen.ufg_column_max)
-			.coerceAtMost((resources.configuration.screenWidthDp * resources.displayMetrics.density).toInt()) -
-			2 * resources.getDimensionPixelSize(R.dimen.ufg_margin)
-
-		return ((column + gap) / (area + gap)).coerceIn(1, 7)
 	}
 
 	private fun pickTime(alarm: NacAlarm)
 	{
-		val is24 = android.text.format.DateFormat.is24HourFormat(this)
-		val picker = MaterialTimePicker.Builder()
-			.setTimeFormat(if (is24) TimeFormat.CLOCK_24H else TimeFormat.CLOCK_12H)
-			.setHour(alarm.hour)
-			.setMinute(alarm.minute)
-			.build()
+		val picker = timePicker(this, alarm.hour, alarm.minute)
 
 		picker.addOnPositiveButtonClickListener {
 			alarm.hour = picker.hour
@@ -502,74 +406,30 @@ class UfgAlarmActivity
 		val name = findViewById<EditText>(R.id.ufg_alarm_name).text.toString().trim()
 
 		lifecycleScope.launch {
-			// What is in the database now, not what this screen loaded: the
-			// alarm may have rung, or been switched off, since
-			val target = if (wasNew) alarm else current(alarm)
-
-			if (target == null)
+			// A new alarm is stored and scheduled as the first-run guide's is
+			// (0.4.0): on, and started afresh from the time on this screen
+			val ok = if (wasNew)
 			{
-				isSaving = false
-				return@launch
+				alarm.name = name
+				UfgAlarms.addNew(context, repository, store, alarm, minutes)
 			}
-
-			target.name = name
-			target.hour = alarm.hour
-			target.minute = alarm.minute
-			target.days = alarm.days
-			target.shouldVibrate = alarm.shouldVibrate
-			target.mediaPath = alarm.mediaPath
-			target.mediaArtist = alarm.mediaArtist
-			target.mediaTitle = alarm.mediaTitle
-			target.mediaType = alarm.mediaType
-			target.localMediaPath = alarm.localMediaPath
-			target.shouldShuffleMedia = alarm.shouldShuffleMedia
-			target.shouldRecursivelyPlayMedia = alarm.shouldRecursivelyPlayMedia
-
-			// A new alarm is on. An alarm that was off stays off
-			if (wasNew)
+			else
 			{
-				target.isEnabled = true
-			}
+				// What is in the database now, not what this screen loaded: the
+				// alarm may have rung, or been switched off, since
+				val target = current(alarm)
 
-			// The alarm starts afresh from the time on this screen
-			target.date = ""
-			target.snoozeCount = 0
-			target.nextAlarmTimeMillis = 0
-			target.timeActive = 0
-			target.timeOfDismissEarlyAlarm = 0
-
-			// With no day chosen it rings once, whatever it did before
-			target.shouldRepeat = target.days.isNotEmpty()
-			UfgAlarms.normalise(target)
-
-			// Without a sound the alarm at least vibrates
-			if (!UfgAlarms.hasSound(target))
-			{
-				target.shouldVibrate = true
-			}
-
-			val ok = withContext(NonCancellable) {
-				if (wasNew)
+				if (target == null)
 				{
-					val rowId = repository.insert(target)
-
-					if ((rowId > 0) && (target.id == 0L))
-					{
-						target.id = rowId
-					}
-
-					target.id > 0
+					isSaving = false
+					return@launch
 				}
-				else
-				{
-					repository.update(target) > 0
-				}
+
+				saveChanged(target, alarm, name)
 			}
 
 			if (ok)
 			{
-				store.setMinutesFor(target.id, minutes)
-				NacScheduler.update(context, target)
 				finish()
 			}
 			else
@@ -579,6 +439,48 @@ class UfgAlarmActivity
 				Toast.makeText(context, R.string.ufg_alarm_not_saved, Toast.LENGTH_LONG).show()
 			}
 		}
+	}
+
+	/**
+	 * Store what this screen changed on an alarm that is already saved, then
+	 * schedule it again. An alarm that was off stays off.
+	 *
+	 * @return Whether it was stored.
+	 */
+	private suspend fun saveChanged(target: NacAlarm, alarm: NacAlarm, name: String): Boolean
+	{
+		val context = applicationContext
+
+		target.name = name
+		target.hour = alarm.hour
+		target.minute = alarm.minute
+		target.days = alarm.days
+		target.shouldVibrate = alarm.shouldVibrate
+		target.mediaPath = alarm.mediaPath
+		target.mediaArtist = alarm.mediaArtist
+		target.mediaTitle = alarm.mediaTitle
+		target.mediaType = alarm.mediaType
+		target.localMediaPath = alarm.localMediaPath
+		target.shouldShuffleMedia = alarm.shouldShuffleMedia
+		target.shouldRecursivelyPlayMedia = alarm.shouldRecursivelyPlayMedia
+
+		// The alarm starts afresh from the time on this screen
+		UfgAlarms.startAfresh(target)
+
+		val ok = withContext(NonCancellable) {
+			alarmViewModel.alarmRepository.update(target) > 0
+		}
+
+		if (ok)
+		{
+			store.setMinutesFor(target.id, minutes)
+
+			// What an alarm needs is asked for again on the main screen (0.4.0)
+			store.clearNoticesPutAway()
+			NacScheduler.update(context, target)
+		}
+
+		return ok
 	}
 
 	/**
@@ -661,14 +563,110 @@ class UfgAlarmActivity
 		const val EXTRA_DELETED = "deleted_alarm_id"
 		private const val STATE_ALARM = "alarm"
 		private const val STATE_MINUTES = "minutes"
-		private const val TAG_TIME = "time"
+		const val TAG_TIME = "time"
 
-		/** The stay-up window changes five minutes at a time. */
-		private const val WINDOW_STEP = 5
+		/** The stay-up window changes five minutes at a time (here and on the first-run guide). */
+		const val WINDOW_STEP = 5
 
 		/** The week as DateFormatSymbols numbers it, from 1. */
 		private val SUNDAY_FIRST = listOf(Day.SUNDAY, Day.MONDAY, Day.TUESDAY, Day.WEDNESDAY, Day.THURSDAY,
 			Day.FRIDAY, Day.SATURDAY)
+
+		/** The time picker, on the phone's clock: an alarm's page and the first-run guide (0.4.0) open the same. */
+		fun timePicker(context: Context, hour: Int, minute: Int): MaterialTimePicker
+		{
+			val is24 = android.text.format.DateFormat.is24HourFormat(context)
+
+			return MaterialTimePicker.Builder()
+				.setTimeFormat(if (is24) TimeFormat.CLOCK_24H else TimeFormat.CLOCK_12H)
+				.setHour(hour)
+				.setMinute(minute)
+				.build()
+		}
+
+		/**
+		 * When an alarm rings, in words over its day keys: "Rings on Mon to Fri".
+		 * An alarm's page and the first-run guide (0.4.0) say it alike.
+		 */
+		fun daysInWords(context: Context, days: Set<Day>): String
+		{
+			val order = UfgAlarms.weekFromMonday()
+			val chosen = order.map { days.contains(it) }
+			val words = UfgDayWords(context.getString(R.string.ufg_alarm_every_day),
+				context.getString(R.string.ufg_alarm_once_word),
+				{ a, b -> context.getString(R.string.ufg_alarm_days_range, a, b) },
+				{ a, b -> context.getString(R.string.ufg_alarm_days_pair, a, b) })
+
+			return when (chosen.count { it })
+			{
+				0 -> context.getString(R.string.ufg_alarm_rings_once)
+				7 -> context.getString(R.string.ufg_alarm_rings_every_day)
+				else -> context.getString(R.string.ufg_alarm_rings_on, UfgMainLogic.daysInWords(chosen,
+					order.map { UfgAlarms.shortName(it) }, words))
+			}
+		}
+
+		/**
+		 * The seven days, each a round key drawn 40 in an area of 48, in one row
+		 * from the week's first day; at the largest text, 56 in 64, in as many rows
+		 * as the column needs. An alarm's page and the first-run guide's fourth
+		 * step (0.4.0) draw them alike.
+		 *
+		 * @param toggle A day was tapped.
+		 */
+		fun showDays(holder: LinearLayout, chosen: Set<Day>, large: Boolean, locked: Boolean, toggle: (Day) -> Unit)
+		{
+			val resources = holder.resources
+			val days = UfgAlarms.weekOrder()
+			val area = resources.getDimensionPixelSize(if (large) R.dimen.ufg_day_area_large else R.dimen.ufg_day_area)
+			val gap = if (large) resources.getDimensionPixelSize(R.dimen.ufg_s8) else 0
+			val names = java.text.DateFormatSymbols.getInstance().weekdays
+			val perRow = if (large) daysPerRow(resources, area, gap) else days.size
+			val inflater = android.view.LayoutInflater.from(holder.context)
+			var row: LinearLayout? = null
+
+			holder.removeAllViews()
+
+			if (large)
+			{
+				(holder.layoutParams as ViewGroup.MarginLayoutParams).apply {
+					marginStart = 0
+					marginEnd = 0
+				}
+			}
+
+			days.forEachIndexed { i, day ->
+				if (i % perRow == 0)
+				{
+					row = LinearLayout(holder.context).apply { orientation = LinearLayout.HORIZONTAL }
+					holder.addView(row)
+				}
+
+				val key = inflater.inflate(R.layout.ufg_day_key, row, false) as TextView
+
+				key.layoutParams = LinearLayout.LayoutParams(area, area).apply {
+					marginStart = if (i % perRow == 0) 0 else gap
+				}
+
+				// Two letters, as drawn: the whole name is read out
+				key.text = UfgAlarms.shortName(day).take(2)
+				key.isSelected = chosen.contains(day)
+				key.isEnabled = !locked
+				key.contentDescription = names[SUNDAY_FIRST.indexOf(day) + 1]
+				key.setOnClickListener { toggle(day) }
+				row?.addView(key)
+			}
+		}
+
+		/** How many days stand in a row at the largest text: as many as the column holds. */
+		private fun daysPerRow(resources: android.content.res.Resources, area: Int, gap: Int): Int
+		{
+			val column = resources.getDimensionPixelSize(R.dimen.ufg_column_max)
+				.coerceAtMost((resources.configuration.screenWidthDp * resources.displayMetrics.density).toInt()) -
+				2 * resources.getDimensionPixelSize(R.dimen.ufg_margin)
+
+			return ((column + gap) / (area + gap)).coerceIn(1, 7)
+		}
 
 		/**
 		 * An alarm that is ringing, or whose window is open, is left alone:

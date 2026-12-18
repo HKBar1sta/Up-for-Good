@@ -276,7 +276,6 @@
 	<string name="title_select_color">Elige un color</string>
 	<string name="title_select_next_alarm_format">Selecciona un estilo</string>
 	<string name="title_folder_selected">Seleccionaste una carpeta</string>
-	<string name="title_active_alarms">Alarmas activas</string>
 	<string name="title_active_timers">Temporizadores activos</string>
 	<string name="title_upcoming_reminders">Próximos recordatorios</string>
 	<string name="title_dismissed_alarms">Alarmas descartadas</string>
@@ -391,7 +390,6 @@
 	<string name="description_alarm_activity">Escanea una etiqueta de NFC para descartar la alarma.</string>
 	<string name="description_no_notification">No mostrar notificaciones.</string>
 	<string name="description_upcoming_reminder">Recordatorio de próximas alarmas que están por activarse.</string>
-	<string name="description_active_alarm">Alarmas que están activas.</string>
 	<string name="description_active_timer">Temporizadores que están actualmente activos.</string>
 	<string name="description_missed_alarm">Alarmas que se descartan automáticamente.</string>
 	<string name="description_skipped_alarm">Alarmas que se omiten.</string>

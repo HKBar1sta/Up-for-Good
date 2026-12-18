@@ -276,7 +276,6 @@
 	<string name="title_select_color">Seleziona un colore</string>
 	<string name="title_select_next_alarm_format">Seleziona un formato</string>
 	<string name="title_folder_selected">Hai selezionato una cartella</string>
-	<string name="title_active_alarms">Allarmi attivi</string>
 	<string name="title_active_timers">Timer attivi</string>
 	<string name="title_upcoming_reminders">Prossimi promemoria</string>
 	<string name="title_dismissed_alarms">Allarmi ignorati</string>
@@ -391,7 +390,6 @@
 	<string name="description_alarm_activity">Scansiona il tag NFC per disattivare l\'allarme.</string>
 	<string name="description_no_notification">Non mostrare le notifiche.</string>
 	<string name="description_upcoming_reminder">Promemoria per le sveglie imminenti che stanno per attivarsi.</string>
-	<string name="description_active_alarm">Allarmi attualmente attivi.</string>
 	<string name="description_active_timer">Timer attualmente attivi.</string>
 	<string name="description_missed_alarm">Allarmi che vengono disattivati automaticamente.</string>
 	<string name="description_skipped_alarm">Allarmi ignorati.</string>

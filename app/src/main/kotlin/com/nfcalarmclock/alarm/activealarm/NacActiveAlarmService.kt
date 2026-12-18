@@ -1,9 +1,7 @@
 package com.nfcalarmclock.alarm.activealarm
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
@@ -11,8 +9,6 @@ import android.os.IBinder
 import android.os.PowerManager.WakeLock
 import android.os.UserManager
 import android.provider.Settings
-import androidx.core.app.ActivityCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
 import com.nfcalarmclock.BuildConfig
@@ -20,7 +16,6 @@ import com.nfcalarmclock.R
 import com.nfcalarmclock.alarm.NacAlarmRepository
 import com.nfcalarmclock.alarm.db.NacAlarm
 import com.nfcalarmclock.alarm.options.dismissoptions.NacDismissEarlyService
-import com.nfcalarmclock.alarm.options.missedalarm.NacMissedAlarmNotification
 import com.nfcalarmclock.alarm.options.upcomingreminder.NacUpcomingReminderService
 import com.nfcalarmclock.alarm.options.volume.NacVolumeManager
 import com.nfcalarmclock.log.NacLog
@@ -496,7 +491,11 @@ class NacActiveAlarmService
 		// Show active alarm notification when NOT skipping the alarm
 		if (intentAction != ACTION_SKIP_SERVICE)
 		{
-			showActiveAlarmNotification()
+			// Up for Good 0.4.0: told which ring it is for. A start's own window
+			// is not in StayUp.reRingWindow yet; every other command is about
+			// the ring in hand
+			showActiveAlarmNotification(
+				if (intentAction == ACTION_START_SERVICE) stayUpReRing else StayUp.reRingWindow)
 		}
 
 		NacLog.i("Preparing active alarm service. Action=$intentAction")
@@ -628,7 +627,7 @@ class NacActiveAlarmService
 		if (alarm != null)
 		{
 			NacLog.i("Up for Good: second ring refused while a ring is in hand. check=$check carried=$carried")
-			showActiveAlarmNotification()
+			showActiveAlarmNotification(StayUp.reRingWindow)
 			return START_STICKY
 		}
 
@@ -778,11 +777,15 @@ class NacActiveAlarmService
 	 * Show the notification.
 	 *
 	 * Note: This can still be run with a null alarm.
+	 *
+	 * @param stayUpReRing Up for Good 0.4.0: the window whose second ring the
+	 *                     notification is for, or 0.
 	 */
-	private fun showActiveAlarmNotification()
+	private fun showActiveAlarmNotification(stayUpReRing: Long)
 	{
 		// Create the active alarm notification
-		val notification = NacActiveAlarmNotification(this, alarm)
+		val notification = NacActiveAlarmNotification(this, alarm,
+			StayUpLogic.asksFor(StayUp.gateFor(this, stayUpReRing)))
 
 		// Start the service in the foreground
 		showForegroundNotification {
@@ -1038,23 +1041,8 @@ class NacActiveAlarmService
 		// Automatically dismiss the alarm
 		autoDismissHandler.postDelayed({
 
-			// Show the missed alarm notification
-			if (sharedPreferences.missedAlarmNotification)
-			{
-				// Create the missed alarm notification
-				val notification = NacMissedAlarmNotification(
-					this@NacActiveAlarmService, alarm!!)
-
-				// Show the notification
-				if ((Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
-					|| (ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-						== PackageManager.PERMISSION_GRANTED))
-				{
-					val notificationManager = NotificationManagerCompat.from(this)
-					notificationManager.notify(notification.id, notification.build())
-				}
-			}
-
+			// Up for Good 0.4.0: no "missed alarm" notification, whatever the old
+			// preference says. The diary has the line
 			NacLog.i("Auto dismiss the active alarm service")
 
 			// Auto dismiss the alarm. This will stop the service

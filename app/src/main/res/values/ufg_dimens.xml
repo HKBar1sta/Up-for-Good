@@ -67,6 +67,12 @@
 	<!-- The morning plan's small door, 200 dp square with its crack -->
 	<dimen name="ufg_door_plan_w">202dp</dimen>
 	<dimen name="ufg_door_plan_h">200dp</dimen>
+	<!-- The first-run guide's door, 200 dp square with its crack, and the sheets drawn small beside it
+	     and in its doorway -->
+	<dimen name="ufg_door_guide_w">202dp</dimen>
+	<dimen name="ufg_door_guide_h">200dp</dimen>
+	<dimen name="ufg_guide_sheet">96dp</dimen>
+	<dimen name="ufg_guide_sheet_qr">64dp</dimen>
 	<!-- A round key at 200% text: drawn 68 in an area of 76; a day, 56 in 64 -->
 	<dimen name="ufg_round_area_large">76dp</dimen>
 	<dimen name="ufg_day_area_large">64dp</dimen>

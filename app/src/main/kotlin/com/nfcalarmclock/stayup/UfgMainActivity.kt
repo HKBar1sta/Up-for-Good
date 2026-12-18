@@ -8,6 +8,7 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -86,12 +87,8 @@ class UfgMainActivity
 	/** This morning's list, in the open doorway. */
 	private lateinit var morning: UfgMorningPart
 
-	/**
-	 * "Not now" put the notices away until this screen is next made. Kept in
-	 * memory only: nothing is stored. (run 3: the rule of when they come back,
-	 * "When an alarm is next set", replaces this.)
-	 */
-	private var noticesPutAway = false
+	/** An alarm is on, among those shown: what it needs is worth a row even after "Not now". */
+	private var anyAlarmOn = false
 
 	/** The text is at the largest sizes: the layout drawn at 200% (DESIGN.md, section 5). */
 	private var large = false
@@ -122,9 +119,13 @@ class UfgMainActivity
 	 */
 	private val leaving = mutableSetOf<Long>()
 
+	/** This main screen has opened the first-run guide (0.4.0); kept across a turn. */
+	private var guideOpened = false
+
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
 		super.onCreate(savedInstanceState)
+		guideOpened = savedInstanceState?.getBoolean(STATE_GUIDE_OPENED) == true
 
 		NacSharedPreferences.moveToDeviceProtectedStorage(this)
 		ufgEdgeToEdge(this)
@@ -168,7 +169,8 @@ class UfgMainActivity
 			startActivity(UfgCodeActivity.intent(this, StayUpSlot.INSIDE))
 		}
 		findViewById<View>(R.id.ufg_main_notice_later).setOnClickListener {
-			noticesPutAway = true
+			// Every kind at once; they come back when an alarm is next set
+			store.noticesPutAway = kindsNotAllowed().toSet()
 			refreshNotices()
 		}
 
@@ -180,20 +182,15 @@ class UfgMainActivity
 			alarms = list.sortedWith(compareBy({ it.hour }, { it.minute }, { it.id }))
 			leaving.retainAll(list.map { it.id }.toSet())
 			showAlarms()
+
+			// Only once the database has answered: an alarm list that cannot be
+			// read never comes, and the guide is not shown
+			openGuide(list.size)
 		}
 
 		// Alarms made with an earlier version may carry options that no screen
 		// shows any more
 		lifecycleScope.launch { normaliseAlarms() }
-
-		// An alarm cannot show without notifications
-		if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-			&& (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-				!= PackageManager.PERMISSION_GRANTED)
-			&& (savedInstanceState == null))
-		{
-			notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-		}
 	}
 
 	override fun onDestroy()
@@ -217,9 +214,35 @@ class UfgMainActivity
 		}
 	}
 
+	/**
+	 * The first-run guide, by itself, on a phone with nothing set up (0.4.0):
+	 * no alarm, no code, no habit and nothing in the diary; never while an
+	 * alarm rings or a window is open; once.
+	 */
+	private fun openGuide(alarmCount: Int)
+	{
+		val config = store.config
+		val shows = UfgMainLogic.showsGuide(
+			done = store.guideDone,
+			openedHere = guideOpened,
+			alarms = alarmCount,
+			codePaired = StayUpSlot.entries.any { config.hash(it).isNotEmpty() },
+			habits = store.habits.size,
+			hasDiary = store.hasDiary,
+			ringing = StayUp.isRinging,
+			windowOpen = store.window.isOpen)
+
+		if (shows)
+		{
+			guideOpened = true
+			startActivity(UfgGuideActivity.intent(this))
+		}
+	}
+
 	override fun onSaveInstanceState(outState: Bundle)
 	{
 		super.onSaveInstanceState(outState)
+		outState.putBoolean(STATE_GUIDE_OPENED, guideOpened)
 
 		// Only for a turn of the phone: anything else that saves this screen
 		// has stopped it, which ended the offer
@@ -556,14 +579,14 @@ class UfgMainActivity
 
 		showAlarms()
 		showCodes()
-		refreshNotices()
+		showTypedNotice()
 
 		// A morning list whose time is up is written to the diary and let go
 		store.settleMorning()
 		showHabits()
 		showMorning()
 
-		lifecycleScope.launch {
+		val settled = lifecycleScope.launch {
 			// An alarm that is ringing belongs in front. A row that says it is
 			// ringing when nothing is, is put right
 			val active = alarmViewModel.getActiveAlarm()
@@ -601,7 +624,15 @@ class UfgMainActivity
 			// again if it is still running
 			StayUp.onAppOpened(this@UfgMainActivity, findAlarm = { id -> alarmViewModel.findAlarm(id) })
 			refreshNotices()
+			showTypedNotice()
 			showMorning()
+		}
+
+		// Exact alarms may have been given back. After the above, which may
+		// write off a window that was left open
+		lifecycleScope.launch {
+			settled.join()
+			UfgExactAlarms.setAgain(applicationContext)
 		}
 	}
 
@@ -673,6 +704,7 @@ class UfgMainActivity
 		}
 
 		next = shown.next?.calendar
+		anyAlarmOn = shown.rows.any { it.isEnabled }
 		list.removeAllViews()
 		findViewById<View>(R.id.ufg_main_none).visibility = if (shown.empty) View.VISIBLE else View.GONE
 		findViewById<View>(R.id.ufg_main_empty_what).visibility = if (shown.empty) View.VISIBLE else View.GONE
@@ -728,6 +760,9 @@ class UfgMainActivity
 
 		alignTimes(list)
 		showDoorWords(UfgMainLogic.door(store.window.isOpen, StayUp.isRinging, store.openMorning() != null))
+
+		// Which notices show depends on whether an alarm is on
+		refreshNotices()
 	}
 
 	/** An alarm's time of day today, to be written as the phone writes times. */
@@ -825,9 +860,15 @@ class UfgMainActivity
 		alarm.isEnabled = !alarm.isEnabled
 		UfgAlarms.normalise(alarm)
 
+		val on = alarm.isEnabled
+
 		lifecycleScope.launch {
 			withContext(NonCancellable) {
-				alarmViewModel.alarmRepository.update(alarm)
+				// Switched on: what it needs is asked for again
+				if ((alarmViewModel.alarmRepository.update(alarm) > 0) && on)
+				{
+					store.clearNoticesPutAway()
+				}
 			}
 
 			NacScheduler.update(this@UfgMainActivity, alarm)
@@ -884,94 +925,51 @@ class UfgMainActivity
 		}
 	}
 
-	/** What stands in the way of an alarm showing: its words, and what "Allow" does. */
-	private class Notice(val text: Int, val allow: () -> Unit)
+	/** What an alarm needs that the phone does not allow now, in the order it is asked for. */
+	private fun kindsNotAllowed(): List<UfgNoticeKind> = UfgNoticeKind.entries.filter { !isAllowed(it) }
+
+	private fun isAllowed(kind: UfgNoticeKind): Boolean = when (kind)
+	{
+		UfgNoticeKind.NOTIFICATIONS -> notificationsOn() && (StayUp.blockedChannel(this) == null)
+
+		UfgNoticeKind.EXACT_ALARMS -> (Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
+			|| (getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
+
+		UfgNoticeKind.FULL_SCREEN -> (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+			|| (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent()
+
+		UfgNoticeKind.OVERLAY -> Settings.canDrawOverlays(this)
+	}
+
+	private fun notificationsOn(): Boolean = NotificationManagerCompat.from(this).areNotificationsEnabled()
 
 	/**
 	 * What stands in the way of an alarm showing (DESIGN.md, the notices):
 	 * the first in full on one panel under the floor, with "Allow" and "Not
-	 * now", and a row for the others, which opens them on a sheet. The
-	 * typing notice is about the inside code, so it stands on a panel of its
-	 * own. "Allow" does what a tap on the notice did in 0.3.0.
-	 *
-	 * (run 3: Android's own question after "Allow" where it still asks, and
-	 * the cold-start request in onCreate, which is left as it is here.)
+	 * now", and a row for the others, which opens them on a sheet. Which of
+	 * them show is UfgMainLogic.notices.
 	 */
 	private fun refreshNotices()
 	{
-		val pkg = Uri.parse("package:$packageName")
-		val notices = mutableListOf<Notice>()
+		val notAllowed = kindsNotAllowed()
 
-		if (!NotificationManagerCompat.from(this).areNotificationsEnabled())
+		// Written down, so that the alarms are set again once access is back,
+		// also if it comes back while the app is closed
+		if ((UfgNoticeKind.EXACT_ALARMS in notAllowed) && !store.exactAlarmsRefused)
 		{
-			notices.add(Notice(R.string.ufg_notice_notifications) {
-				startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-					.putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-			})
+			store.exactAlarmsRefused = true
 		}
 
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-		{
-			val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+		showNotices(UfgMainLogic.notices(notAllowed, store.keepNoticesPutAway(notAllowed),
+			inUse = anyAlarmOn || store.window.isOpen))
+	}
 
-			val can = manager.canScheduleExactAlarms()
-
-			// Alarms saved while the phone refused exact alarms were never set
-			// with the system. Set them once access is back
-			// (That it was refused is written down, so that this also works when
-			// access comes back while the app is closed.)
-			val notes = getPreferences(Context.MODE_PRIVATE)
-
-			if (!can)
-			{
-				notes.edit().putBoolean(NOTE_EXACT_REFUSED, true).apply()
-			}
-			else if (notes.getBoolean(NOTE_EXACT_REFUSED, false))
-			{
-				notes.edit().remove(NOTE_EXACT_REFUSED).apply()
-				NacLog.i("Up for Good: exact alarms are allowed again. Scheduling the alarms")
-
-				lifecycleScope.launch {
-					for (alarm in alarmViewModel.getAllAlarms())
-					{
-						if (!alarm.isActive)
-						{
-							NacScheduler.update(this@UfgMainActivity, alarm)
-						}
-					}
-				}
-			}
-
-			if (!can)
-			{
-				notices.add(Notice(R.string.ufg_notice_exact) {
-					startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg))
-				})
-			}
-		}
-
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-		{
-			val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-			if (!manager.canUseFullScreenIntent())
-			{
-				notices.add(Notice(R.string.ufg_notice_full_screen) {
-					startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg))
-				})
-			}
-		}
-
-		if (!Settings.canDrawOverlays(this))
-		{
-			notices.add(Notice(R.string.ufg_notice_overlay) {
-				startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg))
-			})
-		}
-
-		showNotices(if (noticesPutAway) emptyList() else notices)
-
-		// Several mornings of typing in a row: the inside code may be gone
+	/**
+	 * Several mornings of typing in a row: the inside code may be gone. It is
+	 * about the inside code, so it stands on a panel of its own.
+	 */
+	private fun showTypedNotice()
+	{
 		val typed = store.config.insideHash.isNotEmpty()
 			&& (StayUpLogic.typedRun(store.entries().filter { it.closedAt > store.insidePairedAt }) { time ->
 				// The day here, not in Greenwich
@@ -983,14 +981,94 @@ class UfgMainActivity
 		typedPanel.background = UfgRaisedDrawable(this)
 	}
 
-	/** Open the phone's settings page a notice asks for. */
-	private fun allow(notice: Notice)
+	/** What a notice says. */
+	private fun noticeText(kind: UfgNoticeKind): Int = when (kind)
+	{
+		// With the app's notifications on, only one of its channels is off
+		UfgNoticeKind.NOTIFICATIONS ->
+			if (notificationsOn()) R.string.ufg_notice_channel else R.string.ufg_notice_notifications
+		UfgNoticeKind.EXACT_ALARMS -> R.string.ufg_notice_exact
+		UfgNoticeKind.FULL_SCREEN -> R.string.ufg_notice_full_screen
+		UfgNoticeKind.OVERLAY -> R.string.ufg_notice_overlay
+	}
+
+	/**
+	 * "Allow": Android's own question for notifications, while it will still
+	 * put it; otherwise the page of the phone's settings where it is allowed.
+	 */
+	private fun allow(kind: UfgNoticeKind)
+	{
+		val pkg = Uri.parse("package:$packageName")
+
+		when (kind)
+		{
+			UfgNoticeKind.NOTIFICATIONS -> allowNotifications()
+			UfgNoticeKind.EXACT_ALARMS -> openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg))
+			UfgNoticeKind.FULL_SCREEN -> openSettings(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg))
+			UfgNoticeKind.OVERLAY -> openSettings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg))
+		}
+	}
+
+	private fun allowNotifications()
+	{
+		val permission = Manifest.permission.POST_NOTIFICATIONS
+		val channel = StayUp.blockedChannel(this)
+		val appPage = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+			.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+		val does = UfgMainLogic.allowNotifications(
+			sdk = Build.VERSION.SDK_INT,
+			granted = (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
+				|| (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED),
+			askedBefore = store.notificationsAsked,
+			rationale = shouldShowRequestPermissionRationale(permission),
+			appOn = notificationsOn(),
+			channelBlocked = (channel != null))
+
+		when (does)
+		{
+			UfgAllowNotifications.ASK ->
+			{
+				store.notificationsAsked = true
+				notificationPermission.launch(permission)
+			}
+
+			UfgAllowNotifications.APP_SETTINGS -> openSettings(appPage)
+
+			// The details page is what openSettings falls back on
+			UfgAllowNotifications.APP_DETAILS -> openSettings()
+
+			UfgAllowNotifications.CHANNEL_SETTINGS -> openSettings(
+				Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+					.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+					.putExtra(Settings.EXTRA_CHANNEL_ID, channel),
+				appPage)
+
+			UfgAllowNotifications.NOTHING -> refreshNotices()
+		}
+	}
+
+	/**
+	 * Open the first of these pages of the phone's settings that opens, or
+	 * else the app's details page. If none does, say where to look.
+	 */
+	private fun openSettings(vararg pages: Intent)
+	{
+		val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+
+		if ((pages.toList() + details).none { opens(it) })
+		{
+			Toast.makeText(this, R.string.ufg_notice_no_page, Toast.LENGTH_LONG).show()
+		}
+	}
+
+	private fun opens(page: Intent): Boolean
 	{
 		try
 		{
-			notice.allow()
+			startActivity(page)
+			return true
 		}
-		catch (e: android.content.ActivityNotFoundException)
+		catch (e: ActivityNotFoundException)
 		{
 			NacLog.w("Up for Good: could not open the phone's settings: $e")
 		}
@@ -998,47 +1076,74 @@ class UfgMainActivity
 		{
 			NacLog.w("Up for Good: not allowed to open the phone's settings: $e")
 		}
+
+		return false
 	}
 
-	private fun showNotices(notices: List<Notice>)
+	private fun showNotices(notices: UfgNotices)
 	{
 		val panel = findViewById<View>(R.id.ufg_main_notices)
 
-		panel.visibility = if (notices.isEmpty()) View.GONE else View.VISIBLE
+		panel.visibility = if (notices.isEmpty) View.GONE else View.VISIBLE
 
-		if (notices.isEmpty())
+		if (notices.isEmpty)
 		{
 			return
 		}
 
-		val first = notices.first()
-		val others = notices.drop(1)
+		val lead = findViewById<TextView>(R.id.ufg_main_notice_lead)
 		val more = findViewById<TextView>(R.id.ufg_main_notice_more)
+		val full = notices.full
+		val count = notices.sheet.size
 
 		panel.background = UfgRaisedDrawable(this)
-		findViewById<TextView>(R.id.ufg_main_notice_lead).setText(first.text)
-		findViewById<View>(R.id.ufg_main_notice_allow).setOnClickListener { allow(first) }
+		lead.visibility = if (full == null) View.GONE else View.VISIBLE
+		findViewById<View>(R.id.ufg_main_notice_keys).visibility = lead.visibility
 
-		more.visibility = if (others.isEmpty()) View.GONE else View.VISIBLE
-		more.text = resources.getQuantityString(R.plurals.ufg_notice_more, others.size, others.size)
-		more.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null,
+		if (full != null)
+		{
+			lead.setText(noticeText(full))
+			findViewById<View>(R.id.ufg_main_notice_allow).setOnClickListener { allow(full) }
+		}
+
+		when (notices.row)
+		{
+			UfgNoticeRow.NONE -> more.visibility = View.GONE
+			UfgNoticeRow.MORE -> showNoticeRow(more, R.plurals.ufg_notice_more, count, R.dimen.ufg_s16)
+
+			// Alone on the panel: as much room above it as the panel has below
+			UfgNoticeRow.QUIET -> showNoticeRow(more, R.plurals.ufg_notice_quiet, count, R.dimen.ufg_s4)
+		}
+
+		more.setOnClickListener { showNoticeSheet(notices) }
+	}
+
+	private fun showNoticeRow(row: TextView, words: Int, count: Int, above: Int)
+	{
+		row.visibility = View.VISIBLE
+		row.text = resources.getQuantityString(words, count, count)
+		row.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null,
 			UfgMarkDrawable(this, ufgColor(this, R.color.ufg_ctl)), null)
-		more.setOnClickListener { showOtherNotices(others) }
+		row.layoutParams = (row.layoutParams as LinearLayout.LayoutParams).apply {
+			topMargin = resources.getDimensionPixelSize(above)
+		}
 	}
 
 	/**
-	 * The other notices on a sheet in front: each sentence with its own
-	 * "Allow", and "Close", which changes nothing.
+	 * The notices the row counts, on a sheet in front: each sentence with its
+	 * own "Allow", and "Close", which changes nothing.
 	 */
-	private fun showOtherNotices(others: List<Notice>)
+	private fun showNoticeSheet(notices: UfgNotices)
 	{
 		val sheet = BottomSheetDialog(this)
 		val view = LayoutInflater.from(this).inflate(R.layout.ufg_notices_sheet, null)
 		val list = view.findViewById<LinearLayout>(R.id.ufg_notices_list)
 
 		view.background = UfgRaisedDrawable(this)
+		view.findViewById<TextView>(R.id.ufg_notices_title).setText(
+			if (notices.full == null) R.string.ufg_notice_not_yet else R.string.ufg_notice_others)
 
-		others.forEachIndexed { i, notice ->
+		notices.sheet.forEachIndexed { i, kind ->
 			val row = LayoutInflater.from(this).inflate(R.layout.ufg_notice_row, list, false)
 
 			if (i > 0)
@@ -1047,10 +1152,10 @@ class UfgMainActivity
 					resources.getDimensionPixelSize(R.dimen.ufg_s16)
 			}
 
-			row.findViewById<TextView>(R.id.ufg_notice_text).setText(notice.text)
+			row.findViewById<TextView>(R.id.ufg_notice_text).setText(noticeText(kind))
 			row.findViewById<View>(R.id.ufg_notice_allow).setOnClickListener {
 				sheet.dismiss()
-				allow(notice)
+				allow(kind)
 			}
 			list.addView(row)
 		}
@@ -1064,10 +1169,10 @@ class UfgMainActivity
 
 	companion object
 	{
-		private const val NOTE_EXACT_REFUSED = "exact_alarms_refused"
 		private const val STATE_OFFER_ID = "offer_alarm_id"
 		private const val STATE_OFFER_ENDS = "offer_ends_at"
 		private const val STATE_OFFER_PROCESS = "offer_process"
+		private const val STATE_GUIDE_OPENED = "guide_opened"
 
 		/**
 		 * This process, told apart from any other: an offer saved by another

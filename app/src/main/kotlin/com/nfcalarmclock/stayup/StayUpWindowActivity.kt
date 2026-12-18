@@ -4,14 +4,22 @@
  */
 package com.nfcalarmclock.stayup
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -63,8 +71,19 @@ class StayUpWindowActivity
 		}
 
 	/**
+	 * The screen to open once the door has opened (0.4.0): set only by the
+	 * close that opened it, and taken by [goOn], which opens it once.
+	 */
+	private var next: Intent? = null
+
+	/** The door opening, while it moves. */
+	private var opener: ValueAnimator? = null
+
+	/**
 	 * Close the window this screen was showing, then show the morning list
-	 * if one was stored, or else the diary.
+	 * if one was stored, or else the diary. The closing, its diary line, the
+	 * cancelling and the storing of the list are all done first; only then,
+	 * after the outside code, does the door open (0.4.0).
 	 */
 	private fun close(outcome: StayUpOutcome, openedAt: Long)
 	{
@@ -76,17 +95,105 @@ class StayUpWindowActivity
 			return
 		}
 
+		next = if (closed == StayUpClosed.LIST_STORED) UfgMorningActivity.intent(this)
+			else Intent(this, StayUpDiaryActivity::class.java)
+
+		if ((outcome == StayUpOutcome.SCANNED_OUTSIDE) && doorMoves())
+		{
+			openDoor()
+		}
+		else
+		{
+			goOn()
+		}
+	}
+
+	/** Whether the phone's animations are on. */
+	private fun doorMoves(): Boolean = UfgMainLogic.doorMoves(Build.VERSION.SDK_INT,
+		// Asked only on Android 8 and later; the check is for Lint, which cannot see the rule's
+		animatorsEnabled = { (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) || ValueAnimator.areAnimatorsEnabled() },
+		durationScale = { Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) })
+
+	/**
+	 * The one staged movement: the door goes from ajar to open, and the
+	 * morning sweeps across the screen from its latch side. At its end, or at
+	 * a tap, or when the screen is left or turned, the next screen opens.
+	 */
+	private fun openDoor()
+	{
+		val root = findViewById<ViewGroup>(R.id.ufg_window_root)
+		val door = findViewById<UfgDoorView>(R.id.ufg_door)
+		val latch = Rect(0, 0, door.width - door.crackWidth, door.height)
+
+		handler.removeCallbacks(tick)
+		root.offsetDescendantRectToMyCoords(door, latch)
+
+		val sweep = UfgSweepDrawable(this, latch.right.toFloat())
+
+		root.foreground = sweep
+		opener = ValueAnimator.ofFloat(1f, 2f).apply {
+			duration = DOOR_OPENS_MS
+			interpolator = AccelerateDecelerateInterpolator()
+			addUpdateListener {
+				val value = it.animatedValue as Float
+
+				door.opening = value
+				sweep.share = value - 1f
+			}
+			addListener(object : AnimatorListenerAdapter()
+			{
+				override fun onAnimationEnd(animation: Animator)
+				{
+					goOn()
+				}
+			})
+			start()
+		}
+	}
+
+	/**
+	 * Open the screen the door leads to, and close this one. Only once: the
+	 * screen to open is taken as it is opened, so a second call (the
+	 * movement's end after a tap, a pause after the end) finds none.
+	 */
+	private fun goOn()
+	{
+		val screen = next ?: return
+
+		next = null
+		wentOn = true
+		opener?.cancel()
+		opener = null
+
 		// The diary cannot open before the phone's first unlock after a restart
 		try
 		{
-			startActivity(if (closed == StayUpClosed.LIST_STORED) UfgMorningActivity.intent(this)
-				else Intent(this, StayUpDiaryActivity::class.java))
+			startActivity(screen)
 		}
 		catch (_: Exception)
 		{
 		}
 
 		finish()
+	}
+
+	/** This screen has opened the next one: made again after a turn, it only closes. */
+	private var wentOn = false
+
+	/** A tap anywhere while the door opens goes straight on, and reaches nothing under it. */
+	override fun dispatchTouchEvent(ev: MotionEvent): Boolean
+	{
+		if (next == null)
+		{
+			return super.dispatchTouchEvent(ev)
+		}
+
+		if (ev.actionMasked == MotionEvent.ACTION_DOWN)
+		{
+			goOn()
+		}
+
+		return true
 	}
 
 	override fun onCreate(savedInstanceState: Bundle?)
@@ -107,6 +214,13 @@ class StayUpWindowActivity
 		ufgEdgeToEdge(this)
 		setContentView(R.layout.ufg_window)
 		store = StayUpStore(this)
+
+		// Turned while the door was opening: the next screen is open already
+		if (savedInstanceState?.getBoolean(STATE_WENT_ON) == true)
+		{
+			finish()
+			return
+		}
 
 		val door = findViewById<UfgDoorView>(R.id.ufg_door)
 
@@ -153,19 +267,29 @@ class StayUpWindowActivity
 	{
 		super.onSaveInstanceState(outState)
 		outState.putLong(STATE_SCAN_FOR, scanFor)
+		outState.putBoolean(STATE_WENT_ON, wentOn)
 	}
 
 	override fun onResume()
 	{
 		super.onResume()
 		handler.removeCallbacks(tick)
-		tick.run()
+
+		// The window is closed and the door is opening: nothing to redraw
+		if (next == null)
+		{
+			tick.run()
+		}
 	}
 
 	override fun onPause()
 	{
 		super.onPause()
 		handler.removeCallbacks(tick)
+
+		// Left, or turned, while the door opens: the movement ends here and the
+		// next screen opens now
+		goOn()
 	}
 
 	/**
@@ -237,6 +361,10 @@ class StayUpWindowActivity
 	companion object
 	{
 		private const val STATE_SCAN_FOR = "scan_for"
+		private const val STATE_WENT_ON = "went_on"
+
+		/** The door opens in this long (0.4.0; to be judged on the phone). */
+		private const val DOOR_OPENS_MS = 400L
 
 		/** Start the scanner for the outside code at once (0.4.0, the main screen's key). */
 		private const val EXTRA_SCAN = "com.nfcalarmclock.stayup.EXTRA_SCAN"
