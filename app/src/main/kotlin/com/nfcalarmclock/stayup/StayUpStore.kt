@@ -246,6 +246,30 @@ class StayUpStore(context: Context)
 		}
 
 	/**
+	 * Call [changed] on the main thread each time a window opens or closes,
+	 * until [stopWatching] (0.4.0, part B: the main screen draws again what
+	 * can be changed). The listener returned must be kept by the caller:
+	 * SharedPreferences holds it only weakly.
+	 */
+	fun watchWindow(changed: () -> Unit): SharedPreferences.OnSharedPreferenceChangeListener
+	{
+		val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+			if (key == KEY_OPENED_AT)
+			{
+				changed()
+			}
+		}
+
+		prefs.registerOnSharedPreferenceChangeListener(listener)
+		return listener
+	}
+
+	fun stopWatching(listener: SharedPreferences.OnSharedPreferenceChangeListener)
+	{
+		prefs.unregisterOnSharedPreferenceChangeListener(listener)
+	}
+
+	/**
 	 * Run a read-check-write as one step. StayUpStore objects are made afresh
 	 * by every caller, so the lock is one for the whole process.
 	 */

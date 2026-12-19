@@ -348,7 +348,9 @@ class StayUpWindowActivity
 
 		when (line)
 		{
-			StayUpLateLine.AT -> body.text = getString(R.string.ufg_window_body_late,
+			StayUpLateLine.AT -> body.text = getString(
+				if (StayUpLogic.hasRungAgain(window, kept, now)) R.string.ufg_window_body_rang
+				else R.string.ufg_window_body_late,
 				ufgTime(this, StayUpLogic.secondRingFor(window, kept) ?: 0L))
 			StayUpLateLine.SHORTLY -> body.setText(R.string.ufg_window_body_late_unknown)
 			StayUpLateLine.NONE -> Unit

@@ -6,6 +6,7 @@ package com.nfcalarmclock.stayup
 
 import android.content.Context
 import android.os.Build
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
@@ -27,7 +28,12 @@ class UfgUndoLine(private val line: View)
 {
 
 	private val words: TextView = line.findViewById(R.id.ufg_undo_words)
-	private val key: View = line.findViewById(R.id.ufg_undo_key)
+	private val key: TextView = line.findViewById(R.id.ufg_undo_key)
+
+	init
+	{
+		keepKeyInColumn(-((line.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd ?: 0))
+	}
 
 	/** What to do if the line's time runs out, for the line shown now. */
 	private var whenTimedOut: (() -> Unit)? = null
@@ -92,6 +98,24 @@ class UfgUndoLine(private val line: View)
 			it.marginEnd = -past
 			line.layoutParams = it
 		}
+		keepKeyInColumn(past)
+	}
+
+	/**
+	 * The line reaches past the text column, but "Undo" does not (0.4.0,
+	 * part B): its tap area ends at the column's edge, clear of a side
+	 * gesture area, and its word stays where it was drawn.
+	 */
+	private fun keepKeyInColumn(past: Int)
+	{
+		val inset = (KEY_WORD_INSET_DP * line.resources.displayMetrics.density).roundToInt()
+
+		line.setPaddingRelative(line.paddingStart, line.paddingTop, past.coerceAtLeast(0), line.paddingBottom)
+		key.setPaddingRelative(key.paddingStart, key.paddingTop, (inset - past).coerceAtLeast(0), key.paddingBottom)
+
+		// Held to its end, not centred, where its least width is more than
+		// the word and its padding
+		key.gravity = Gravity.END or Gravity.CENTER_VERTICAL
 	}
 
 	companion object
@@ -106,6 +130,9 @@ class UfgUndoLine(private val line: View)
 		/** How far the line reaches past the text column on each side. */
 		private const val PAST_DP = 8
 		private const val PANE_PAST_DP = 16
+
+		/** How far in from the line's end the word "Undo" ends, as drawn. */
+		private const val KEY_WORD_INSET_DP = 16
 
 		/**
 		 * How long a line stands: as long as the phone's accessibility

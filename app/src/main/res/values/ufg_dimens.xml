@@ -27,6 +27,8 @@
 	<dimen name="ufg_knob">22dp</dimen>
 	<!-- A place mark: a square of 14 in a knob's 22 dp slot -->
 	<dimen name="ufg_place">14dp</dimen>
+	<!-- 0.4.0, part B: the corner of a control 52 high, the main key and a text field, one value -->
+	<dimen name="ufg_corner_control">26dp</dimen>
 	<dimen name="ufg_switch_w">44dp</dimen>
 	<dimen name="ufg_switch_h">26dp</dimen>
 	<dimen name="ufg_switch_area_w">52dp</dimen>
@@ -36,6 +38,8 @@
 	<dimen name="ufg_day">40dp</dimen>
 	<dimen name="ufg_day_area">48dp</dimen>
 	<dimen name="ufg_mark">7dp</dimen>
+	<!-- Beside the door the row mark follows the word, this far after it (DESIGN.md, section 2) -->
+	<dimen name="ufg_mark_after_word">6dp</dimen>
 	<dimen name="ufg_time_column">68dp</dimen>
 	<dimen name="ufg_ampm_column">20dp</dimen>
 	<dimen name="ufg_time_column_large">136dp</dimen>

@@ -53,19 +53,26 @@
 					<com.nfcalarmclock.stayup.UfgDoorView
 						android:id="@id/ufg_door"
 						android:layout_width="@dimen/ufg_door_guide_w"
-						android:layout_height="@dimen/ufg_door_guide_h">
+						android:layout_height="@dimen/ufg_door_guide_h"
+						app:ufgPullTop="96dp">
 
 						<LinearLayout
 							android:id="@id/ufg_door_leaf"
 							android:layout_width="match_parent"
 							android:layout_height="match_parent"
 							android:orientation="vertical">
-							<!-- Step 4: the first alarm's time, which opens the time picker; drawn with no
-							     mark, as in the drawing -->
+							<!-- Step 4: the first alarm's time, which opens the time picker. 0.4.0, part B:
+							     drawn as an alarm's page draws its time, "Rings at" above it and the row
+							     mark after it, so that it reads as the same control -->
+							<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_guide_rings_at"
+								android:layout_width="match_parent" android:textColor="@color/ufg_ink"
+								android:text="@string/ufg_alarm_rings_at" android:importantForAccessibility="no"
+								android:visibility="gone" />
 							<LinearLayout
 								android:id="@+id/ufg_guide_time"
 								android:layout_width="match_parent"
 								android:layout_height="wrap_content"
+								android:layout_marginTop="@dimen/ufg_s4"
 								android:orientation="horizontal"
 								android:gravity="center_vertical"
 								android:minHeight="@dimen/ufg_tap"
@@ -82,10 +89,14 @@
 									android:layout_weight="1"
 									android:layout_marginStart="-4dp"
 									android:importantForAccessibility="noHideDescendants"
-									app:ufgLineHeight="56sp">
+									app:ufgLineHeight="56sp"
+									app:ufgAmpm="beside">
 									<TextView style="@style/Ufg.T.Door" android:id="@+id/ufg_guide_time_text" tools:text="6:30" />
 									<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_guide_ampm" tools:text="AM" />
 								</com.nfcalarmclock.stayup.UfgTimeRow>
+								<ImageView android:id="@+id/ufg_guide_time_mark" android:layout_width="wrap_content"
+									android:layout_height="wrap_content" android:layout_marginStart="@dimen/ufg_s8"
+									android:layout_marginEnd="@dimen/ufg_s4" android:importantForAccessibility="no" />
 							</LinearLayout>
 						</LinearLayout>
 
@@ -202,11 +213,12 @@
 						android:layout_marginTop="@dimen/ufg_s8"
 						android:minHeight="@dimen/ufg_row"
 						android:orientation="horizontal"
-						android:gravity="center_vertical">
+						android:gravity="center_vertical"
+						android:baselineAligned="false">
 						<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_guide_stay_label"
 							android:layout_width="0dp" android:layout_weight="1" android:text="@string/ufg_alarm_stay_up_for" />
 						<LinearLayout android:id="@+id/ufg_guide_stepper" android:layout_width="wrap_content"
-							android:layout_height="wrap_content" android:layout_gravity="end"
+							android:layout_height="wrap_content" android:layout_gravity="end|center_vertical"
 							android:orientation="horizontal" android:gravity="center_vertical">
 							<TextView style="@style/Ufg.T.Round" android:id="@+id/ufg_guide_less" android:text="−"
 								android:contentDescription="@string/ufg_alarm_less" />

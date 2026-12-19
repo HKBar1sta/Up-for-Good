@@ -30,6 +30,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.AttributeSet
 import android.util.TypedValue
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
@@ -113,8 +114,29 @@ fun ufgEdgeToEdge(activity: ComponentActivity)
 	activity.enableEdgeToEdge(style, style)
 }
 
-/** The room a screen has to keep clear: the bars, the camera cut-out and, where asked, the keyboard. */
-data class UfgInsets(val left: Int, val top: Int, val right: Int, val bottom: Int)
+/**
+ * The room a screen has to keep clear: the bars, the camera cut-out and, where
+ * asked, the keyboard; and the side areas where the system takes swipes
+ * (0.4.0, part B: nothing to tap lies there, APPS.md item 29).
+ */
+data class UfgInsets(
+	val left: Int,
+	val top: Int,
+	val right: Int,
+	val bottom: Int,
+	val gestureLeft: Int = 0,
+	val gestureRight: Int = 0)
+{
+
+	/**
+	 * What a column with the side margin adds to its padding on each side:
+	 * the bar or cut-out there, or as much of a side gesture area as reaches
+	 * past the margin, whichever is more.
+	 */
+	fun sides(margin: Int): Pair<Int, Int> =
+		max(left, gestureLeft - margin) to max(right, gestureRight - margin)
+
+}
 
 /**
  * Listen for the system's insets on a screen's root, and hand them to the
@@ -131,11 +153,43 @@ fun ufgInsets(root: View, withKeyboard: Boolean = false, apply: (UfgInsets) -> U
 		}
 
 		val got = insets.getInsets(types)
+		val gestures = insets.getInsets(WindowInsetsCompat.Type.systemGestures())
 
-		apply(UfgInsets(got.left, got.top, got.right, got.bottom))
+		apply(UfgInsets(got.left, got.top, got.right, got.bottom, gestures.left, gestures.right))
 		WindowInsetsCompat.CONSUMED
 	}
 	ViewCompat.requestApplyInsets(root)
+}
+
+/**
+ * Note on a column the side gesture areas its controls keep clear of
+ * (0.4.0, part B), for a row that reaches past the column's margin (the days
+ * of an alarm): [ufgGestureSides] reads them.
+ *
+ * @return Whether they differ from those noted before.
+ */
+private fun ufgKeepGestures(column: View, insets: UfgInsets): Boolean
+{
+	val now = Rect(insets.gestureLeft, 0, insets.gestureRight, 0)
+	val changed = (column.getTag(R.id.ufg_tag_gestures) != now)
+
+	column.setTag(R.id.ufg_tag_gestures, now)
+
+	return changed
+}
+
+/** The side gesture areas noted on the nearest column above this view, or none. */
+fun ufgGestureSides(view: View): Rect
+{
+	var at: Any? = view
+
+	while (at is View)
+	{
+		(at.getTag(R.id.ufg_tag_gestures) as? Rect)?.let { return it }
+		at = at.parent
+	}
+
+	return Rect()
 }
 
 /**
@@ -189,6 +243,11 @@ private const val FIT_SLACK = 4
  * and the room's floor runs on under it as drawn; once the screen scrolls, the
  * bar stands on the floor's own colour and the room's floor reaches that
  * colour at the bar's top, so the two meet without a seam.
+ *
+ * 0.4.0, part B: the column and the bar keep clear of the side gesture
+ * areas too (UfgInsets.sides).
+ *
+ * @param onInsets Called when the side gesture areas are first known or change, for what is laid out by them.
  */
 fun ufgDoorScreen(
 	root: View,
@@ -199,26 +258,36 @@ fun ufgDoorScreen(
 	door: UfgDoorView? = null,
 	besideDoor: View? = null,
 	withKeyboard: Boolean = false,
-	barInFront: (() -> Boolean)? = null)
+	barInFront: (() -> Boolean)? = null,
+	onInsets: (() -> Unit)? = null)
 {
 	val floor = ufgColor(root.context, R.color.ufg_floor)
 	val raised = UfgRaisedDrawable(root.context)
+	val margin = root.resources.getDimensionPixelSize(R.dimen.ufg_margin)
 
 	ufgInsets(root, withKeyboard) { insets ->
+		val (left, right) = insets.sides(margin)
+		val gesturesChanged = ufgKeepGestures(column, insets)
+
 		if ((door != null) && door.runsOffTop)
 		{
 			// What stands beside a door that runs off the top starts below the
 			// status bar, as the door's own words do
 			door.topInset = insets.top
-			ufgPadBy(column, PAD_INSETS, left = insets.left, right = insets.right)
+			ufgPadBy(column, PAD_INSETS, left = left, right = right)
 			besideDoor?.let { ufgPadBy(it, PAD_INSETS, top = insets.top) }
 		}
 		else
 		{
-			ufgPadBy(column, PAD_INSETS, left = insets.left, top = insets.top, right = insets.right)
+			ufgPadBy(column, PAD_INSETS, left = left, top = insets.top, right = right)
 		}
 
-		ufgPadBy(bar, PAD_INSETS, left = insets.left, right = insets.right, bottom = insets.bottom)
+		ufgPadBy(bar, PAD_INSETS, left = left, right = right, bottom = insets.bottom)
+
+		if (gesturesChanged)
+		{
+			onInsets?.invoke()
+		}
 	}
 
 	fun settle()
@@ -279,12 +348,27 @@ class UfgColumnLayout @JvmOverloads constructor(
 	{
 		val size = MeasureSpec.getSize(widthMeasureSpec)
 		val mode = MeasureSpec.getMode(widthMeasureSpec)
-		val spec = if ((mode != MeasureSpec.UNSPECIFIED) && (size > most))
-			MeasureSpec.makeMeasureSpec(most, MeasureSpec.EXACTLY)
+
+		// The system's side insets, where they are this column's own padding,
+		// come on top of the widest it may be: its words then stand where a
+		// pinned bar's do, whose insets are the bar's padding and not its
+		// column's (on a phone turned on its side, the navigation bar)
+		val widest = most + insetsAcross()
+		val spec = if ((mode != MeasureSpec.UNSPECIFIED) && (size > widest))
+			MeasureSpec.makeMeasureSpec(widest, MeasureSpec.EXACTLY)
 		else
 			widthMeasureSpec
 
 		super.onMeasure(spec, heightMeasureSpec)
+	}
+
+	/** The side insets in this column's padding (ufgPadBy), left and right together. */
+	private fun insetsAcross(): Int
+	{
+		@Suppress("UNCHECKED_CAST")
+		val insets = (getTag(R.id.ufg_tag_padding) as? Map<Int, Rect>)?.get(PAD_INSETS) ?: return 0
+
+		return insets.left + insets.right
 	}
 
 }
@@ -830,7 +914,12 @@ class UfgRoomDrawable(context: Context) : Drawable()
 		{
 			LinearGradient(0f, from, 0f, (g.dt + px(72f)) * s, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
 		}
-		canvas.drawRect(left * s, 0f, (left + wide) * s, fy, mask)
+
+		// A pixel wider than the band on each side: where the band's edge falls
+		// part way into a pixel, its smoothed edge lies outside a mask of the same
+		// size and stood unmasked above the door's head, a thin line from the top
+		// of the screen (seen in landscape). Nothing else is on the layer yet
+		canvas.drawRect(left * s - 1f, 0f, (left + wide) * s + 1f, fy, mask)
 	}
 
 	private fun drawShaft(canvas: Canvas, g: Geometry, s: Float)
@@ -1162,6 +1251,19 @@ class UfgDoorView @JvmOverloads constructor(
 	private var shadersFor = ""
 
 	/**
+	 * Where the pull's top stands below the leaf's top, as each door is drawn
+	 * (the alarm's page, the plan, the guide and the doors at the largest text
+	 * do not keep the share below), or -1 to stand at that share.
+	 */
+	private val pullTopSet: Float = context.obtainStyledAttributes(attrs, R.styleable.UfgDoorView).let { a ->
+		val large = ufgLargeText(context) && a.hasValue(R.styleable.UfgDoorView_ufgPullTopLarge)
+		val top = a.getDimension(if (large) R.styleable.UfgDoorView_ufgPullTopLarge else R.styleable.UfgDoorView_ufgPullTop, -1f)
+
+		a.recycle()
+		top
+	}
+
+	/**
 	 * 0 shut, 1 ajar, 2 open. Between 1 and 2 (the door opening, 0.4.0) it
 	 * draws as ajar, and the screen's sweep of daylight (UfgSweepDrawable)
 	 * carries the movement: nothing is laid out again until it is open.
@@ -1261,6 +1363,30 @@ class UfgDoorView @JvmOverloads constructor(
 		super.onFinishInflate()
 		applyState()
 	}
+
+	/**
+	 * A door that runs off the top is drawn on behind the status bar, but a
+	 * touch that starts there is not taken, by the door or by anything on it
+	 * (0.4.0, part B; APPS.md, item 29): it is tapped below the bar.
+	 */
+	override fun dispatchTouchEvent(event: MotionEvent): Boolean
+	{
+		if ((event.actionMasked == MotionEvent.ACTION_DOWN) && (topInset > 0))
+		{
+			// Where the touch is in the window, as the door may have been
+			// scrolled up under the bar
+			getLocationInWindow(whereInWindow)
+
+			if (whereInWindow[1] + event.y < topInset)
+			{
+				return false
+			}
+		}
+
+		return super.dispatchTouchEvent(event)
+	}
+
+	private val whereInWindow = IntArray(2)
 
 	private fun dp(value: Float): Int = (value * density).roundToInt()
 
@@ -1397,9 +1523,26 @@ class UfgDoorView @JvmOverloads constructor(
 
 	private fun pullLeft(leafRight: Float): Float = leafRight - dp(if (isAjar) 12f else 16f) - pullW
 
-	/** The pull stands a little under half way down the leaf, on the 4 dp grid. */
+	/**
+	 * How far the pull, and the 8 dp kept clear of it, reach into the leaf's
+	 * words from their end (a time on the pull's level keeps out of it). Taken
+	 * from the door's right edge, so that it holds before the door is laid out.
+	 */
+	val pullReach: Int
+		get() = (-paddingRight - pullLeft(leafRight(-crackWidth.toFloat())) + dp(PULL_CLEAR)).roundToInt()
+
+	/** Where the pull is drawn from, across the door, as laid out. */
+	val pullStart: Float
+		get() = pullLeft(leafRight((width - crackWidth).toFloat()))
+
+	/** Where the pull stands as drawn, or a little under half way down the leaf, on the 4 dp grid. */
 	private fun pullTop(leafBottom: Float): Float
 	{
+		if (pullTopSet >= 0f)
+		{
+			return pullTopSet + if (runsOffTop) topInset else 0
+		}
+
 		val grid = 4 * density
 		return (Math.round(leafBottom * PULL_AT / grid) * grid).toFloat()
 	}
@@ -1475,6 +1618,9 @@ class UfgDoorView @JvmOverloads constructor(
 	{
 		/** Where the pull stands, as a share of the leaf's height (164 of 384 on the ringing door, 88 of 204 on main). */
 		private const val PULL_AT = 0.43f
+
+		/** What a time beside the pull keeps clear of it, in dp. */
+		private const val PULL_CLEAR = 8f
 
 		/** A small morning's horizon, as a share of the doorway's height (132 of 200 in the guide's drawing). */
 		private const val HORIZON_AT = 0.66f
@@ -1554,7 +1700,9 @@ class UfgSweepDrawable(context: Context, private val from: Float) : Drawable()
  * A time and its AM or PM: side by side on their baseline where both fit;
  * where they do not, AM stands on a line of its own; and a time wider than
  * its place is set at the largest size that fits, never under 96 (DESIGN.md,
- * section 4).
+ * section 4). A row set to keep AM beside the time (`ufgAmpm`) sets the time
+ * smaller instead, until both fit on one line; a row on a door at the pull's
+ * level (`ufgClearOfPull`) keeps 8 dp clear of the pull.
  *
  * Its two children are the time and the AM or PM, in that order.
  */
@@ -1577,11 +1725,24 @@ class UfgTimeRow @JvmOverloads constructor(
 	/** The time's own size, before any fitting. */
 	private var ownSize = 0f
 
+	/** AM or PM never goes under the time: the time is set smaller instead. */
+	private val ampmBeside: Boolean
+
+	/** The row's end stands level with a door's pull, and keeps clear of it. */
+	private val clearOfPull: Boolean
+
 	init
 	{
 		val a = context.obtainStyledAttributes(attrs, R.styleable.UfgTimeRow)
 
 		lineHeight = a.getDimension(R.styleable.UfgTimeRow_ufgLineHeight, 0f)
+		ampmBeside = when (a.getInt(R.styleable.UfgTimeRow_ufgAmpm, AMPM_STACK))
+		{
+			AMPM_BESIDE -> true
+			AMPM_BESIDE_AT_NORMAL_TEXT -> !ufgLargeText(context)
+			else -> false
+		}
+		clearOfPull = a.getBoolean(R.styleable.UfgTimeRow_ufgClearOfPull, false)
 		a.recycle()
 	}
 
@@ -1589,40 +1750,16 @@ class UfgTimeRow @JvmOverloads constructor(
 	{
 		val time = getChildAt(0) as TextView
 		val ampm = getChildAt(1) as? TextView
+		val pull = if (clearOfPull) doorAbove()?.pullReach ?: 0 else 0
 		val room = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE
-			else MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+			else MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - max(pull, 0)
 		val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+		val showsAmpm = (ampm != null) && (ampm.visibility != View.GONE)
 
 		if (ownSize == 0f)
 		{
 			ownSize = time.textSize
 		}
-
-		// A time wider than its place takes the largest size that fits
-		val natural = time.paint.let {
-			val keep = it.textSize
-			it.textSize = ownSize
-			val w = it.measureText(time.text.toString())
-			it.textSize = keep
-			w
-		}
-		val size = if (natural > room) max(smallest, ownSize * room / natural) else ownSize
-
-		if (time.textSize != size)
-		{
-			time.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-		}
-
-		time.measure(free, free)
-
-		// The figures stand in the design's line as on the page: the font's
-		// own box is taller than the line, by the same amount above and below
-		val line = lineHeight * size / ownSize
-
-		trim = if (line > 0f) ((time.measuredHeight - line) / 2).roundToInt().coerceAtLeast(0) else 0
-
-		val timeH = time.measuredHeight - 2 * trim
-		val showsAmpm = (ampm != null) && (ampm.visibility != View.GONE)
 
 		if (showsAmpm)
 		{
@@ -1631,7 +1768,47 @@ class UfgTimeRow @JvmOverloads constructor(
 
 		val ampmW = if (showsAmpm) (ampm?.measuredWidth ?: 0) + gap else 0
 
-		stacked = showsAmpm && (time.measuredWidth + ampmW > room)
+		// A time wider than its place takes the largest size that fits; one
+		// that keeps AM beside it, the largest at which both fit
+		val natural = time.paint.let {
+			val keep = it.textSize
+			it.textSize = ownSize
+			val w = it.measureText(time.text.toString())
+			it.textSize = keep
+			w
+		}
+		val place = if (ampmBeside) room - ampmW else room
+		val size = when
+		{
+			natural <= place -> ownSize
+			ampmBeside -> max(1f, ownSize * place / natural)
+			else -> max(smallest, ownSize * room / natural)
+		}
+
+		if (time.textSize != size)
+		{
+			time.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+		}
+
+		time.measure(free, free)
+
+		// The width measured is rounded up from the text's: step down a pixel
+		// at a time until it fits
+		while (ampmBeside && (time.measuredWidth > place) && (time.textSize > 1f))
+		{
+			time.setTextSize(TypedValue.COMPLEX_UNIT_PX, time.textSize - 1f)
+			time.measure(free, free)
+		}
+
+		// The figures stand in the design's line as on the page: the font's
+		// own box is taller than the line, by the same amount above and below
+		val line = lineHeight * size / ownSize
+
+		trim = if (line > 0f) ((time.measuredHeight - line) / 2).roundToInt().coerceAtLeast(0) else 0
+
+		val timeH = time.measuredHeight - 2 * trim
+
+		stacked = showsAmpm && !ampmBeside && (time.measuredWidth + ampmW > room)
 
 		val width: Int
 		val height: Int
@@ -1725,10 +1902,33 @@ class UfgTimeRow @JvmOverloads constructor(
 		ViewCompat.setAccessibilityHeading(this, true)
 	}
 
+	/** The door this row stands on, if any. */
+	private fun doorAbove(): UfgDoorView?
+	{
+		var at = parent
+
+		while (at is View)
+		{
+			if (at is UfgDoorView)
+			{
+				return at
+			}
+
+			at = at.parent
+		}
+
+		return null
+	}
+
 	companion object
 	{
 		/** A door's time is never set smaller than this (DESIGN.md, section 4). */
 		private const val SMALLEST_TIME = 96f
+
+		/** The values of `ufgAmpm`. */
+		private const val AMPM_STACK = 0
+		private const val AMPM_BESIDE = 1
+		private const val AMPM_BESIDE_AT_NORMAL_TEXT = 2
 	}
 
 }
@@ -1977,10 +2177,32 @@ class UfgSwitchView @JvmOverloads constructor(
 		rect.set(right - w, top, right, top + h)
 		body.pathEffect = if (isEnabled) null else dashes
 
-		if (checked)
+		if (checked && !isEnabled)
+		{
+			// Up for Good: on and locked, drawn as every unavailable thing is
+			// (DESIGN.md, section 5): a faint quiet fill, a dashed quiet
+			// outline, and the knob in quiet at the right, so "on" still reads.
+			// A solid quiet fill was almost the key's own tone in dark.
+			val quiet = ufgColor(context, R.color.ufg_quiet)
+
+			body.style = Paint.Style.FILL
+			body.color = quiet
+			body.alpha = LOCKED_FILL_ALPHA
+			body.pathEffect = null
+			canvas.drawRoundRect(rect, h / 2, h / 2, body)
+			rect.inset(stroke / 2, stroke / 2)
+			body.style = Paint.Style.STROKE
+			body.strokeWidth = stroke
+			body.color = quiet
+			body.pathEffect = dashes
+			canvas.drawRoundRect(rect, rect.height() / 2, rect.height() / 2, body)
+			knob.color = quiet
+			canvas.drawCircle(right - w + 21.5f * d + 9.5f * d, top + h / 2, 8 * d, knob)
+		}
+		else if (checked)
 		{
 			body.style = Paint.Style.FILL
-			body.color = if (isEnabled) key else ufgColor(context, R.color.ufg_quiet)
+			body.color = key
 			canvas.drawRoundRect(rect, h / 2, h / 2, body)
 			knob.color = ufgColor(context, R.color.ufg_key_text)
 			canvas.drawCircle(right - w + 21.5f * d + 9.5f * d, top + h / 2, 8 * d, knob)
@@ -1995,6 +2217,14 @@ class UfgSwitchView @JvmOverloads constructor(
 			knob.color = ctl
 			canvas.drawCircle(right - w + 3.5f * d + 1.5f * d + 8 * d, top + h / 2, 8 * d, knob)
 		}
+	}
+
+	companion object
+	{
+
+		/** About 18% of quiet: a tint, so the dashed outline carries the shape. */
+		private const val LOCKED_FILL_ALPHA = 46
+
 	}
 
 }
@@ -2113,10 +2343,15 @@ class UfgRaisedDrawable(context: Context) : Drawable()
  */
 fun ufgPageScreen(root: View, column: View, bar: View? = null, withKeyboard: Boolean = false)
 {
+	val margin = root.resources.getDimensionPixelSize(R.dimen.ufg_margin)
+
 	ufgInsets(root, withKeyboard) { insets ->
-		ufgPadBy(column, PAD_INSETS, left = insets.left, top = insets.top, right = insets.right,
+		val (left, right) = insets.sides(margin)
+
+		ufgKeepGestures(column, insets)
+		ufgPadBy(column, PAD_INSETS, left = left, top = insets.top, right = right,
 			bottom = if (bar == null) insets.bottom else 0)
-		bar?.let { ufgPadBy(it, PAD_INSETS, left = insets.left, right = insets.right, bottom = insets.bottom) }
+		bar?.let { ufgPadBy(it, PAD_INSETS, left = left, right = right, bottom = insets.bottom) }
 	}
 
 	bar?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
@@ -2510,8 +2745,14 @@ class UfgPaneLayout @JvmOverloads constructor(
 /**
  * A chosen pill's tick (DESIGN.md, section 5): a small check in the key's own
  * text colour, before its words. Flat.
+ *
+ * @param shift How far across from its bounds it is drawn, in pixels.
  */
-class UfgTickDrawable(context: Context, private val color: Int) : Drawable()
+class UfgTickDrawable(
+	context: Context,
+	private val color: Int,
+	private val shift: () -> Float = { 0f }
+) : Drawable()
 {
 
 	private val density = context.resources.displayMetrics.density
@@ -2531,12 +2772,13 @@ class UfgTickDrawable(context: Context, private val color: Int) : Drawable()
 	{
 		val b = bounds
 		val d = density
+		val left = b.left + shift()
 
 		paint.color = color
 		path.reset()
-		path.moveTo(b.left + 1f * d, b.top + 6.5f * d)
-		path.lineTo(b.left + 3.8f * d, b.top + 9.5f * d)
-		path.lineTo(b.left + 8.5f * d, b.top + 2.5f * d)
+		path.moveTo(left + 1f * d, b.top + 6.5f * d)
+		path.lineTo(left + 3.8f * d, b.top + 9.5f * d)
+		path.lineTo(left + 8.5f * d, b.top + 2.5f * d)
 		canvas.drawPath(path, paint)
 	}
 
@@ -2563,14 +2805,31 @@ class UfgTickDrawable(context: Context, private val color: Int) : Drawable()
 
 /**
  * Mark one of a set of pills as the chosen one (DESIGN.md, section 5): filled
- * in the key tone, a tick before its words. Read out as selected.
+ * in the key tone, a tick just before its words. Read out as selected.
  */
 fun ufgChoose(pill: TextView, chosen: Boolean)
 {
 	pill.isSelected = chosen
 	pill.setCompoundDrawablesRelativeWithIntrinsicBounds(
-		if (chosen) UfgTickDrawable(pill.context, ufgColor(pill.context, R.color.ufg_key_text)) else null, null, null, null)
+		if (chosen) UfgTickDrawable(pill.context, ufgColor(pill.context, R.color.ufg_key_text)) { tickShift(pill) }
+		else null, null, null, null)
 	pill.compoundDrawablePadding = pill.resources.getDimensionPixelSize(R.dimen.ufg_s8)
+}
+
+/**
+ * The words of a pill stand centred in the room after its tick, and the tick
+ * would stand at the pill's start, apart from them: moved in by half the room
+ * the words leave, it stands just before them, and the two are centred
+ * together.
+ */
+private fun tickShift(pill: TextView): Float
+{
+	val layout = pill.layout ?: return 0f
+	val words = (0 until layout.lineCount).maxOfOrNull { layout.getLineWidth(it) } ?: return 0f
+	val room = pill.width - pill.compoundPaddingLeft - pill.compoundPaddingRight
+	val shift = max(0f, (room - words) / 2)
+
+	return if (pill.layoutDirection == View.LAYOUT_DIRECTION_RTL) -shift else shift
 }
 
 /**
@@ -2587,6 +2846,9 @@ class UfgAimView @JvmOverloads constructor(
 	private val density = resources.displayMetrics.density
 	private val paint = Paint().apply { color = ufgColor(context, R.color.ufg_aim) }
 
+	/** A dark edge under each pale stroke, so that the corners read over white paper too (0.4.0, part B). */
+	private val edge = Paint().apply { color = ufgColor(context, R.color.ufg_aim_edge) }
+
 	init
 	{
 		importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -2595,22 +2857,32 @@ class UfgAimView @JvmOverloads constructor(
 	override fun onDraw(canvas: Canvas)
 	{
 		val side = SIDE * density
-		val arm = ARM * density
-		val t = THICK * density
 		val l = (width - side) / 2
 		val top = (height - side) / 2
-		val r = l + side
-		val b = top + side
 
-		// Each corner: its two strokes, meeting at the corner
-		canvas.drawRect(l, top, l + arm, top + t, paint)
-		canvas.drawRect(l, top, l + t, top + arm, paint)
-		canvas.drawRect(r - arm, top, r, top + t, paint)
-		canvas.drawRect(r - t, top, r, top + arm, paint)
-		canvas.drawRect(l, b - t, l + arm, b, paint)
-		canvas.drawRect(l, b - arm, l + t, b, paint)
-		canvas.drawRect(r - arm, b - t, r, b, paint)
-		canvas.drawRect(r - t, b - arm, r, b, paint)
+		// The dark edge first, a little wider all round; the pale strokes on it
+		drawCorners(canvas, l, top, side, EDGE * density, edge)
+		drawCorners(canvas, l, top, side, 0f, paint)
+	}
+
+	/** The four corners, each two strokes meeting at the corner, grown by [grow] on every side. */
+	private fun drawCorners(canvas: Canvas, l: Float, top: Float, side: Float, grow: Float, with: Paint)
+	{
+		val arm = ARM * density + grow
+		val t = THICK * density + 2 * grow
+		val left = l - grow
+		val up = top - grow
+		val r = l + side + grow
+		val b = top + side + grow
+
+		canvas.drawRect(left, up, left + arm + grow, up + t, with)
+		canvas.drawRect(left, up, left + t, up + arm + grow, with)
+		canvas.drawRect(r - arm - grow, up, r, up + t, with)
+		canvas.drawRect(r - t, up, r, up + arm + grow, with)
+		canvas.drawRect(left, b - t, left + arm + grow, b, with)
+		canvas.drawRect(left, b - arm - grow, left + t, b, with)
+		canvas.drawRect(r - arm - grow, b - t, r, b, with)
+		canvas.drawRect(r - t, b - arm - grow, r, b, with)
 	}
 
 	companion object
@@ -2618,6 +2890,9 @@ class UfgAimView @JvmOverloads constructor(
 		private const val SIDE = 156f
 		private const val ARM = 24f
 		private const val THICK = 3f
+
+		/** How far the dark edge reaches past each pale stroke, in dp. */
+		private const val EDGE = 1.5f
 	}
 
 }

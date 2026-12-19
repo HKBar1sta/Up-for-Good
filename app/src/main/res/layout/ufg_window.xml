@@ -63,6 +63,7 @@
 							<com.nfcalarmclock.stayup.UfgTimeRow
 								android:id="@+id/ufg_window_time_row"
 								app:ufgLineHeight="88sp"
+								app:ufgAmpm="besideAtNormalText"
 								android:layout_width="match_parent"
 								android:layout_height="wrap_content"
 								android:layout_marginStart="-4dp"
@@ -94,7 +95,7 @@
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
 					android:layout_marginTop="@dimen/ufg_s16"
-					android:importantForAccessibility="no" />
+					android:importantForAccessibility="yes" />
 
 				<LinearLayout
 					android:id="@+id/ufg_window_rows"

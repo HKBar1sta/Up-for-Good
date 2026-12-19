@@ -283,11 +283,14 @@ class StayUpDiaryActivity
 			row.findViewById<UfgKnobView>(R.id.ufg_row_in).isChecked = entry.insideScanned
 			row.findViewById<UfgKnobView>(R.id.ufg_row_out).isChecked = entry.outsideScanned
 
-			// "codes scanned" is said, so that "1 of 2" is not heard as a
-			// count of habits
+			// Which of the two codes was scanned, as the In and Out knobs show
+			// it (0.4.0, part B)
 			row.contentDescription = listOf(dayName, if (unanswered) "" else ufgTime(this, entry.closedAt),
 				(if (unanswered) listOf(outcome) else notes).joinToString(", "),
-				getString(R.string.ufg_diary_count_spoken, entry.scans, 2), done)
+				getString(if (entry.insideScanned) R.string.ufg_diary_inside_scanned
+					else R.string.ufg_diary_inside_not_scanned),
+				getString(if (entry.outsideScanned) R.string.ufg_diary_outside_scanned
+					else R.string.ufg_diary_outside_not_scanned), done)
 				.filter { it.isNotEmpty() }.joinToString(", ")
 			list.addView(row)
 		}
@@ -314,8 +317,9 @@ class StayUpDiaryActivity
 
 	/**
 	 * One day at the largest text: the day's name takes a line of its own,
-	 * the time sits at the start with AM in a column of its own, and the
-	 * knobs keep to the time's line, under their labels.
+	 * the time sits at the start with AM in a column of its own, the
+	 * knobs keep to the time's line, under their labels, and what happened
+	 * and the habits done run under that line.
 	 */
 	private fun fitLarge(row: View)
 	{
@@ -336,6 +340,20 @@ class StayUpDiaryActivity
 
 		(row.findViewById<View>(R.id.ufg_row_out_cell).layoutParams as ViewGroup.MarginLayoutParams).marginStart =
 			resources.getDimensionPixelSize(R.dimen.ufg_s8)
+
+		// What happened and the habits done run the full width under the
+		// time's line, not in the narrow column left of the knobs. A morning
+		// nobody answered keeps its words on the line, in the time's place
+		val mid = row.findViewById<ViewGroup>(R.id.ufg_row_mid)
+
+		for (id in listOf(R.id.ufg_row_status, R.id.ufg_row_habits))
+		{
+			val view = row.findViewById<View>(id)
+
+			mid.removeView(view)
+			(row as ViewGroup).addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+				LinearLayout.LayoutParams.WRAP_CONTENT))
+		}
 	}
 
 	/** The week on show: "6 to 12 Dec", or "29 Nov to 5 Dec" across a month. */

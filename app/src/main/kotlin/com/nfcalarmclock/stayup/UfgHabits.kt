@@ -21,8 +21,7 @@ import android.widget.Toast
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import androidx.core.widget.doAfterTextChanged
 import com.nfcalarmclock.R
 
 /**
@@ -171,21 +170,6 @@ class UfgHabitsActivity
 	}
 
 	/**
-	 * A sheet in front of the page, in the raised tone, square.
-	 */
-	private fun sheet(layout: Int): Pair<BottomSheetDialog, View>
-	{
-		val sheet = BottomSheetDialog(this)
-		val view = LayoutInflater.from(this).inflate(layout, null)
-
-		view.background = UfgRaisedDrawable(this)
-		sheet.setContentView(view)
-		sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-		sheet.behavior.skipCollapsed = true
-		return sheet to view
-	}
-
-	/**
 	 * The suggestions not chosen yet, and "Something else".
 	 */
 	private fun add()
@@ -200,7 +184,7 @@ class UfgHabitsActivity
 
 		val offered = resources.getStringArray(R.array.ufg_habit_suggestions)
 			.filter { name -> habits.none { it.name.equals(name, ignoreCase = true) } }
-		val (sheet, view) = sheet(R.layout.ufg_habit_add_sheet)
+		val (sheet, view) = ufgSheet(this, R.layout.ufg_habit_add_sheet)
 		val list = view.findViewById<LinearLayout>(R.id.ufg_habit_add_list)
 
 		for (name in offered + getString(R.string.ufg_habit_something_else))
@@ -235,7 +219,7 @@ class UfgHabitsActivity
 	 */
 	private fun askName()
 	{
-		val (sheet, view) = sheet(R.layout.ufg_habit_name_sheet)
+		val (sheet, view) = ufgSheet(this, R.layout.ufg_habit_name_sheet)
 		val field = view.findViewById<EditText>(R.id.ufg_habit_name_field)
 		val problem = view.findViewById<TextView>(R.id.ufg_habit_name_problem)
 		val confirm = {
@@ -358,6 +342,10 @@ class UfgHabitActivity
 		line.asPane(true)
 		ufgSidePage(findViewById(R.id.ufg_habit_root), findViewById(R.id.ufg_habit_column), withKeyboard = true)
 		ufgBackKey(this, R.id.ufg_habit_back)
+		// A refused name's reason goes once the name is changed
+		findViewById<EditText>(R.id.ufg_habit_name).doAfterTextChanged {
+			findViewById<View>(R.id.ufg_habit_name_refused).visibility = View.GONE
+		}
 		findViewById<EditText>(R.id.ufg_habit_name).setOnEditorActionListener { view, action, _ ->
 			(action == EditorInfo.IME_ACTION_DONE).also {
 				if (it)
@@ -445,7 +433,9 @@ class UfgHabitActivity
 	private fun habit(): Habit? = store.habits.firstOrNull { it.id == habitId }
 
 	/**
-	 * Keep the name typed. One that is refused is put back.
+	 * Keep the name typed. One that is refused stays in the field, to be
+	 * mended, with the reason beside it; the habit keeps its old name (0.4.0,
+	 * part B). Where the page is being left, the reason is said in a toast.
 	 */
 	private fun saveName()
 	{
@@ -462,8 +452,15 @@ class UfgHabitActivity
 
 		if (refusal != null)
 		{
-			toast(habitRefusalText(refusal))
-			field.setText(habit.name)
+			findViewById<TextView>(R.id.ufg_habit_name_refused).apply {
+				setText(habitRefusalText(refusal))
+				visibility = View.VISIBLE
+			}
+
+			if (isFinishing)
+			{
+				toast(habitRefusalText(refusal))
+			}
 		}
 		else
 		{
@@ -565,7 +562,7 @@ class UfgHabitActivity
 		if (made)
 		{
 			sheet.findViewById<ImageView>(R.id.ufg_sheet_qr).setImageBitmap(
-				UfgCodes.bitmap(habit.text, resources.getDimensionPixelSize(R.dimen.ufg_sheet_qr_small)))
+				UfgCodes.bitmap(this, habit.text, resources.getDimensionPixelSize(R.dimen.ufg_sheet_qr_small)))
 			sheet.findViewById<TextView>(R.id.ufg_sheet_name).text =
 				StayUpLogic.subtitleOf(habit.text) ?: habit.name
 		}

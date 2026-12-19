@@ -47,8 +47,6 @@ import com.nfcalarmclock.system.registerMyReceiver
 import com.nfcalarmclock.system.registerMyShutdownBroadcastReceiver
 import com.nfcalarmclock.system.scheduler.NacScheduler
 import com.nfcalarmclock.system.unregisterMyReceiver
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -121,6 +119,13 @@ class UfgMainActivity
 
 	/** This main screen has opened the first-run guide (0.4.0); kept across a turn. */
 	private var guideOpened = false
+
+	/**
+	 * While the screen is in front: a window opening or closing draws the
+	 * alarms and the door again (0.4.0, part B). A ring starting or stopping
+	 * marks its alarm in the database, which the list's observer draws.
+	 */
+	private var windowWatch: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
 
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
@@ -347,10 +352,10 @@ class UfgMainActivity
 		undoLine.hide()
 
 		alarmViewModel.viewModelScope.launch {
-			val result = withContext(NonCancellable) {
+			val (result, reason) = withContext(NonCancellable) {
 				val live = repository.findAlarm(offer.alarmId)
-				val outcome = UfgMainLogic.offerResult(end, exists = (live != null),
-					locked = (live != null) && UfgAlarmActivity.isLocked(live, store))
+				val reason = live?.let { UfgAlarmActivity.lockReason(it, store) }
+				val outcome = UfgMainLogic.offerResult(end, exists = (live != null), locked = (reason != null))
 
 				if ((outcome == UfgOfferResult.DELETED) && (live != null))
 				{
@@ -359,15 +364,19 @@ class UfgMainActivity
 					store.clearMinutesFor(live.id)
 				}
 
-				outcome
+				outcome to reason
 			}
 
-			afterOffer(offer.alarmId, result)
+			afterOffer(offer.alarmId, result, reason ?: R.string.ufg_alarm_ringing)
 		}
 	}
 
-	/** The screen, if it is still there, after an offer has ended. */
-	private fun afterOffer(alarmId: Long, result: UfgOfferResult)
+	/**
+	 * The screen, if it is still there, after an offer has ended.
+	 *
+	 * @param reason Why a refused alarm was kept, in words.
+	 */
+	private fun afterOffer(alarmId: Long, result: UfgOfferResult, reason: Int)
 	{
 		if (isDestroyed)
 		{
@@ -394,7 +403,7 @@ class UfgMainActivity
 				// In the screen's own words for a switch refused, as toggle() says it
 				if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
 				{
-					Toast.makeText(this, R.string.ufg_alarm_ringing, Toast.LENGTH_LONG).show()
+					Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
 				}
 			}
 		}
@@ -404,6 +413,8 @@ class UfgMainActivity
 	{
 		super.onPause()
 		morning.stop()
+		windowWatch?.let { store.stopWatching(it) }
+		windowWatch = null
 	}
 
 	/**
@@ -421,7 +432,7 @@ class UfgMainActivity
 		val end = findViewById<LinearLayout>(R.id.ufg_main_links_end)
 		val ink = ufgColor(this, R.color.ufg_ink)
 		val ctl = ufgColor(this, R.color.ufg_ctl)
-		val gap = resources.getDimensionPixelSize(R.dimen.ufg_s4)
+		val gap = resources.getDimensionPixelSize(R.dimen.ufg_mark_after_word)
 
 		for ((id, text, intent) in pages)
 		{
@@ -586,6 +597,14 @@ class UfgMainActivity
 	override fun onResume()
 	{
 		super.onResume()
+
+		if (windowWatch == null)
+		{
+			windowWatch = store.watchWindow {
+				showAlarms()
+				showMorning()
+			}
+		}
 
 		showAlarms()
 		showCodes()
@@ -762,6 +781,10 @@ class UfgMainActivity
 
 			row.contentDescription = "$spoken, $days, $label"
 			on.isChecked = alarm.isEnabled
+
+			// An alarm that cannot be changed now shows its switch unavailable
+			// before it is tried (APPS.md, item 22; 0.4.0, part B)
+			on.isEnabled = !UfgAlarmActivity.isLocked(alarm, store)
 			on.contentDescription = getString(R.string.ufg_alarm_on_named, spoken)
 			on.setOnClickListener { toggle(alarm) }
 			row.setOnClickListener { alarmPage.launch(UfgAlarmActivity.intent(this, alarm.id)) }
@@ -856,10 +879,13 @@ class UfgMainActivity
 	 */
 	private fun toggle(alarm: NacAlarm)
 	{
-		// Not while it rings, and not while its window is open
-		if (alarm.isActive || StayUp.isRinging || (store.window.isOpen && (store.window.alarmId == alarm.id)))
+		// Not while it rings, not while another rings, and not while its
+		// window is open
+		val reason = UfgAlarmActivity.lockReason(alarm, store)
+
+		if (reason != null)
 		{
-			Toast.makeText(this, R.string.ufg_alarm_ringing, Toast.LENGTH_LONG).show()
+			Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
 			return
 		}
 
@@ -1145,11 +1171,9 @@ class UfgMainActivity
 	 */
 	private fun showNoticeSheet(notices: UfgNotices)
 	{
-		val sheet = BottomSheetDialog(this)
-		val view = LayoutInflater.from(this).inflate(R.layout.ufg_notices_sheet, null)
+		val (sheet, view) = ufgSheet(this, R.layout.ufg_notices_sheet)
 		val list = view.findViewById<LinearLayout>(R.id.ufg_notices_list)
 
-		view.background = UfgRaisedDrawable(this)
 		view.findViewById<TextView>(R.id.ufg_notices_title).setText(
 			if (notices.full == null) R.string.ufg_notice_not_yet else R.string.ufg_notice_others)
 
@@ -1171,9 +1195,6 @@ class UfgMainActivity
 		}
 
 		view.findViewById<View>(R.id.ufg_notices_close).setOnClickListener { sheet.dismiss() }
-		sheet.setContentView(view)
-		sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-		sheet.behavior.skipCollapsed = true
 		sheet.show()
 	}
 

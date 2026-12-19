@@ -93,11 +93,12 @@
 					android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_code_wait_does" />
 				<LinearLayout android:id="@+id/ufg_code_wait_row" android:layout_width="match_parent"
 					android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
-					android:minHeight="@dimen/ufg_row" android:orientation="horizontal" android:gravity="center_vertical">
+					android:minHeight="@dimen/ufg_row" android:orientation="horizontal" android:gravity="center_vertical"
+					android:baselineAligned="false">
 					<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_code_wait_label"
 						android:layout_width="0dp" android:layout_weight="1" android:text="@string/ufg_code_wait_after" />
 					<LinearLayout android:id="@+id/ufg_code_stepper" android:layout_width="wrap_content"
-						android:layout_height="wrap_content" android:layout_gravity="end"
+						android:layout_height="wrap_content" android:layout_gravity="end|center_vertical"
 						android:orientation="horizontal" android:gravity="center_vertical">
 						<TextView style="@style/Ufg.T.Round" android:id="@+id/ufg_code_wait_less" android:text="−"
 							android:contentDescription="@string/ufg_code_wait_less" />
@@ -155,7 +156,7 @@
 				android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
 				<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_code_remove"
 					android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-					android:layout_marginStart="-12dp" android:gravity="center_vertical|start"
+					android:paddingStart="0dp" android:gravity="center_vertical|start"
 					android:text="@string/ufg_code_remove" />
 				<TextView style="@style/Ufg.T.MainKey" android:id="@+id/ufg_code_test"
 					android:layout_width="wrap_content" android:layout_height="wrap_content"

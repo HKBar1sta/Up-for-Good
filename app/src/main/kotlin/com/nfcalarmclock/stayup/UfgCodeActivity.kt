@@ -352,7 +352,7 @@ class UfgCodeActivity
 			val text = config.text(slot)
 
 			sheet.findViewById<ImageView>(R.id.ufg_sheet_qr).setImageBitmap(
-				UfgCodes.bitmap(text, resources.getDimensionPixelSize(R.dimen.ufg_sheet_qr_small)))
+				UfgCodes.bitmap(this, text, resources.getDimensionPixelSize(R.dimen.ufg_sheet_qr_small)))
 			sheet.findViewById<TextView>(R.id.ufg_sheet_name).text =
 				StayUpLogic.subtitleOf(text) ?: config.label(slot)
 			sheet.findViewById<TextView>(R.id.ufg_sheet_kind).setText(R.string.ufg_code_kind_made)
@@ -465,6 +465,15 @@ class UfgMakeCodeActivity
 	private var habitId: Long = 0
 	private var tag = ""
 	private var centimetres = 10
+
+	/**
+	 * 0.4.0, part B: the code this page has sent to the print screen, and the
+	 * code kept from before when the page opened. "Print again" stands only
+	 * for one of these: a scan begun and given up writes the code down too,
+	 * and is not a print. Kept across a turn; nothing new is stored.
+	 */
+	private var printedHere = ""
+	private var draftAtOpen = ""
 
 	/** A sheet scanned to pair was refused: said on the page until the next try. */
 	private var problem = 0
@@ -580,6 +589,8 @@ class UfgMakeCodeActivity
 
 		centimetres = savedInstanceState?.getInt(STATE_SIZE) ?: 10
 		problem = savedInstanceState?.getInt(STATE_PROBLEM) ?: 0
+		printedHere = savedInstanceState?.getString(STATE_PRINTED) ?: ""
+		draftAtOpen = if (savedInstanceState == null) draft() else savedInstanceState.getString(STATE_DRAFT_AT_OPEN) ?: ""
 
 		field.addTextChangedListener(object : TextWatcher
 		{
@@ -616,6 +627,8 @@ class UfgMakeCodeActivity
 			outState.putString(STATE_TEXT, text())
 			outState.putInt(STATE_SIZE, centimetres)
 			outState.putInt(STATE_PROBLEM, problem)
+			outState.putString(STATE_PRINTED, printedHere)
+			outState.putString(STATE_DRAFT_AT_OPEN, draftAtOpen)
 		}
 	}
 
@@ -674,12 +687,12 @@ class UfgMakeCodeActivity
 	private fun show()
 	{
 		val text = text()
-		val printed = UfgMakeLogic.printed(draft(), text)
+		val printed = UfgMakeLogic.printed(draft(), text, printedHere = printedHere, draftAtOpen = draftAtOpen)
 		val first = findViewById<TextView>(R.id.ufg_make_first)
 		val second = findViewById<TextView>(R.id.ufg_make_second)
 
 		findViewById<ImageView>(R.id.ufg_make_qr).setImageBitmap(
-			UfgCodes.bitmap(text, resources.getDimensionPixelSize(R.dimen.ufg_sheet_qr_large)))
+			UfgCodes.bitmap(this, text, resources.getDimensionPixelSize(R.dimen.ufg_sheet_qr_large)))
 		findViewById<TextView>(R.id.ufg_make_sheet_subtitle).text = subtitle()
 		findViewById<TextView>(R.id.ufg_make_reads_1).text = subtitle()
 		findViewById<TextView>(R.id.ufg_make_reads_2).text = kindLine()
@@ -723,6 +736,7 @@ class UfgMakeCodeActivity
 		// can still be paired, or printed again, after the app has been closed;
 		// and "Print again" stands, whatever the print screen does
 		setDraft(text())
+		printedHere = text()
 		problem = 0
 		show()
 
@@ -752,6 +766,8 @@ class UfgMakeCodeActivity
 		private const val STATE_TEXT = "text"
 		private const val STATE_SIZE = "size"
 		private const val STATE_PROBLEM = "problem"
+		private const val STATE_PRINTED = "printed_here"
+		private const val STATE_DRAFT_AT_OPEN = "draft_at_open"
 
 		/** In the result: the code made here was paired. */
 		const val EXTRA_PAIRED = "paired"
@@ -779,9 +795,15 @@ object UfgMakeLogic
 {
 
 	/**
-	 * The code on the page has gone to the print screen: it is the draft kept
-	 * when printing (or when its sheet was scanned), unchanged since.
+	 * The code on the page has gone to the print screen: it is the draft kept,
+	 * unchanged since, and either this page sent it to the print screen or it
+	 * was the draft already kept when the page opened. A draft written only
+	 * because a scan of its sheet was begun is not a print (0.4.0, part B).
+	 *
+	 * @param printedHere The code this page sent to the print screen, or "".
+	 * @param draftAtOpen The draft kept when the page opened, or "".
 	 */
-	fun printed(draft: String, text: String): Boolean = draft.isNotEmpty() && (draft == text)
+	fun printed(draft: String, text: String, printedHere: String, draftAtOpen: String): Boolean =
+		draft.isNotEmpty() && (draft == text) && ((text == printedHere) || (text == draftAtOpen))
 
 }

@@ -24,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.Insets
+import androidx.core.widget.NestedScrollView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.activity.result.ActivityResult
@@ -528,6 +529,80 @@ class UfgScreensTest
 		}
 	}
 
+	/**
+	 * The time on a door, at its widest on a 12-hour and on a 24-hour clock
+	 * ("12:00 PM", "22:22"), stands whole on one line, AM or PM beside it, and
+	 * (on the main screen, where it stands level with the pull) 8 dp clear of
+	 * the door's pull. The screen is not drawn afterwards: its time is left as
+	 * tried.
+	 */
+	private fun assertDoorTimeFits(screen: Activity, rowId: Int, timeId: Int, ampmId: Int, clearOfPull: Boolean)
+	{
+		val door = screen.findViewById<UfgDoorView>(R.id.ufg_door)
+		val row = screen.findViewById<UfgTimeRow>(rowId)
+		val time = screen.findViewById<TextView>(timeId)
+		val ampm = screen.findViewById<TextView>(ampmId)
+		val clear = 8 * screen.resources.displayMetrics.density
+
+		for ((hours, hour, minute) in listOf(Triple(12, 12, 0), Triple(24, 22, 22)))
+		{
+			ShadowSettings.set24HourTimeFormat(hours == 24)
+			row.show(screen, Calendar.getInstance().apply {
+				set(Calendar.HOUR_OF_DAY, hour)
+				set(Calendar.MINUTE, minute)
+			}.timeInMillis)
+			measure(screen)
+
+			var left = 0
+			var at: View = row
+
+			while (at !== door)
+			{
+				left += at.left
+				at = at.parent as View
+			}
+
+			val text = time.text.toString()
+			val shown = "$text ${if (ampm.visibility == View.VISIBLE) ampm.text else ""}".trim()
+			val end = left + if (ampm.visibility == View.VISIBLE) ampm.right else time.right
+
+			assertTrue("\"$text\" ($hours-hour clock) is cut", time.paint.measureText(text) <= time.width)
+			assertTrue("\"$shown\" ($hours-hour clock) is not on one line",
+				(ampm.visibility != View.VISIBLE) || (ampm.left >= time.right))
+			assertTrue("\"$shown\" ($hours-hour clock) reaches $end px, under 8 dp from the pull at ${door.pullStart} px",
+				!clearOfPull || (end <= door.pullStart - clear))
+		}
+
+		ShadowSettings.set24HourTimeFormat(false)
+	}
+
+	/** A row mark on a door ends 8 dp clear of the door's pull. */
+	private fun assertMarkClearOfPull(screen: Activity, markId: Int)
+	{
+		val door = screen.findViewById<UfgDoorView>(R.id.ufg_door)
+		val mark = screen.findViewById<View>(markId)
+		var left = 0
+		var at: View = mark
+
+		measure(screen)
+
+		while (at !== door)
+		{
+			left += at.left
+			at = at.parent as View
+		}
+
+		val end = left + mark.width
+		val clear = 8 * screen.resources.displayMetrics.density
+
+		assertTrue("The row mark reaches $end px, under 8 dp from the pull at ${door.pullStart} px",
+			end <= door.pullStart - clear)
+	}
+
+	/** The main screen's time on its door: see [assertDoorTimeFits]. */
+	private fun assertMainTimeFits(main: Activity) = assertDoorTimeFits(main, R.id.ufg_main_time_row,
+		R.id.ufg_main_time, R.id.ufg_main_ampm, clearOfPull = true)
+
 	/** The first-run guide at one of its steps. */
 	private fun guide(step: Int): UfgGuideActivity
 	{
@@ -628,6 +703,11 @@ class UfgScreensTest
 			snap(guide(3), "firstrun-3-${night.second}")
 			snap(guide(4), "firstrun-4-${night.second}")
 		}
+
+		// The guide's time, with "Rings at" and the row mark now (0.4.0, part
+		// B), still stands whole on one line in its narrow door
+		assertDoorTimeFits(guide(4), R.id.ufg_guide_time_row, R.id.ufg_guide_time_text, R.id.ufg_guide_ampm,
+			clearOfPull = false)
 
 		assertEquals(null, UfgCodes.pair(app, StayUpSlot.OUTSIDE, StayUpLogic.hash(outsideText), outsideText))
 		assertEquals(null, UfgCodes.pair(app, StayUpSlot.BACKUP, StayUpLogic.hash("4006381333931"), "4006381333931"))
@@ -741,7 +821,9 @@ class UfgScreensTest
 		/** A window open for eight minutes of twenty, or one whose time ran out two minutes ago. */
 		fun openWindow(late: Boolean)
 		{
-			val opened = Date().time - (if (late) 22 else 8) * 60_000L
+			// Late: a minute past the deadline, a minute before the second ring,
+			// as drawn ("rings again"; once it has rung, "rang again", 0.4.0, part B)
+			val opened = Date().time - (if (late) 21 else 8) * 60_000L
 
 			store.window = StayUpWindow(openedAt = opened, deadline = opened + 20 * 60_000L, alarmId = alarms[0].id)
 			StayUp.secondRing = StayUpSecondRing(opened, opened + 22 * 60_000L)
@@ -763,6 +845,7 @@ class UfgScreensTest
 			store.window = StayUpWindow()
 			allow(true)
 			snap(main(), "main-$mode")
+			assertMainTimeFits(main())
 
 			// An alarm deleted on its page (the 10:15, which is off): the main
 			// screen leaves it out and offers "Undo" at its foot. Undone, it is
@@ -1045,7 +1128,7 @@ class UfgScreensTest
 
 			viewport = Viewport.STANDARD.copy(keyboard = 264)
 			snapSheet(typing, "dialog-words-$mode", typed = words, dismiss = false)
-			snapSheet(typing, "dialog-words-slip-$mode", typed = words.dropLast(3) + "ven", dismiss = false)
+			snapSheet(typing, "dialog-words-slip-$mode", typed = words.dropLast(1), dismiss = false)
 			viewport = Viewport.STANDARD.copy(bottom = 48)
 			snapSheet(typing, "dialog-words-buttons-$mode", typed = "")
 			viewport = Viewport.STANDARD
@@ -1081,6 +1164,8 @@ class UfgScreensTest
 			val window = open(StayUpWindowActivity::class.java)
 
 			snap(window, "window-$mode")
+			assertDoorTimeFits(open(StayUpWindowActivity::class.java), R.id.ufg_window_time_row, R.id.ufg_window_time,
+				R.id.ufg_window_ampm, clearOfPull = false)
 			window.findViewById<View>(R.id.ufg_window_not_today).performClick()
 			viewport = Viewport.STANDARD.copy(keyboard = 264)
 			snapSheet(window, "dialog-not-today-$mode", typed = "I am choosing not")
@@ -1122,8 +1207,17 @@ class UfgScreensTest
 			val notices = main()
 
 			snap(notices, "main-notices-$mode")
+
+			// The window is open for the first alarm: its switch is shown
+			// unavailable beforehand, the others' are not (0.4.0, part B)
+			val switches = notices.findViewById<LinearLayout>(R.id.ufg_main_alarms).let { list ->
+				(0 until list.childCount).mapNotNull { list.getChildAt(it).findViewById<View>(R.id.ufg_row_on) }
+			}
+
+			assertEquals(listOf(false, true, true), switches.map { it.isEnabled })
 			notices.findViewById<View>(R.id.ufg_main_notice_more).performClick()
 			snapOver(notices, "dialog-notices-$mode")
+			assertMainTimeFits(notices)
 			diary.writeText(diaryText)
 			store.insidePairedAt = pairedAt
 
@@ -1149,11 +1243,24 @@ class UfgScreensTest
 			assertEquals(app.getString(R.string.ufg_notice_not_yet),
 				sheet.findViewById<TextView>(R.id.ufg_notices_title).text.toString())
 			assertEquals(4, sheet.findViewById<LinearLayout>(R.id.ufg_notices_list).childCount)
+
+			// It scrolls, so that nothing in it is out of reach at the largest
+			// text or on a phone on its side (0.4.0, part B)
+			val title = sheet.findViewById<View>(R.id.ufg_notices_title)
+
+			assertTrue(generateSequence(title.parent) { it.parent }.any { it is NestedScrollView })
 			sheet.dismiss()
 			store.clearNoticesPutAway()
 			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-locked-top-$mode",
 				end = "code-locked-end-$mode")
 			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-locked-$mode")
+
+			// About's "Show the guide again" is unavailable beforehand, its
+			// line saying why (0.4.0, part B)
+			val about = open(UfgAboutActivity::class.java)
+
+			assertEquals(false, about.findViewById<View>(R.id.ufg_about_guide).isEnabled)
+			assertEquals(View.VISIBLE, about.findViewById<View>(R.id.ufg_about_guide_locked).visibility)
 			store.window = StayUpWindow()
 			allow(true)
 
@@ -1178,11 +1285,20 @@ class UfgScreensTest
 			snap(ring(StayUpGate.INSIDE), "ring-200-top-$mode", end = "ring-200-end-$mode")
 			StayUp.ringingSince = 0
 			snap(main(), "main-200-top-$mode", end = "main-200-end-$mode")
+			assertMainTimeFits(main())
 			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-200-top-$mode",
 				end = "alarm-200-end-$mode")
 			snap(open(StayUpDiaryActivity::class.java), "diary-200-top-$mode", end = "diary-200-end-$mode")
 			snap(guide(1), "firstrun-1-200-top-$mode", end = "firstrun-1-200-end-$mode")
 			snap(guide(4), "firstrun-4-200-top-$mode", end = "firstrun-4-200-end-$mode")
+
+			// There the time comes down to the pull's level: it and its row
+			// mark end 8 dp clear of the pull
+			val large = guide(4)
+
+			assertDoorTimeFits(large, R.id.ufg_guide_time_row, R.id.ufg_guide_time_text, R.id.ufg_guide_ampm,
+				clearOfPull = true)
+			assertMarkClearOfPull(large, R.id.ufg_guide_time_mark)
 			morningList(coded.take(1))
 			snap(open(UfgMorningActivity::class.java), "morning-200-top-$mode", end = "morning-200-end-$mode")
 			store.settleMorning(force = true)

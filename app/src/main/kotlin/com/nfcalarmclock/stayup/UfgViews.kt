@@ -22,6 +22,9 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.widget.NestedScrollView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import androidx.core.content.res.ResourcesCompat
 import com.nfcalarmclock.R
 import java.util.Date
@@ -83,6 +86,10 @@ class UfgRulerView @JvmOverloads constructor(
 		startLabel = ufgTime(context, openedAt)
 		endLabel = ufgTime(context, deadline)
 		nowLabel = context.getString(R.string.ufg_ruler_now, ufgTime(context, minute))
+
+		// What the ruler shows, in words for a screen reader (0.4.0, part B)
+		contentDescription = context.getString(if (late) R.string.ufg_ruler_spoken_late else R.string.ufg_ruler_spoken,
+			startLabel, ufgTime(context, minute), endLabel)
 		invalidate()
 	}
 
@@ -345,6 +352,30 @@ fun showNotTodayDialog(
 {
 	return showSentenceDialog(activity, title, lead, after, R.string.ufg_not_today_sentence,
 		R.string.ufg_not_today_confirm, onConfirmed, typed = typed)
+}
+
+/**
+ * A sheet in front of the page (0.4.0): the raised tone, square, risen
+ * whole. Its content scrolls inside it where it is taller than the screen
+ * (a phone turned on its side, text at its largest; part B), and stands as
+ * drawn where it fits. The raised ground and its lit top edge stay put.
+ *
+ * @return The sheet, and the layout's own root inside it.
+ */
+fun ufgSheet(activity: Activity, layout: Int): Pair<BottomSheetDialog, View>
+{
+	val sheet = BottomSheetDialog(activity)
+	val scroll = NestedScrollView(activity).apply {
+		overScrollMode = View.OVER_SCROLL_NEVER
+		background = UfgRaisedDrawable(activity)
+	}
+	val view = activity.layoutInflater.inflate(layout, scroll, false)
+
+	scroll.addView(view)
+	sheet.setContentView(scroll)
+	sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+	sheet.behavior.skipCollapsed = true
+	return sheet to view
 }
 
 /**

@@ -262,8 +262,6 @@ class UfgMorningActivity
 		// title, and the title stands higher above the ground line
 		if (ufgLargeText(this))
 		{
-			val density = resources.displayMetrics.density
-
 			findViewById<UfgRoomLayout>(R.id.ufg_morning_room).isLarge = true
 			findViewById<View>(R.id.ufg_morning_doorway).visibility = View.GONE
 			findViewById<View>(R.id.ufg_morning_yard).layoutParams.height =
@@ -273,13 +271,9 @@ class UfgMorningActivity
 				(layoutParams as ViewGroup.MarginLayoutParams).marginEnd = 0
 			}
 
-			// "morning" cannot break, and at twice 56 it is wider than the
-			// column. Where the phone already scales large text less, its own
-			// size stands
-			findViewById<TextView>(R.id.ufg_morning_title).apply {
-				setTextSize(TypedValue.COMPLEX_UNIT_PX, minOf(textSize, TITLE_LARGE * density))
-			}
 		}
+
+		fitTitle(findViewById(R.id.ufg_morning_title))
 
 		part = UfgMorningPart(this, findViewById(R.id.ufg_morning_root),
 			scan = { intent ->
@@ -302,6 +296,35 @@ class UfgMorningActivity
 	{
 		super.onResume()
 		refresh()
+	}
+
+	/**
+	 * "This morning" at the largest size, up to its own, at which its longest
+	 * word fits the width it has: "morning" cannot break, and at twice 56 it
+	 * is wider than a phone's column (0.4.0, part B: fitted to the width, not
+	 * capped at a size, so that it holds on any column). Where the phone
+	 * already scales large text less, its own size stands.
+	 */
+	private fun fitTitle(title: TextView)
+	{
+		val own = title.textSize
+
+		title.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+			if ((right - left) != (oldRight - oldLeft))
+			{
+				// Not from inside the layout pass that reported it
+				title.post { title.setTextSize(TypedValue.COMPLEX_UNIT_PX, UfgMainLogic.fitSize(own,
+					title.width - title.totalPaddingLeft - title.totalPaddingRight) { size ->
+						title.paint.let {
+							val keep = it.textSize
+							it.textSize = size
+							val widest = title.text.split(' ').maxOf { word -> it.measureText(word) }
+							it.textSize = keep
+							widest
+						}
+					}) }
+			}
+		}
 	}
 
 	override fun onPause()
@@ -327,22 +350,20 @@ class UfgMorningActivity
 			return
 		}
 
-		// "Later" alone stands in the middle; beside "Done" it keeps to the start
+		// "Later" alone stands in the middle; beside "Done" it keeps to the
+		// start, its words on the margin and its tap area not past it, clear
+		// of the side gesture area (0.4.0, part B)
 		val done = findViewById<View>(R.id.ufg_morning_done).visibility == View.VISIBLE
 
 		findViewById<TextView>(R.id.ufg_morning_later).apply {
 			gravity = android.view.Gravity.CENTER_VERTICAL or
 				(if (done) android.view.Gravity.START else android.view.Gravity.CENTER_HORIZONTAL)
-			(layoutParams as ViewGroup.MarginLayoutParams).marginStart =
-				if (done) -resources.getDimensionPixelSize(R.dimen.ufg_s12) else 0
+			setPaddingRelative(if (done) 0 else paddingEnd, paddingTop, paddingEnd, paddingBottom)
 		}
 	}
 
 	companion object
 	{
-		/** "This morning" at the largest text: 104 where the doubling would make it 112. */
-		private const val TITLE_LARGE = 104f
-
 		fun intent(context: Context): Intent
 		{
 			return Intent(context, UfgMorningActivity::class.java)

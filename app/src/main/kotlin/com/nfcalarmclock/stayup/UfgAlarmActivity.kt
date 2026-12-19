@@ -4,6 +4,7 @@
  */
 package com.nfcalarmclock.stayup
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
@@ -222,7 +223,9 @@ class UfgAlarmActivity
 			door = door,
 			besideDoor = back,
 			withKeyboard = true,
-			barInFront = { findViewById<View>(R.id.ufg_alarm_locked).visibility == View.VISIBLE })
+			barInFront = { findViewById<View>(R.id.ufg_alarm_locked).visibility == View.VISIBLE },
+			// The days' reach depends on the side gesture areas
+			onInsets = { show() })
 	}
 
 	/**
@@ -256,14 +259,25 @@ class UfgAlarmActivity
 		// the alarm afresh
 		findViewById<View>(R.id.ufg_alarm_time).setOnClickListener { pickTime(alarm) }
 		findViewById<View>(R.id.ufg_alarm_sound_row).setOnClickListener { pickSound(alarm) }
-		// The switch and its whole row turn vibration on and off
-		val vibrate = View.OnClickListener {
-			alarm.shouldVibrate = !alarm.shouldVibrate
-			show()
+		// The whole row turns vibration on and off: one target, which a
+		// screen reader reads as a switch with its state (0.4.0, part B)
+		findViewById<View>(R.id.ufg_alarm_vibrate_row).apply {
+			setOnClickListener {
+				alarm.shouldVibrate = !alarm.shouldVibrate
+				show()
+			}
+			androidx.core.view.ViewCompat.setAccessibilityDelegate(this, object : androidx.core.view.AccessibilityDelegateCompat()
+			{
+				override fun onInitializeAccessibilityNodeInfo(host: View,
+					info: androidx.core.view.accessibility.AccessibilityNodeInfoCompat)
+				{
+					super.onInitializeAccessibilityNodeInfo(host, info)
+					info.className = android.widget.Switch::class.java.name
+					info.isCheckable = true
+					info.isChecked = alarm.shouldVibrate
+				}
+			})
 		}
-
-		findViewById<View>(R.id.ufg_alarm_vibrate_row).setOnClickListener(vibrate)
-		findViewById<View>(R.id.ufg_alarm_vibrate).setOnClickListener(vibrate)
 		findViewById<View>(R.id.ufg_alarm_less).setOnClickListener {
 			minutes = StayUpLogic.clampMinutes(minutes - WINDOW_STEP)
 			show()
@@ -288,7 +302,8 @@ class UfgAlarmActivity
 	private fun show()
 	{
 		val alarm = alarm ?: return
-		val locked = isLocked(alarm)
+		val reason = lockReason(alarm, store, isNew = isNew)
+		val locked = (reason != null)
 		val ink = ufgColor(this, R.color.ufg_ink)
 		val quiet = ufgColor(this, R.color.ufg_quiet)
 		val (time, ampm) = ufgTimeParts(this, alarm.hour, alarm.minute)
@@ -349,7 +364,13 @@ class UfgAlarmActivity
 		findViewById<View>(R.id.ufg_alarm_more).isEnabled =
 			!locked && (StayUpLogic.clampMinutes(minutes + WINDOW_STEP) != minutes)
 
-		findViewById<View>(R.id.ufg_alarm_locked).visibility = if (locked) View.VISIBLE else View.GONE
+		// What stops it, by the codes paired, as the guide says it (0.4.0, part B)
+		findViewById<TextView>(R.id.ufg_alarm_note).setText(stopNote(store.config))
+
+		findViewById<TextView>(R.id.ufg_alarm_locked).apply {
+			reason?.let { setText(it) }
+			visibility = if (locked) View.VISIBLE else View.GONE
+		}
 		findViewById<View>(R.id.ufg_alarm_save).isEnabled = !locked
 		findViewById<View>(R.id.ufg_alarm_delete).apply {
 			isEnabled = !locked
@@ -395,9 +416,11 @@ class UfgAlarmActivity
 		{
 			soundPicker.launch(intent)
 		}
-		catch (e: Exception)
+		catch (e: ActivityNotFoundException)
 		{
+			// Said in view, not only in the log (0.4.0, part B)
 			NacLog.w("Up for Good: this phone has no ringtone picker: $e")
+			Toast.makeText(this, R.string.ufg_alarm_no_sound_picker, Toast.LENGTH_LONG).show()
 		}
 	}
 
@@ -546,10 +569,12 @@ class UfgAlarmActivity
 			return null
 		}
 
-		if (isLocked(live))
+		val reason = lockReason(live, store, isNew = isNew)
+
+		if (reason != null)
 		{
 			alarm.isActive = live.isActive
-			Toast.makeText(this, R.string.ufg_alarm_ringing, Toast.LENGTH_LONG).show()
+			Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
 			show()
 			return null
 		}
@@ -657,9 +682,16 @@ class UfgAlarmActivity
 
 		/**
 		 * The seven days, each a round key drawn 40 in an area of 48, in one row
-		 * from the week's first day; at the largest text, 56 in 64, in as many rows
-		 * as the column needs. An alarm's page and the first-run guide's fourth
-		 * step (0.4.0) draw them alike.
+		 * from the week's first day, reaching 12 dp past the column's margin on
+		 * each side; at the largest text, 56 in 64, in as many rows as the
+		 * column and that reach hold (four, as drawn). An alarm's page and the first-run guide's fourth step
+		 * (0.4.0) draw them alike.
+		 *
+		 * 0.4.0, part B: a day pressed is changed in place, so that it keeps
+		 * the keyboard's and the screen reader's focus; the row reaches past
+		 * the margin only as far as a side gesture area leaves clear (APPS.md,
+		 * item 29), and where seven keys of 48 then no longer fit, the days
+		 * take two rows, as at the largest text.
 		 *
 		 * @param toggle A day was tapped.
 		 */
@@ -670,19 +702,42 @@ class UfgAlarmActivity
 			val area = resources.getDimensionPixelSize(if (large) R.dimen.ufg_day_area_large else R.dimen.ufg_day_area)
 			val gap = if (large) resources.getDimensionPixelSize(R.dimen.ufg_s8) else 0
 			val names = java.text.DateFormatSymbols.getInstance().weekdays
-			val perRow = if (large) daysPerRow(resources, area, gap) else days.size
+			val (before, after) = dayReach(holder)
+			val perRow = daysPerRow(holder, area, gap, before + after)
+			val shape = listOf(perRow, area, before, after)
+
+			// Set again, so that margins at the start and end are resolved anew
+			holder.layoutParams = (holder.layoutParams as ViewGroup.MarginLayoutParams).apply {
+				marginStart = -before
+				marginEnd = -after
+			}
+
+			if (holder.getTag(R.id.ufg_tag_days) != shape)
+			{
+				buildDays(holder, days, area, gap, perRow)
+				holder.setTag(R.id.ufg_tag_days, shape)
+			}
+
+			for (day in days)
+			{
+				val key = holder.findViewWithTag<TextView>(day) ?: continue
+
+				// Two letters, as drawn: the whole name is read out
+				key.text = UfgAlarms.shortName(day).take(2)
+				key.isSelected = chosen.contains(day)
+				key.isEnabled = !locked
+				key.contentDescription = names[SUNDAY_FIRST.indexOf(day) + 1]
+				key.setOnClickListener { toggle(day) }
+			}
+		}
+
+		/** The day keys, laid out afresh: each tagged with its day. */
+		private fun buildDays(holder: LinearLayout, days: List<Day>, area: Int, gap: Int, perRow: Int)
+		{
 			val inflater = android.view.LayoutInflater.from(holder.context)
 			var row: LinearLayout? = null
 
 			holder.removeAllViews()
-
-			if (large)
-			{
-				(holder.layoutParams as ViewGroup.MarginLayoutParams).apply {
-					marginStart = 0
-					marginEnd = 0
-				}
-			}
 
 			days.forEachIndexed { i, day ->
 				if (i % perRow == 0)
@@ -696,25 +751,45 @@ class UfgAlarmActivity
 				key.layoutParams = LinearLayout.LayoutParams(area, area).apply {
 					marginStart = if (i % perRow == 0) 0 else gap
 				}
-
-				// Two letters, as drawn: the whole name is read out
-				key.text = UfgAlarms.shortName(day).take(2)
-				key.isSelected = chosen.contains(day)
-				key.isEnabled = !locked
-				key.contentDescription = names[SUNDAY_FIRST.indexOf(day) + 1]
-				key.setOnClickListener { toggle(day) }
+				key.tag = day
 				row?.addView(key)
 			}
 		}
 
-		/** How many days stand in a row at the largest text: as many as the column holds. */
-		private fun daysPerRow(resources: android.content.res.Resources, area: Int, gap: Int): Int
+		/**
+		 * How far the days may reach past the column's margin at its start and
+		 * at its end: 12 dp, or less where a side gesture area comes nearer.
+		 * The column's side padding already keeps clear of the gesture area.
+		 */
+		private fun dayReach(holder: View): Pair<Int, Int>
 		{
-			val column = resources.getDimensionPixelSize(R.dimen.ufg_column_max)
-				.coerceAtMost((resources.configuration.screenWidthDp * resources.displayMetrics.density).toInt()) -
-				2 * resources.getDimensionPixelSize(R.dimen.ufg_margin)
+			val most = holder.resources.getDimensionPixelSize(R.dimen.ufg_s12)
+			val column = columnOf(holder) ?: return most to most
+			val gestures = ufgGestureSides(holder)
 
-			return ((column + gap) / (area + gap)).coerceIn(1, 7)
+			return (column.paddingStart - gestures.left).coerceIn(0, most) to
+				(column.paddingEnd - gestures.right).coerceIn(0, most)
+		}
+
+		/**
+		 * The column the days stand in. Where they stand in a group of their
+		 * own (the guide's), that group's own reach and padding cancel out.
+		 */
+		private fun columnOf(holder: View): View? =
+			generateSequence(holder.parent as? View) { it.parent as? View }.firstOrNull { it is UfgColumnLayout }
+
+		/** How many days stand in a row: as many as the column holds, with the reach past its margin. */
+		private fun daysPerRow(holder: View, area: Int, gap: Int, reach: Int): Int
+		{
+			val resources = holder.resources
+			val margin = resources.getDimensionPixelSize(R.dimen.ufg_margin)
+			val column = columnOf(holder)
+			val sides = if (column == null) 2 * margin else column.paddingStart + column.paddingEnd
+			val screen = (resources.configuration.screenWidthDp * resources.displayMetrics.density).toInt()
+			val width = (resources.getDimensionPixelSize(R.dimen.ufg_column_max) + sides - 2 * margin)
+				.coerceAtMost(screen) - sides + reach
+
+			return ((width + gap) / (area + gap)).coerceIn(1, 7)
 		}
 
 		/**
@@ -723,11 +798,39 @@ class UfgAlarmActivity
 		 *
 		 * @param isNew An alarm not saved yet, which nothing can be ringing for.
 		 */
-		fun isLocked(alarm: NacAlarm, store: StayUpStore, isNew: Boolean = false): Boolean
+		fun isLocked(alarm: NacAlarm, store: StayUpStore, isNew: Boolean = false): Boolean =
+			lockReason(alarm, store, isNew) != null
+
+		/**
+		 * Why an alarm is left alone now, in words, or null if it is not
+		 * (0.4.0, part B): this alarm rings or has its window open, or another
+		 * alarm rings. The same test as [isLocked].
+		 */
+		fun lockReason(alarm: NacAlarm, store: StayUpStore, isNew: Boolean = false): Int?
 		{
-			return alarm.isActive
-				|| (!isNew && StayUp.isRinging)
-				|| (store.window.isOpen && (store.window.alarmId == alarm.id) && !isNew)
+			val window = store.window
+
+			return when
+			{
+				alarm.isActive -> R.string.ufg_alarm_ringing
+				isNew -> null
+				window.isOpen && (window.alarmId == alarm.id) -> R.string.ufg_alarm_ringing
+				StayUp.isRinging && (StayUp.ringingAlarmId == alarm.id) -> R.string.ufg_alarm_ringing
+				StayUp.isRinging -> R.string.ufg_alarm_other_ringing
+				else -> null
+			}
+		}
+
+		/**
+		 * What stops an alarm, by the codes paired and the engine's own rule
+		 * (UfgMainLogic.guideStop): an alarm's page and the guide's fourth
+		 * step say it alike (0.4.0, part B).
+		 */
+		fun stopNote(config: StayUpConfig): Int = when (UfgMainLogic.guideStop(config))
+		{
+			UfgGuideStop.INSIDE_CODE -> R.string.ufg_alarm_note
+			UfgGuideStop.SENTENCE -> R.string.ufg_guide_alarm_typed
+			UfgGuideStop.NO_OUTSIDE -> R.string.ufg_ring_note_no_outside
 		}
 
 		/**

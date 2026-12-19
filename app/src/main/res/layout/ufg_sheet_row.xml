@@ -27,7 +27,7 @@
 			android:importantForAccessibility="no"
 			app:ufgPaneFill="paper">
 			<ImageView android:id="@+id/ufg_sheet_qr" android:layout_width="72dp" android:layout_height="72dp"
-				android:scaleType="fitXY" android:importantForAccessibility="no" />
+				android:scaleType="fitXY" android:contentDescription="@string/ufg_code_picture" />
 			<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_sheet_name"
 				android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s4"
 				android:gravity="center" android:letterSpacing="0" android:textColor="@color/ufg_paper_ink"

@@ -5,6 +5,23 @@
 		<!-- The time's line height, as the design sets it (DESIGN.md, section 4): the
 		     row is that tall, and the figures stand in it as they would on the page -->
 		<attr name="ufgLineHeight" format="dimension" />
+		<!-- Where AM or PM stands when the two do not fit side by side: on a line of
+		     its own under the time (the ringing door), or always beside it with the time
+		     set smaller until both fit, or beside it except at the largest text -->
+		<attr name="ufgAmpm" format="enum">
+			<enum name="stack" value="0" />
+			<enum name="beside" value="1" />
+			<enum name="besideAtNormalText" value="2" />
+		</attr>
+		<!-- The row stands on a door level with its pull: it keeps 8 dp clear of it -->
+		<attr name="ufgClearOfPull" format="boolean" />
+	</declare-styleable>
+	<declare-styleable name="UfgDoorView">
+		<!-- Where the pull's top stands below the leaf's top, as drawn (below the status
+		     bar where the door runs off the top); unset, a share of the leaf's height -->
+		<attr name="ufgPullTop" format="dimension" />
+		<!-- The same at the largest text, where the door is drawn otherwise -->
+		<attr name="ufgPullTopLarge" format="dimension" />
 	</declare-styleable>
 	<declare-styleable name="UfgRoomLayout">
 		<!-- The kind of room (DESIGN.md, section 2): with a door, with none (lit from a

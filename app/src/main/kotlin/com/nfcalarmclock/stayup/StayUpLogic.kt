@@ -393,6 +393,14 @@ object StayUpLogic
 	}
 
 	/**
+	 * The window's screen says the alarm "rang" again, not "rings", once the
+	 * time it was set for this window has come (0.4.0, part B). What is shown
+	 * only: the engine's times are not touched.
+	 */
+	fun hasRungAgain(window: StayUpWindow, kept: StayUpSecondRing?, now: Long): Boolean =
+		secondRingFor(window, kept)?.let { now >= it } ?: false
+
+	/**
 	 * The time the nudge says the alarm rings again (0.4.0): the nudge is only
 	 * ever set together with that ring, so the time is known also after a
 	 * restart. Null when setting the ring was refused for this window.

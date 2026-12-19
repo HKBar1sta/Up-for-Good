@@ -89,11 +89,11 @@
 			android:paddingBottom="@dimen/ufg_s24">
 			<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_morning_later"
 				android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-				android:layout_marginStart="-12dp" android:gravity="center_vertical|start"
+				android:paddingStart="0dp" android:gravity="center_vertical|start"
 				android:text="@string/ufg_morning_later" />
 			<TextView style="@style/Ufg.T.MainKey" android:id="@+id/ufg_morning_done"
 				android:layout_width="wrap_content" android:layout_height="wrap_content"
-				android:minWidth="112dp" android:text="@string/ufg_morning_done" android:visibility="gone" />
+				android:minWidth="144dp" android:text="@string/ufg_morning_done" android:visibility="gone" />
 		</com.nfcalarmclock.stayup.UfgColumnLayout>
 	</FrameLayout>
 </FrameLayout>

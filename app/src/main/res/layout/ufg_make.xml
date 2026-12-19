@@ -34,22 +34,26 @@
 				android:layout_marginTop="@dimen/ufg_s8" android:accessibilityHeading="true"
 				tools:ignore="UnusedAttribute" tools:text="Make an inside code" />
 
+			<!-- The title's line, and the sheet's two lines of 16, stand taller on the phone than
+			     drawn (a single line keeps its font's own height): the drawn 16 above the sheet, its
+			     12 under its lines and the 16 above the pane are 12, 8 and 12 here, so that the
+			     page stands as drawn and its pane ends clear of the keys -->
 			<com.nfcalarmclock.stayup.UfgPaneLayout
 				android:id="@+id/ufg_make_sheet"
 				android:layout_width="@dimen/ufg_sheet_large"
 				android:layout_height="wrap_content"
 				android:layout_gravity="center_horizontal"
-				android:layout_marginTop="@dimen/ufg_s16"
+				android:layout_marginTop="@dimen/ufg_s12"
 				android:gravity="center_horizontal"
 				android:paddingStart="@dimen/ufg_s16"
 				android:paddingEnd="@dimen/ufg_s16"
 				android:paddingTop="@dimen/ufg_s16"
-				android:paddingBottom="@dimen/ufg_s12"
+				android:paddingBottom="@dimen/ufg_s8"
 				android:importantForAccessibility="no"
 				app:ufgPaneFill="paper">
 				<ImageView android:id="@+id/ufg_make_qr" android:layout_width="@dimen/ufg_sheet_qr_large"
 					android:layout_height="@dimen/ufg_sheet_qr_large" android:scaleType="fitXY"
-					android:importantForAccessibility="no" />
+					android:contentDescription="@string/ufg_code_picture" />
 				<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_make_sheet_subtitle"
 					android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s8"
 					android:gravity="center" android:textSize="13sp" android:letterSpacing="0"
@@ -63,7 +67,7 @@
 				android:layout_marginTop="@dimen/ufg_s16" android:visibility="gone"
 				android:accessibilityLiveRegion="polite" />
 
-			<com.nfcalarmclock.stayup.UfgPaneLayout style="@style/Ufg.Pane" android:layout_marginTop="@dimen/ufg_s16">
+			<com.nfcalarmclock.stayup.UfgPaneLayout style="@style/Ufg.Pane" android:layout_marginTop="@dimen/ufg_s12">
 				<TextView style="@style/Ufg.T.Label" android:text="@string/ufg_make_subtitle"
 					android:labelFor="@+id/ufg_make_subtitle" />
 				<EditText style="@style/Ufg.T.Field" android:id="@+id/ufg_make_subtitle"
@@ -95,7 +99,7 @@
 				android:layout_marginTop="@dimen/ufg_s12" android:textColor="@color/ufg_unlit"
 				android:breakStrategy="balanced" android:text="@string/ufg_make_note" tools:ignore="UnusedAttribute" />
 			<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_make_new"
-				android:layout_marginTop="@dimen/ufg_s4" android:layout_marginStart="-12dp"
+				android:layout_marginTop="@dimen/ufg_s4" android:paddingStart="0dp"
 				android:text="@string/ufg_make_new" />
 		</com.nfcalarmclock.stayup.UfgColumnLayout>
 	</ScrollView>

@@ -133,8 +133,10 @@ class UfgGuideActivity
 
 		onBackPressedDispatcher.addCallback(this, stepBack)
 
+		// The days' reach depends on the side gesture areas
 		ufgDoorScreen(findViewById(R.id.ufg_guide_root), findViewById(R.id.ufg_guide_scroll),
-			findViewById(R.id.ufg_guide_room), findViewById(R.id.ufg_guide_column), findViewById(R.id.ufg_guide_bar))
+			findViewById(R.id.ufg_guide_room), findViewById(R.id.ufg_guide_column), findViewById(R.id.ufg_guide_bar),
+			onInsets = { show() })
 		setUp()
 
 		// A time picker that was open when the screen was made again has lost
@@ -172,7 +174,7 @@ class UfgGuideActivity
 			Triple(R.id.ufg_guide_sheet_out, R.string.ufg_code_outside, SAMPLE_OUTSIDE)))
 		{
 			findViewById<View>(sheet).apply {
-				findViewById<ImageView>(R.id.ufg_guide_sheet_qr).setImageBitmap(UfgCodes.bitmap(sample, qr))
+				findViewById<ImageView>(R.id.ufg_guide_sheet_qr).setImageBitmap(UfgCodes.bitmap(context, sample, qr))
 				findViewById<TextView>(R.id.ufg_guide_sheet_name).setText(name)
 			}
 		}
@@ -432,10 +434,23 @@ class UfgGuideActivity
 		val time = findViewById<View>(R.id.ufg_guide_time)
 
 		time.visibility = if (shown) View.VISIBLE else View.GONE
+		findViewById<View>(R.id.ufg_guide_rings_at).visibility = time.visibility
 
 		if (!shown)
 		{
 			return
+		}
+
+		findViewById<ImageView>(R.id.ufg_guide_time_mark).setImageDrawable(
+			UfgMarkDrawable(this, ufgColor(this, R.color.ufg_ink)))
+
+		// At the largest text, "Rings at" brings the time down to the pull's
+		// level in this narrow door: the time and its mark then end 8 dp
+		// clear of the pull, the time set smaller to stay on one line
+		// (set again, so that a margin at the end is resolved anew)
+		time.layoutParams = (time.layoutParams as ViewGroup.MarginLayoutParams).apply {
+			marginEnd = if (ufgLargeText(this@UfgGuideActivity))
+				findViewById<UfgDoorView>(R.id.ufg_door).pullReach.coerceAtLeast(0) else 0
 		}
 
 		val (text, ampm) = ufgTimeParts(this, hour, minute)
@@ -458,12 +473,7 @@ class UfgGuideActivity
 			return
 		}
 
-		findViewById<TextView>(R.id.ufg_guide_stops).setText(when (UfgMainLogic.guideStop(store.config))
-		{
-			UfgGuideStop.INSIDE_CODE -> R.string.ufg_alarm_note
-			UfgGuideStop.SENTENCE -> R.string.ufg_guide_alarm_typed
-			UfgGuideStop.NO_OUTSIDE -> R.string.ufg_ring_note_no_outside
-		})
+		findViewById<TextView>(R.id.ufg_guide_stops).setText(UfgAlarmActivity.stopNote(store.config))
 		findViewById<TextView>(R.id.ufg_guide_days_label).text = UfgAlarmActivity.daysInWords(this, days)
 		UfgAlarmActivity.showDays(findViewById(R.id.ufg_guide_days), days, large, locked = false) { day ->
 			if (days.contains(day)) days.remove(day) else days.add(day)

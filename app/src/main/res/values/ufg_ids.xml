@@ -5,6 +5,10 @@
 	<item name="ufg_door_leaf" type="id" />
 	<item name="ufg_door_open" type="id" />
 	<item name="ufg_tag_padding" type="id" />
+	<!-- 0.4.0, part B: the side gesture areas a column keeps its controls clear of; a day row's
+	     layout, so that a day key is changed in place -->
+	<item name="ufg_tag_gestures" type="id" />
+	<item name="ufg_tag_days" type="id" />
 	<!-- Outside: the view whose top is the ground line -->
 	<item name="ufg_ground" type="id" />
 </resources>

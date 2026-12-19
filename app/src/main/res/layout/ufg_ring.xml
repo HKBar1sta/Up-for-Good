@@ -39,7 +39,9 @@
 					android:id="@id/ufg_door"
 					android:layout_width="@dimen/ufg_door_ring_w"
 					android:layout_height="@dimen/ufg_door_ring_h"
-					android:layout_marginTop="@dimen/ufg_s8">
+					android:layout_marginTop="@dimen/ufg_s8"
+					app:ufgPullTop="164dp"
+					app:ufgPullTopLarge="196dp">
 
 					<LinearLayout
 						android:id="@id/ufg_door_leaf"
@@ -47,8 +49,12 @@
 						android:layout_height="match_parent"
 						android:orientation="vertical">
 
+						<!-- The time now is the screen's main line: one heading, read whole -->
 						<com.nfcalarmclock.stayup.UfgTimeRow
 							android:id="@+id/ufg_ring_time_row"
+							android:accessibilityHeading="true"
+							android:screenReaderFocusable="true"
+							tools:ignore="UnusedAttribute"
 							app:ufgLineHeight="88sp"
 							android:layout_width="match_parent"
 							android:layout_height="wrap_content"

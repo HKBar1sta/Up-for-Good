@@ -7,7 +7,6 @@ package com.nfcalarmclock.stayup
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -20,6 +19,7 @@ import android.print.pdf.PrintedPdfDocument
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -262,19 +262,22 @@ object UfgCodes
 	}
 
 	/**
-	 * A QR code as a picture for the screen, about so many pixels across.
+	 * A QR code as a picture for the screen, about so many pixels across, in
+	 * the code's ink on its paper (the same in both themes).
 	 */
-	fun bitmap(text: String, pixels: Int): Bitmap?
+	fun bitmap(context: Context, text: String, pixels: Int): Bitmap?
 	{
 		val matrix = matrix(text) ?: return null
 		val n = matrix.width
 		val small = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+		val ink = ContextCompat.getColor(context, R.color.ufg_code_ink)
+		val paper = ContextCompat.getColor(context, R.color.ufg_code_paper)
 
 		for (y in 0 until n)
 		{
 			for (x in 0 until n)
 			{
-				small.setPixel(x, y, if (matrix.get(x, y)) 0xFF16181D.toInt() else Color.WHITE)
+				small.setPixel(x, y, if (matrix.get(x, y)) ink else paper)
 			}
 		}
 
@@ -409,7 +412,7 @@ class UfgCodePrintAdapter(
 		// The words first, since the code has to leave room for them
 		val face = ResourcesCompat.getFont(context, R.font.ufg_sans)
 		val words = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-			color = Color.BLACK
+			color = ContextCompat.getColor(context, R.color.ufg_print_ink)
 			textSize = 15f
 			typeface = face
 			isFakeBoldText = true
@@ -435,7 +438,11 @@ class UfgCodePrintAdapter(
 		val middle = (sheetHeight - block) / 2f - marginTop
 		val top = maxOf(edge, minOf(middle, height - block))
 		val left = (width - size) / 2f
-		val ink = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL; isAntiAlias = false }
+		val ink = Paint().apply {
+			color = ContextCompat.getColor(context, R.color.ufg_print_ink)
+			style = Paint.Style.FILL
+			isAntiAlias = false
+		}
 
 		for (y in 0 until n)
 		{
@@ -470,7 +477,7 @@ class UfgCodePrintAdapter(
 		canvas.restore()
 
 		val small = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-			color = 0xFF5A5F6B.toInt()
+			color = ContextCompat.getColor(context, R.color.ufg_print_quiet)
 			textSize = 9f
 			typeface = face
 			textAlign = Paint.Align.CENTER

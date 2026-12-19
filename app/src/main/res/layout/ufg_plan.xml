@@ -45,17 +45,21 @@
 					android:layout_marginTop="@dimen/ufg_s8" android:textColor="@color/ufg_unlit"
 					android:text="@string/ufg_plan_note" />
 
+				<!-- 4, where 8 is drawn: the title's and the note's lines stand taller on the phone
+				     than drawn (a last line keeps its font's own height), and the door, with its
+				     pull, stood about 6 dp lower than drawn -->
 				<LinearLayout
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:layout_marginTop="@dimen/ufg_s8"
+					android:layout_marginTop="@dimen/ufg_s4"
 					android:orientation="horizontal"
 					android:importantForAccessibility="no">
 
 					<com.nfcalarmclock.stayup.UfgDoorView
 						android:id="@id/ufg_door"
 						android:layout_width="@dimen/ufg_door_plan_w"
-						android:layout_height="@dimen/ufg_door_plan_h">
+						android:layout_height="@dimen/ufg_door_plan_h"
+						app:ufgPullTop="64dp">
 
 						<LinearLayout
 							android:id="@id/ufg_door_leaf"

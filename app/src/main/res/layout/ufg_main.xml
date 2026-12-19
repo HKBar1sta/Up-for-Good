@@ -42,7 +42,9 @@
 					<com.nfcalarmclock.stayup.UfgDoorView
 						android:id="@id/ufg_door"
 						android:layout_width="@dimen/ufg_door_main_w"
-						android:layout_height="@dimen/ufg_door_main_h">
+						android:layout_height="@dimen/ufg_door_main_h"
+						app:ufgPullTop="64dp"
+						app:ufgPullTopLarge="68dp">
 
 						<LinearLayout
 							android:id="@id/ufg_door_leaf"
@@ -59,7 +61,9 @@
 								android:layout_height="wrap_content"
 								android:layout_marginStart="-4dp"
 								android:layout_marginTop="@dimen/ufg_s4"
-								app:ufgLineHeight="56sp">
+								app:ufgLineHeight="56sp"
+								app:ufgAmpm="beside"
+								app:ufgClearOfPull="true">
 								<TextView style="@style/Ufg.T.Door" android:id="@+id/ufg_main_time" tools:text="6:30" />
 								<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_main_ampm" tools:text="AM" />
 							</com.nfcalarmclock.stayup.UfgTimeRow>
@@ -77,7 +81,12 @@
 							android:layout_height="wrap_content"
 							android:orientation="vertical"
 							android:visibility="gone">
+							<!-- One line of 56 is drawn 56 tall; on the phone it keeps its font's own,
+							     taller height, and the title stood about 8 dp and the rows under it about
+							     17 dp lower than drawn: so the title stands 8 dp higher, and this
+							     morning's rows 16 under it where 24 is drawn (ufg_main_morning) -->
 							<TextView style="@style/Ufg.T.Door" android:text="@string/ufg_this_morning"
+								android:layout_marginTop="-8dp"
 								android:accessibilityHeading="true" tools:ignore="UnusedAttribute" />
 							<include layout="@layout/ufg_main_morning" />
 						</LinearLayout>

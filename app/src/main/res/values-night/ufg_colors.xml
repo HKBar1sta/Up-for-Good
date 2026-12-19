@@ -10,6 +10,8 @@
 	<color name="ufg_floor">#130E19</color>
 	<color name="ufg_page_hi">#18121F</color>
 	<color name="ufg_door_hi">#221A2C</color>
+	<!-- 0.4.0, part B: the splash screen's ground (sampled from main-dark as in light: #221B2D) -->
+	<color name="ufg_splash">#221A2C</color>
 	<color name="ufg_door_lo">#23304F</color>
 	<color name="ufg_edge">#4C7FB4</color>
 	<!-- The daylight -->

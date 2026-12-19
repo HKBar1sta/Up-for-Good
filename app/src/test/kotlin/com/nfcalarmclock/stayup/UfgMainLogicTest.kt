@@ -102,9 +102,56 @@ class UfgMainLogicTest
 	@Test
 	fun theMakerSwapsItsKeysOnlyOnceThisCodeIsPrinted()
 	{
-		assertTrue(UfgMakeLogic.printed("UFG:inside:K7M2", "UFG:inside:K7M2"))
-		assertFalse(UfgMakeLogic.printed("UFG:inside:K7M2", "UFG:inside:Q9X1"))
-		assertFalse(UfgMakeLogic.printed("", ""))
+		val code = "UFG:inside:K7M2"
+
+		// Sent to the print screen from this page
+		assertTrue(UfgMakeLogic.printed(code, code, printedHere = code, draftAtOpen = ""))
+
+		// Kept from before: the page opened on it
+		assertTrue(UfgMakeLogic.printed(code, code, printedHere = "", draftAtOpen = code))
+
+		// A scan of its sheet begun and given up writes the draft too, but is not a print
+		assertFalse(UfgMakeLogic.printed(code, code, printedHere = "", draftAtOpen = ""))
+		assertFalse(UfgMakeLogic.printed(code, code, printedHere = "", draftAtOpen = "UFG:inside:Q9X1"))
+
+		// Printed, then the words changed
+		assertFalse(UfgMakeLogic.printed(code, "UFG:inside:Q9X1", printedHere = code, draftAtOpen = code))
+		assertFalse(UfgMakeLogic.printed("", "", printedHere = "", draftAtOpen = ""))
+	}
+
+	@Test
+	fun theWindowSaysRangOnlyOnceTheSecondRingsTimeHasCome()
+	{
+		val window = StayUpWindow(openedAt = 1_000L, deadline = 1_000L + 20 * 60_000L, alarmId = 1)
+		val ring = window.deadline + 2 * 60_000L
+		val kept = StayUpSecondRing(1_000L, ring)
+
+		assertFalse(StayUpLogic.hasRungAgain(window, kept, ring - 1))
+		assertTrue(StayUpLogic.hasRungAgain(window, kept, ring))
+		assertTrue(StayUpLogic.hasRungAgain(window, kept, ring + 60_000L))
+
+		// Not for a ring kept for another window, a refused one, or none known
+		assertFalse(StayUpLogic.hasRungAgain(window, StayUpSecondRing(999L, ring), ring + 1))
+		assertFalse(StayUpLogic.hasRungAgain(window, StayUpSecondRing(1_000L, 0L, refused = true), ring + 1))
+		assertFalse(StayUpLogic.hasRungAgain(window, null, ring + 1))
+	}
+
+	@Test
+	fun aTitleIsFittedToTheWidthItHas()
+	{
+		// A word as wide as 4 pixels a pixel of size
+		val widest = { size: Float -> size * 4f }
+
+		assertEquals(112f, UfgMainLogic.fitSize(112f, 600) { widest(it) }, 0f)
+		assertEquals(75f, UfgMainLogic.fitSize(112f, 300) { widest(it) }, 0f)
+
+		// Never past the room, where width does not scale exactly
+		val uneven = { size: Float -> size * 4f + 3f }
+
+		assertTrue(uneven(UfgMainLogic.fitSize(112f, 300) { uneven(it) }) <= 300f)
+
+		// No width known yet: its own size
+		assertEquals(112f, UfgMainLogic.fitSize(112f, 0) { widest(it) }, 0f)
 	}
 
 	// ---------------------------------------- an alarm waiting to be deleted (0.4.0)

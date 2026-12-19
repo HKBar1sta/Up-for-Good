@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Up for Good 0.4.0: the splash screen from Android 12, with no library. Its ground is the
-     room's tone, the wall the main screen opens on (ufg_wall has its own night value, so no
-     values-night-v31 is needed); its icon is the launcher icon's door, still. GPL-3.0-or-later. -->
+     main screen's opening ground, the shut door's head (ufg_splash, part B; it has its own night
+     value, so no values-night-v31 is needed); its icon is the launcher icon's door, still.
+     GPL-3.0-or-later. -->
 <resources>
 	<style name="Theme.UpForGood.Launch">
-		<item name="android:windowSplashScreenBackground">@color/ufg_wall</item>
+		<item name="android:windowSplashScreenBackground">@color/ufg_splash</item>
 		<item name="android:windowSplashScreenAnimatedIcon">@drawable/ufg_ic_foreground</item>
 	</style>
 </resources>

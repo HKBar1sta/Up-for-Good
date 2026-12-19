@@ -65,8 +65,28 @@ class UfgPlanActivity
 		// The door shows the two lines as they are typed
 		wanted.doAfterTextChanged { showPreview() }
 		step.doAfterTextChanged { showPreview() }
+		hintOnlyWhileEmpty(wanted)
+		hintOnlyWhileEmpty(step)
 		showPreview()
 		showNextTime()
+	}
+
+	/**
+	 * A field is as tall as the taller of its text and its hint, and each hint
+	 * here takes two lines: so the hint is there only while the field is
+	 * empty, and a plan of one line has a field of one line.
+	 */
+	private fun hintOnlyWhileEmpty(field: EditText)
+	{
+		val hint = field.hint
+
+		fun show()
+		{
+			field.hint = if (field.text.isNullOrEmpty()) hint else null
+		}
+
+		field.doAfterTextChanged { show() }
+		show()
 	}
 
 	override fun onResume()
@@ -125,6 +145,11 @@ class UfgPlanActivity
 
 			else -> stepLabel.visibility = View.INVISIBLE
 		}
+
+		// The label of the preview repeats the field's; the line that says
+		// nothing shows yet is the screen reader's to read (0.4.0, part B)
+		stepLabel.importantForAccessibility = if (step.isEmpty() && wanted.isEmpty())
+			View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
 
 		findViewById<TextView>(R.id.ufg_plan_step_shown).text = step
 	}
@@ -193,10 +218,9 @@ class UfgAboutActivity
 
 		// The first-run guide again, whatever was done since; not while an
 		// alarm rings or a window is open. The guide ends on the main screen,
-		// so this page goes as it opens
+		// so this page goes as it opens. Shown unavailable beforehand
+		// (showGuideRow); still checked at the press
 		findViewById<TextView>(R.id.ufg_about_guide).apply {
-			setCompoundDrawablesRelativeWithIntrinsicBounds(null, null,
-				UfgMarkDrawable(context, ufgColor(context, R.color.ufg_ctl)), null)
 			setOnClickListener {
 				if (StayUp.isRinging || StayUpStore(context).window.isOpen)
 				{
@@ -222,6 +246,30 @@ class UfgAboutActivity
 					UfgMarkDrawable(context, ufgColor(context, R.color.ufg_ctl)), null)
 			}
 		}
+	}
+
+	override fun onResume()
+	{
+		super.onResume()
+		showGuideRow()
+	}
+
+	/**
+	 * "Show the guide again" while an alarm rings or a window is open: shown
+	 * unavailable, quiet and with no row mark, its line saying why, before it
+	 * is pressed (0.4.0, part B; APPS.md, item 22).
+	 */
+	private fun showGuideRow()
+	{
+		val locked = StayUp.isRinging || StayUpStore(this).window.isOpen
+
+		findViewById<TextView>(R.id.ufg_about_guide).apply {
+			isEnabled = !locked
+			setTextColor(ufgColor(context, if (locked) R.color.ufg_quiet else R.color.ufg_ink))
+			setCompoundDrawablesRelativeWithIntrinsicBounds(null, null,
+				if (locked) null else UfgMarkDrawable(context, ufgColor(context, R.color.ufg_ctl)), null)
+		}
+		findViewById<View>(R.id.ufg_about_guide_locked).visibility = if (locked) View.VISIBLE else View.GONE
 	}
 
 	/**

@@ -58,7 +58,8 @@
 					android:minHeight="@dimen/ufg_camera_h" android:gravity="center"
 					android:paddingStart="@dimen/ufg_s16" android:paddingEnd="@dimen/ufg_s16"
 					android:paddingTop="@dimen/ufg_s20" android:paddingBottom="@dimen/ufg_s20"
-					android:visibility="gone" android:focusable="true" app:ufgPaneFill="dense">
+					android:visibility="gone" android:focusable="true" app:ufgPaneFill="dense"
+					android:accessibilityHeading="true" tools:ignore="UnusedAttribute">
 					<com.nfcalarmclock.stayup.UfgKnobView android:id="@+id/ufg_scan_knob"
 						android:layout_width="@dimen/ufg_knob_large" android:layout_height="@dimen/ufg_knob_large"
 						android:layout_marginBottom="@dimen/ufg_s12" />
@@ -86,7 +87,8 @@
 				android:orientation="horizontal">
 				<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_scan_type"
 					android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-					android:layout_marginEnd="@dimen/ufg_s8" android:visibility="gone" />
+					android:layout_marginEnd="@dimen/ufg_s8" android:textColor="@color/ufg_control_text_unlit"
+					android:visibility="gone" />
 				<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_scan_cancel"
 					android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
 					android:text="@string/ufg_scan_cancel" />

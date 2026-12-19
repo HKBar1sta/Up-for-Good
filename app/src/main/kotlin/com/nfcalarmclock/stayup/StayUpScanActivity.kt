@@ -18,7 +18,9 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.EditText
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.zxing.ResultPoint
@@ -58,8 +60,23 @@ class StayUpScanActivity
 	/** Look again whether typing may stand in for the code yet. */
 	private val typingLater = Runnable { showNoCamera() }
 
+	/**
+	 * What the screen shows that a turn of the phone must keep (0.4.0, the
+	 * scanner no longer held upright): Android's question about the camera
+	 * still open, the answer after trying a code, a code that was not the one
+	 * asked for, and a typing prompt with its words and what was typed.
+	 */
+	private var asking = false
+	private var answer = 0
+	private var answerPlace: String? = null
+	private var wrong = 0
+	private var prompt: AlertDialog? = null
+	private var promptWords = ""
+
 	private val permissionLauncher =
 		registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+			asking = false
+
 			if (granted)
 			{
 				startScanning()
@@ -128,13 +145,9 @@ class StayUpScanActivity
 				type.isEnabled = allowed
 				type.visibility = View.VISIBLE
 				type.setOnClickListener {
-					if (StayUpLogic.typingAllowed(StayUp.ringingSince, android.os.SystemClock.elapsedRealtime(),
-							store.typingWaitMinutes))
+					if (typingAllowedNow())
 					{
-						showWordsDialog(this, R.string.ufg_type_title, R.string.ufg_type_lead,
-							R.string.ufg_type_after, R.string.ufg_ring_stop_confirm) {
-							finishWith(Intent().putExtra(EXTRA_TYPED, true))
-						}
+						showWordsPrompt(StayUpLogic.freshWords(), typed = "")
 					}
 					else
 					{
@@ -159,12 +172,7 @@ class StayUpScanActivity
 				type.setText(R.string.ufg_scan_type)
 				type.isEnabled = true
 				type.visibility = View.VISIBLE
-				type.setOnClickListener {
-					showNotTodayDialog(this, R.string.ufg_scan_type, R.string.ufg_scan_type_lead,
-						R.string.ufg_scan_type_after) {
-						finishWith(Intent().putExtra(EXTRA_TYPED, true))
-					}
-				}
+				type.setOnClickListener { showSentencePrompt(typed = "") }
 			}
 
 			// Pairing or trying a code out: nothing is typed in a code's place
@@ -176,6 +184,52 @@ class StayUpScanActivity
 		}
 
 		setBackWidth(narrow = (type.visibility == View.VISIBLE))
+	}
+
+	/** Typing may stand in for the inside code: the alarm has rung for the wait set. */
+	private fun typingAllowedNow(): Boolean = StayUpLogic.typingAllowed(StayUp.ringingSince,
+		android.os.SystemClock.elapsedRealtime(), store.typingWaitMinutes)
+
+	/** The five words in place of the inside code; kept, with what was typed, over a turn. */
+	private fun showWordsPrompt(words: String, typed: String)
+	{
+		promptWords = words
+		prompt = showWordsDialog(this, R.string.ufg_type_title, R.string.ufg_type_lead,
+			R.string.ufg_type_after, R.string.ufg_ring_stop_confirm, words = words, typed = typed) {
+			finishWith(Intent().putExtra(EXTRA_TYPED, true))
+		}
+	}
+
+	/** The sentence in place of the outside code; kept, with what was typed, over a turn. */
+	private fun showSentencePrompt(typed: String)
+	{
+		promptWords = ""
+		prompt = showNotTodayDialog(this, R.string.ufg_scan_type, R.string.ufg_scan_type_lead,
+			R.string.ufg_scan_type_after, typed = typed) {
+			finishWith(Intent().putExtra(EXTRA_TYPED, true))
+		}
+	}
+
+	/**
+	 * After a turn of the phone, the typing prompt that was open, with the
+	 * same words and what was typed: only where typing is still offered, as
+	 * its key would offer it now.
+	 */
+	private fun reopenPrompt(state: Bundle)
+	{
+		if (!state.getBoolean(STATE_PROMPT))
+		{
+			return
+		}
+
+		val typed = state.getString(STATE_PROMPT_TYPED) ?: ""
+		val words = state.getString(STATE_PROMPT_WORDS) ?: ""
+
+		when
+		{
+			(mode == MODE_INSIDE) && words.isNotEmpty() && typingAllowedNow() -> showWordsPrompt(words, typed)
+			mode == MODE_OUTSIDE -> showSentencePrompt(typed)
+		}
 	}
 
 	/** The phone's own settings page for this app, where the camera is allowed. */
@@ -252,6 +306,8 @@ class StayUpScanActivity
 	/** Back to the camera: the pane goes, the line at the top is the scanning line. */
 	private fun showCamera()
 	{
+		answer = 0
+		answerPlace = null
 		message.visibility = View.VISIBLE
 		message.setText(hintFor(mode))
 		findViewById<View>(R.id.ufg_scan_answer).visibility = View.GONE
@@ -272,6 +328,7 @@ class StayUpScanActivity
 	/** A code that is not the one asked for: said in front, under the camera, until the next. */
 	private fun showWrong(words: Int)
 	{
+		wrong = words
 		findViewById<TextView>(R.id.ufg_scan_wrong).apply {
 			setText(words)
 			visibility = View.VISIBLE
@@ -319,9 +376,8 @@ class StayUpScanActivity
 		setContentView(R.layout.ufg_scan)
 		ufgSidePage(findViewById(R.id.ufg_scan_root), findViewById(R.id.ufg_scan_column))
 
-		// On a low window (a phone on its side at 600 dp and wider, where the
-		// lock to upright does not hold) the camera's square and its answers
-		// shrink, so the keys under them stay within reach
+		// On a low window (a phone turned on its side) the camera's square and
+		// its answers shrink, so the keys under them stay within reach
 		val heightDp = resources.configuration.screenHeightDp
 
 		if (heightDp in 1 until TALL_ENOUGH_DP)
@@ -368,14 +424,39 @@ class StayUpScanActivity
 
 		findViewById<View>(R.id.ufg_scan_cancel).setOnClickListener { finish() }
 
-		if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-			== PackageManager.PERMISSION_GRANTED)
+		// Made again after a turn of the phone: as it was, without asking
+		// again or starting the camera where it was stopped
+		val state = savedInstanceState
+		val shownAnswer = state?.getInt(STATE_ANSWER) ?: 0
+
+		noCamera = state?.getInt(STATE_NO_CAMERA) ?: NO_CAMERA_NONE
+
+		when
 		{
-			startScanning()
-		}
-		else
-		{
-			permissionLauncher.launch(Manifest.permission.CAMERA)
+			shownAnswer != 0 -> showTestAnswer(shownAnswer, state?.getString(STATE_ANSWER_PLACE))
+
+			// Back with the camera allowed meanwhile: onResume starts it
+			noCamera != NO_CAMERA_NONE ->
+			{
+				showNoCamera()
+				state?.let { reopenPrompt(it) }
+			}
+
+			// Android's question is still open: its answer comes to this screen
+			state?.getBoolean(STATE_ASKING) == true -> asking = true
+
+			ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+				== PackageManager.PERMISSION_GRANTED ->
+			{
+				startScanning()
+				state?.getInt(STATE_WRONG)?.takeIf { it != 0 }?.let { showWrong(it) }
+			}
+
+			else ->
+			{
+				asking = true
+				permissionLauncher.launch(Manifest.permission.CAMERA)
+			}
 		}
 	}
 
@@ -408,11 +489,30 @@ class StayUpScanActivity
 	{
 		super.onSaveInstanceState(outState)
 		outState.putBoolean(STATE_SETTINGS, hasSettings)
+		outState.putInt(STATE_NO_CAMERA, noCamera)
+		outState.putBoolean(STATE_ASKING, asking)
+		outState.putInt(STATE_ANSWER, answer)
+		outState.putString(STATE_ANSWER_PLACE, answerPlace)
+		outState.putInt(STATE_WRONG, if (findViewById<View>(R.id.ufg_scan_wrong).visibility == View.VISIBLE) wrong else 0)
+
+		val open = prompt?.takeIf { it.isShowing }
+
+		outState.putBoolean(STATE_PROMPT, open != null)
+
+		if (open != null)
+		{
+			outState.putString(STATE_PROMPT_WORDS, promptWords)
+			outState.putString(STATE_PROMPT_TYPED,
+				open.findViewById<EditText>(R.id.ufg_typing_field)?.text?.toString() ?: "")
+		}
 	}
 
 	override fun onDestroy()
 	{
 		findViewById<View>(R.id.ufg_scan_type)?.removeCallbacks(typingLater)
+
+		// Not left open over a screen that is gone (a turn opens it again)
+		prompt?.dismiss()
 		super.onDestroy()
 	}
 
@@ -536,6 +636,8 @@ class StayUpScanActivity
 		}
 
 		isScanning = false
+		this.answer = answer
+		answerPlace = place
 		scanner.barcodeView.stopDecoding()
 		scanner.pause()
 		scanner.visibility = View.INVISIBLE
@@ -586,6 +688,14 @@ class StayUpScanActivity
 		/** The square is never smaller than this. */
 		private const val LOW_SQUARE_MIN_DP = 200
 		private const val STATE_SETTINGS = "settings"
+		private const val STATE_NO_CAMERA = "no_camera"
+		private const val STATE_ASKING = "asking"
+		private const val STATE_ANSWER = "answer"
+		private const val STATE_ANSWER_PLACE = "answer_place"
+		private const val STATE_WRONG = "wrong"
+		private const val STATE_PROMPT = "prompt"
+		private const val STATE_PROMPT_WORDS = "prompt_words"
+		private const val STATE_PROMPT_TYPED = "prompt_typed"
 		private const val NO_CAMERA_NONE = 0
 		private const val NO_CAMERA_REFUSED = 1
 		private const val NO_CAMERA_FAILED = 2

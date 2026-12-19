@@ -76,12 +76,15 @@
 				android:text="@string/ufg_diary_set_alarm" android:visibility="gone" />
 			<LinearLayout android:id="@+id/ufg_diary_weeks" android:layout_width="match_parent"
 				android:layout_height="wrap_content" android:orientation="horizontal">
+				<!-- Out of the light, at the wall's foot: unavailable, the words stay ink in light
+				     (ufg_control_text_unlit; 0.4.0, part B) -->
 				<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_diary_earlier" android:layout_width="0dp"
 					android:layout_height="wrap_content" android:layout_weight="1"
-					android:layout_marginEnd="@dimen/ufg_s8" android:text="@string/ufg_diary_earlier" />
+					android:layout_marginEnd="@dimen/ufg_s8" android:textColor="@color/ufg_control_text_unlit"
+					android:text="@string/ufg_diary_earlier" />
 				<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_diary_later" android:layout_width="0dp"
 					android:layout_height="wrap_content" android:layout_weight="1"
-					android:text="@string/ufg_diary_later" />
+					android:textColor="@color/ufg_control_text_unlit" android:text="@string/ufg_diary_later" />
 			</LinearLayout>
 		</com.nfcalarmclock.stayup.UfgColumnLayout>
 	</ScrollView>

@@ -56,7 +56,8 @@
 					android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_habits_stays_does" />
 				<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
 					android:layout_marginTop="@dimen/ufg_s4" android:minHeight="@dimen/ufg_row"
-					android:orientation="horizontal" android:gravity="center_vertical">
+					android:orientation="horizontal" android:gravity="center_vertical"
+					android:baselineAligned="false">
 					<TextView style="@style/Ufg.T.Body" android:layout_width="0dp" android:layout_weight="1"
 						android:text="@string/ufg_habits_stays_for" />
 					<LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"

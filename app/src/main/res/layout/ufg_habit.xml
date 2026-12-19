@@ -41,6 +41,11 @@
 					android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
 					android:inputType="textCapSentences" android:imeOptions="actionDone" android:maxLines="1"
 					android:maxLength="40" android:importantForAutofill="no" />
+				<!-- 0.4.0, part B: why a name typed was not kept, beside it; the name stays in the field -->
+				<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_habit_name_refused"
+					android:layout_width="match_parent" android:layout_height="wrap_content"
+					android:layout_marginTop="@dimen/ufg_s8" android:textColor="@color/ufg_ink"
+					android:accessibilityLiveRegion="polite" android:visibility="gone" />
 				<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
 					android:layout_marginTop="@dimen/ufg_s12" android:orientation="horizontal">
 					<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_habit_up" android:layout_width="0dp"
@@ -80,7 +85,7 @@
 				android:orientation="horizontal" android:gravity="center_vertical">
 				<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_habit_remove"
 					android:layout_width="wrap_content" android:layout_height="wrap_content"
-					android:layout_marginStart="-12dp" android:gravity="center_vertical|start"
+					android:paddingStart="0dp" android:gravity="center_vertical|start"
 					android:text="@string/ufg_habit_remove" />
 				<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_habit_test" android:layout_width="0dp"
 					android:layout_height="wrap_content" android:layout_weight="1"

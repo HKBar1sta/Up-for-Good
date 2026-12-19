@@ -346,6 +346,33 @@ object UfgMainLogic
 	}
 
 	/**
+	 * The largest text size, up to [own] and never under one pixel, at which
+	 * the widest word fits [room] (0.4.0, part B: "This morning" at the
+	 * largest text). Worked out in proportion, then stepped down a pixel at a
+	 * time, as a measured width does not scale exactly.
+	 *
+	 * @param widest The widest word's width at a size, in pixels.
+	 */
+	fun fitSize(own: Float, room: Int, widest: (Float) -> Float): Float
+	{
+		val atOwn = widest(own)
+
+		if ((room <= 0) || (atOwn <= room))
+		{
+			return own
+		}
+
+		var size = kotlin.math.floor(own * room / atOwn).coerceAtLeast(1f)
+
+		while ((size > 1f) && (widest(size) > room))
+		{
+			size -= 1f
+		}
+
+		return size
+	}
+
+	/**
 	 * What the guide's fourth step says stops its alarm: what its first ring
 	 * will really ask for, by the engine's own rule.
 	 */

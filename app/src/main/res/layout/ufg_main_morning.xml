@@ -5,7 +5,7 @@
 	android:id="@+id/ufg_main_morning"
 	android:layout_width="match_parent"
 	android:layout_height="wrap_content"
-	android:layout_marginTop="@dimen/ufg_s24"
+	android:layout_marginTop="@dimen/ufg_s16"
 	android:orientation="vertical">
 	<LinearLayout android:id="@+id/ufg_morning_rows" android:layout_width="match_parent"
 		android:layout_height="wrap_content" android:orientation="vertical" />

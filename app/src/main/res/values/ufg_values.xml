@@ -17,6 +17,10 @@
 	<color name="ufg_floor">#B6ABD9</color>
 	<color name="ufg_page_hi">#B7AFD8</color>
 	<color name="ufg_door_hi">#978AC2</color>
+	<!-- 0.4.0, part B: the splash screen's ground, the main screen's opening ground: the shut
+	     door's head, which fills the top of main as it opens (sampled from main-light, mean of
+	     x 100 to 400 px, y 0 to 80 px: #988BC3) -->
+	<color name="ufg_splash">#978AC2</color>
 	<color name="ufg_door_lo">#BFC0E6</color>
 	<color name="ufg_edge">#E4E7F8</color>
 	<!-- The daylight -->
@@ -59,6 +63,17 @@
 	     edge (drawn in light only), white at 22% -->
 	<color name="ufg_camera_ground">#121016</color>
 	<color name="ufg_aim">#F1EDF7</color>
+	<!-- 0.4.0, part B: the dark edge under the aiming corners, so that they read over white paper
+	     as well as over a dark picture: the room's ink in light, the same in both themes, as the
+	     corners are -->
+	<color name="ufg_aim_edge">#1D1830</color>
+	<!-- 0.4.0, part B: a code's own colours, the same in both themes and with no night value, so
+	     that it scans in either. On the screen, the code's ink on white paper; on paper, black
+	     modules and words and a grey small line, as they were drawn before -->
+	<color name="ufg_code_ink">#16181D</color>
+	<color name="ufg_code_paper">#FFFFFF</color>
+	<color name="ufg_print_ink">#000000</color>
+	<color name="ufg_print_quiet">#5A5F6B</color>
 	<color name="ufg_pane_inner_light">#38FFFFFF</color>
 	<!-- The system bars' icons: dark on the room's and the morning's grounds in light -->
 	<bool name="ufg_room_light_bars">true</bool>
@@ -449,9 +464,10 @@
 	<string name="ufg_alarm_sound_none">No sound; it will vibrate</string>
 	<string name="ufg_alarm_sound_unreadable">The app cannot read that sound, so the alarm keeps the one it had.</string>
 	<string name="ufg_alarm_sound_pick">Sound for this alarm</string>
+	<string name="ufg_alarm_no_sound_picker">This phone has no sound picker.</string>
 	<string name="ufg_alarm_vibration">Vibration</string>
 	<string name="ufg_alarm_stay_up_for">Stay up for</string>
-	<string name="ufg_alarm_minutes">%1$d min</string>
+	<string name="ufg_alarm_minutes">%1$d&#160;min</string>
 	<string name="ufg_alarm_less">Five minutes less</string>
 	<string name="ufg_alarm_more">Five minutes more</string>
 	<string name="ufg_alarm_note">The inside code stops it. No snooze.</string>
@@ -465,6 +481,7 @@
 	<string name="ufg_alarm_not_saved">The alarm could not be saved.</string>
 	<string name="ufg_alarm_deleted">Alarm deleted.</string>
 	<string name="ufg_alarm_ringing">This alarm is ringing or its window is open, so it cannot be changed for now.</string>
+	<string name="ufg_alarm_other_ringing">An alarm is ringing, so alarms cannot be changed for now.</string>
 
 	<!-- A code -->
 	<string name="ufg_code_inside_does">Scanning it stops the alarm and opens the stay-up window.</string>
@@ -481,6 +498,7 @@
 	<string name="ufg_code_removed_inside">The inside code is removed.</string>
 	<string name="ufg_code_removed_backup">The backup outside code is removed.</string>
 	<string name="ufg_code_paired_now">Paired.</string>
+	<string name="ufg_code_picture">QR code</string>
 
 	<!-- Making a code -->
 	<string name="ufg_make_inside">Make an inside code</string>
@@ -488,7 +506,7 @@
 	<string name="ufg_make_backup">Make a backup code</string>
 	<string name="ufg_make_subtitle">Subtitle, printed under the code</string>
 	<string name="ufg_make_size">Size on paper</string>
-	<string name="ufg_make_size_cm">%1$d cm</string>
+	<string name="ufg_make_size_cm">%1$d&#160;cm</string>
 	<string name="ufg_make_reads">Any phone that scans it reads</string>
 	<string name="ufg_make_note">Scan the printed sheet once to pair it. Until then nothing changes.</string>
 	<string name="ufg_make_print">Print or save as PDF</string>
@@ -544,9 +562,12 @@
 	<string name="ufg_time_is_up">Time is up</string>
 	<string name="ufg_window_by">Scan the outside code by</string>
 	<string name="ufg_window_body_late">The alarm rings again at %1$s.</string>
+	<string name="ufg_window_body_rang">The alarm rang again at %1$s.</string>
 	<string name="ufg_window_body_late_unknown">The alarm rings again shortly.</string>
 	<string name="ufg_window_closes">The outside code closes the window.</string>
 	<string name="ufg_ruler_now">Now %1$s</string>
+	<string name="ufg_ruler_spoken">The window opened at %1$s. It is now %2$s. It closes at %3$s.</string>
+	<string name="ufg_ruler_spoken_late">The window opened at %1$s. Its time was up at %3$s. It is now %2$s.</string>
 
 	<!-- Morning plan -->
 	<string name="ufg_plan_when">When the alarm rings</string>
@@ -677,15 +698,15 @@
 	<string name="ufg_habit_add_confirm">Add</string>
 	<string name="ufg_habits_full">There can be eight at most. Remove one to add another.</string>
 	<string name="ufg_habit_empty">A habit needs a name.</string>
-	<string name="ufg_habit_too_long">A name can be 40 characters at most.</string>
+	<string name="ufg_habit_too_long">A name can be 40&#160;characters at most.</string>
 	<string name="ufg_habit_same">Another habit already has that name.</string>
 	<string name="ufg_habit_gone">This habit has been removed.</string>
 	<string name="ufg_habits_stays">The list stays for</string>
 	<string name="ufg_habits_stays_does">Counted from the outside code. Then it goes quietly, with no reminder.</string>
 	<string name="ufg_habits_less">Half an hour less</string>
 	<string name="ufg_habits_more">Half an hour more</string>
-	<string name="ufg_hours">%1$d h</string>
-	<string name="ufg_hours_minutes">%1$d h %2$d min</string>
+	<string name="ufg_hours">%1$d&#160;h</string>
+	<string name="ufg_hours_minutes">%1$d&#160;h %2$d&#160;min</string>
 	<string name="ufg_habit_by_hand_short">Ticked by hand</string>
 	<string name="ufg_habit_by_code_short">Ticked by its code</string>
 	<string name="ufg_back_habits">Morning habits</string>
@@ -711,6 +732,10 @@
 	<string name="ufg_make_habit">Make a habit code</string>
 	<string name="ufg_sheet_habit">Up for Good · habit code</string>
 	<string name="ufg_diary_count_spoken">%1$d of %2$d codes scanned</string>
+	<string name="ufg_diary_inside_scanned">Inside code scanned</string>
+	<string name="ufg_diary_inside_not_scanned">Inside code not scanned</string>
+	<string name="ufg_diary_outside_scanned">Outside code scanned</string>
+	<string name="ufg_diary_outside_not_scanned">Outside code not scanned</string>
 
 	<!-- Undo (0.4.0): the key, and why something could not be put back -->
 	<string name="ufg_undo">Undo</string>
