@@ -45,4 +45,18 @@
 			<enum name="paper" value="5" />
 		</attr>
 	</declare-styleable>
+	<declare-styleable name="UfgRingWideLayout">
+		<!-- The ids of the parts of a screen turned "Across the floor", where they are not
+		     the ringing screen's own (the window turned): the date, the plan's wall, its label
+		     and line, the left column, the middle column under the door, the keys' column
+		     and the main key -->
+		<attr name="ufgWideDate" format="reference" />
+		<attr name="ufgWidePlanWall" format="reference" />
+		<attr name="ufgWidePlanLabel" format="reference" />
+		<attr name="ufgWidePlan" format="reference" />
+		<attr name="ufgWideLeft" format="reference" />
+		<attr name="ufgWideMiddle" format="reference" />
+		<attr name="ufgWideKeys" format="reference" />
+		<attr name="ufgWideKey" format="reference" />
+	</declare-styleable>
 </resources>

@@ -537,6 +537,11 @@
 	<string name="ufg_typed_words_match">The words match.</string>
 	<string name="ufg_typed_sentence_wait">The key below works once the sentence matches.</string>
 	<string name="ufg_typed_sentence_match">The sentence matches.</string>
+	<!-- The same, while the keys stand beside the words (a phone turned on its side with the
+	     keyboard up; DESIGN.md, section 5, "The typing prompt turned"). Wording by the builder,
+	     19 December 2026, not yet seen by the owner -->
+	<string name="ufg_typed_words_wait_beside">The key beside works once the words match.</string>
+	<string name="ufg_typed_sentence_wait_beside">The key beside works once the sentence matches.</string>
 	<plurals name="ufg_type_note">
 		<item quantity="one">If the code cannot be scanned, words can be typed in its place once the alarm has rung for %1$d&#160;minute.</item>
 		<item quantity="other">If the code cannot be scanned, words can be typed in its place once the alarm has rung for %1$d&#160;minutes.</item>
@@ -555,6 +560,8 @@
 	<string name="ufg_ring_note_no_inside">With no inside code, a sentence is typed to stop the alarm.</string>
 	<string name="ufg_ring_note_no_codes">With no codes paired, a sentence stops the alarm. No stay-&#8288;up window opens.</string>
 	<string name="ufg_ring_note_no_outside">The outside code is not paired yet, so a sentence stops the alarm. No stay-&#8288;up window opens.</string>
+	<!-- The ringing screen turned (A2): after a line cut to its wall at a whole word -->
+	<string name="ufg_cut_ellipsis" translatable="false">…</string>
 	<string name="ufg_ring_stop_sentence">I am awake and out of bed</string>
 	<string name="ufg_ring_stop_confirm">Stop the alarm</string>
 	<string name="ufg_scanned_at">Scanned %1$s</string>

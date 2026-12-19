@@ -221,14 +221,17 @@ fun ufgPadBy(view: View, key: Int, left: Int = 0, top: Int = 0, right: Int = 0, 
 /** The share of padding that a screen sets for itself, by its size of text. */
 const val PAD_LAYOUT = 3
 
-/** The share of padding that the system's insets add. */
-private const val PAD_INSETS = 1
+/** The share of padding that the system's insets add (read by the ringing screen turned, UfgRingWide.kt). */
+internal const val PAD_INSETS = 1
 
 /** The share of padding that a pinned bar adds. */
 private const val PAD_BAR = 2
 
 /** How far over its height, in dp, a screen may be and still count as fitting. */
 private const val FIT_SLACK = 4
+
+/** The spacing unit, in dp (DESIGN.md, section 5): a door that gives way gives up a whole number of them. */
+private const val GRID_STEP = 4
 
 /**
  * A screen with a door, whose room scrolls under a bar pinned at its foot:
@@ -247,6 +250,14 @@ private const val FIT_SLACK = 4
  * 0.4.0, part B: the column and the bar keep clear of the side gesture
  * areas too (UfgInsets.sides).
  *
+ * 0.4.0, part B's third mending round: a door that [doorGivesWay] gives up
+ * height on a screen too short for the whole column to stand above the bar
+ * (a phone with three buttons), down to ufg_door_ring_h_least, before the
+ * room scrolls. Not at the largest text, where the room scrolls as drawn, nor
+ * on a phone turned on its side: the ringing screen and the window have their
+ * own layouts there (UfgRingWide.kt, A2).
+ *
+ * @param doorGivesWay The door stands at full height on the floor (the ringing screen, the window).
  * @param onInsets Called when the side gesture areas are first known or change, for what is laid out by them.
  */
 fun ufgDoorScreen(
@@ -258,12 +269,21 @@ fun ufgDoorScreen(
 	door: UfgDoorView? = null,
 	besideDoor: View? = null,
 	withKeyboard: Boolean = false,
+	doorGivesWay: Boolean = false,
 	barInFront: (() -> Boolean)? = null,
 	onInsets: (() -> Unit)? = null)
 {
 	val floor = ufgColor(root.context, R.color.ufg_floor)
 	val raised = UfgRaisedDrawable(root.context)
 	val margin = root.resources.getDimensionPixelSize(R.dimen.ufg_margin)
+	val slack = (FIT_SLACK * root.resources.displayMetrics.density).roundToInt()
+	val step = (GRID_STEP * root.resources.displayMetrics.density).roundToInt()
+	val fitting = if (doorGivesWay && (door != null) && (column is ViewGroup) && !ufgLargeText(root.context)
+		&& (root.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE))
+		UfgDoorFit(door, column, door.layoutParams.height,
+			root.resources.getDimensionPixelSize(R.dimen.ufg_door_ring_h_least))
+	else
+		null
 
 	ufgInsets(root, withKeyboard) { insets ->
 		val (left, right) = insets.sides(margin)
@@ -294,6 +314,12 @@ fun ufgDoorScreen(
 	{
 		ufgPadBy(column, PAD_BAR, bottom = bar.height)
 
+		// A door that gave up height is laid out again first, and this runs again after
+		if (fitting?.fit(scroll, bar, slack, step) == true)
+		{
+			return
+		}
+
 		val child = scroll.getChildAt(0) ?: return
 
 		// A line's own height can round a pixel or two past the design's: a
@@ -321,6 +347,91 @@ fun ufgDoorScreen(
 		}
 	}
 	scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scroll.post { settle() } }
+}
+
+/**
+ * The height a door that gives way takes (part B's third mending round):
+ * what it stands at less what of the column stands under the bar, given up
+ * in whole steps of the grid, never taller than drawn nor shorter than
+ * [least] (or the drawn height, if that is less). A column that is under by
+ * no more than [slack] counts as fitting, as the screen does (FIT_SLACK); one
+ * with room to spare lets the door grow back.
+ *
+ * @param current The door's height as laid out, in px.
+ * @param drawn The door's height as drawn, in px.
+ * @param least The least height the door may give way to, in px.
+ * @param over How far the column's last line reaches under the bar's top, in px; less than 0 while there is room.
+ * @param slack How far under the bar still counts as fitting, in px.
+ * @param step The grid's step, in px: the door gives up a whole number of them.
+ */
+fun ufgDoorHeightToFit(current: Int, drawn: Int, least: Int, over: Int, slack: Int, step: Int): Int
+{
+	if (over in 1..slack)
+	{
+		return current
+	}
+
+	val steps = ceil((drawn - (current - over)).toFloat() / step).toInt().coerceAtLeast(0)
+
+	return (drawn - steps * step).coerceIn(min(least, drawn), drawn)
+}
+
+/**
+ * A full-height door on a screen that may be too short for its column (a
+ * phone with three buttons): the door gives up height, down to [least] or to
+ * what its leaf needs if that is more, so that the rows under it stand above
+ * the bar; below that the room scrolls. The pull keeps its place on the leaf.
+ */
+private class UfgDoorFit(
+	private val door: UfgDoorView,
+	private val column: ViewGroup,
+	private val drawn: Int,
+	private val least: Int)
+{
+
+	/** Fit the door to the room left above [bar]; true when its height changed, and a layout follows. */
+	fun fit(scroll: ScrollView, bar: View, slack: Int, step: Int): Boolean
+	{
+		val over = overBar(scroll, bar) ?: return false
+		val height = ufgDoorHeightToFit(door.height, drawn, max(least, door.leafNeeds), over, slack, step)
+		val params = door.layoutParams
+
+		if ((door.height == 0) || (height == params.height))
+		{
+			return false
+		}
+
+		params.height = height
+		door.heightGivenUp = drawn - height
+		door.layoutParams = params
+		return true
+	}
+
+	/**
+	 * How far the column's last line, with its margin, reaches under the top
+	 * of the bar, in px, or null before the column is laid out in the scroll.
+	 */
+	private fun overBar(scroll: ScrollView, bar: View): Int?
+	{
+		if (scroll.height == 0)
+		{
+			return null
+		}
+
+		val last = (column.childCount - 1 downTo 0).map(column::getChildAt)
+			.firstOrNull { it.visibility != View.GONE } ?: return null
+		var bottom = last.bottom + ((last.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0)
+		var at: View = column
+
+		while (at !== scroll)
+		{
+			bottom += at.top
+			at = at.parent as? View ?: return null
+		}
+
+		return bottom - (scroll.height - bar.height)
+	}
+
 }
 
 /**
@@ -1234,6 +1345,8 @@ class UfgDoorView @JvmOverloads constructor(
 	private val footPaint = Paint()
 	private val nearCrackPaint = Paint()
 	private val thickPaint = Paint()
+	private val thickHaloPaint = Paint()
+	private val thickGlowPaint = Paint()
 	private val gapPaint = Paint()
 	private val sunPaint = Paint().apply { color = sun }
 	private val doorwayPaint = Paint()
@@ -1339,6 +1452,40 @@ class UfgDoorView @JvmOverloads constructor(
 			}
 		}
 
+	/**
+	 * How much of its drawn height the door has given up on a short screen
+	 * (UfgDoorFit), in px: the pull keeps the place it has at the drawn height.
+	 */
+	var heightGivenUp: Int = 0
+
+	/**
+	 * The least height at which everything on the leaf stands whole: its
+	 * words at their measured heights, and what stretches between them at its
+	 * least. Read once the door is measured.
+	 */
+	val leafNeeds: Int
+		get()
+		{
+			val leaf = findViewById<ViewGroup>(R.id.ufg_door_leaf) ?: return 0
+			var need = paddingTop + paddingBottom + leaf.paddingTop + leaf.paddingBottom
+
+			for (i in 0 until leaf.childCount)
+			{
+				val child = leaf.getChildAt(i)
+				val params = child.layoutParams as? LinearLayout.LayoutParams ?: continue
+
+				if (child.visibility == View.GONE)
+				{
+					continue
+				}
+
+				need += params.topMargin + params.bottomMargin +
+					if (params.weight > 0f) child.minimumHeight else child.measuredHeight
+			}
+
+			return need
+		}
+
 	val isOpen: Boolean
 		get() = opening >= 2f
 
@@ -1423,8 +1570,21 @@ class UfgDoorView @JvmOverloads constructor(
 		else
 			heightMeasureSpec
 
+		measuring = if (MeasureSpec.getMode(spec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(spec) else 0
 		super.onMeasure(widthMeasureSpec, spec)
 	}
+
+	/** The door's height while it is being measured, where that height is set; 0 where it is not. */
+	private var measuring = 0
+
+	/**
+	 * Where the pull's top will stand below the door's top, for the height the
+	 * door is being measured at: for a time on the leaf to tell, while it is
+	 * measured, whether the pull stands beside its line. Null where that height
+	 * is not set, or the door is open.
+	 */
+	val pullTopMeasuring: Float?
+		get() = if ((measuring > 0) && !isOpen) pullTop(measuring - strip) else null
 
 	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int)
 	{
@@ -1481,6 +1641,23 @@ class UfgDoorView @JvmOverloads constructor(
 			LinearGradient(0f, 0f, 0f, leafBottom, ufgMix(edge, doorHi, 0.8f), edge, Shader.TileMode.CLAMP)
 		}
 
+		// In light the crack's halo and the strip's glow lie over the
+		// thickness too, as the drawing's do (screens.css: .crack and .strip
+		// paint their box-shadows over the leaf's ::after); part B's third
+		// mending round. Dark matched as built, and is left as it was
+		if (!night)
+		{
+			thickHaloPaint.shader = LinearGradient(leafRight, 0f, leafRight + thickness, 0f,
+				IntArray(CRACK_HALO_ON_EDGE.size) { ufgFade(day, CRACK_HALO_ON_EDGE[it]) }, null, Shader.TileMode.CLAMP)
+
+			val glow = if (isAjar) AJAR_GLOW_ON_EDGE else SHUT_GLOW_ON_EDGE
+			val reach = glow.last().first
+
+			thickGlowPaint.shader = LinearGradient(0f, leafBottom, 0f, leafBottom - dp(reach),
+				IntArray(glow.size) { ufgFade(day, glow[it].second) },
+				FloatArray(glow.size) { glow[it].first / reach }, Shader.TileMode.CLAMP)
+		}
+
 		// The gap is a slice of the morning: the sky at its head, daylight toward the floor
 		val gapHi = ufgMix(skyLo, sun, if (night) 0.46f else 0.62f)
 
@@ -1535,16 +1712,22 @@ class UfgDoorView @JvmOverloads constructor(
 	val pullStart: Float
 		get() = pullLeft(leafRight((width - crackWidth).toFloat()))
 
-	/** Where the pull stands as drawn, or a little under half way down the leaf, on the 4 dp grid. */
+	/**
+	 * Where the pull stands as drawn, or a little under half way down the leaf, on the 4 dp grid. A
+	 * door whose height is what the room leaves (the ringing door turned, A2) may be too short for
+	 * the place drawn: the pull then stands as low as the leaf allows, 8 dp above its foot.
+	 */
 	private fun pullTop(leafBottom: Float): Float
 	{
 		if (pullTopSet >= 0f)
 		{
-			return pullTopSet + if (runsOffTop) topInset else 0
+			val drawn = pullTopSet + if (runsOffTop) topInset else 0
+
+			return min(drawn, leafBottom - pullH - dp(PULL_ABOVE_FOOT)).coerceAtLeast(0f)
 		}
 
 		val grid = 4 * density
-		return (Math.round(leafBottom * PULL_AT / grid) * grid).toFloat()
+		return (Math.round((leafBottom + heightGivenUp) * PULL_AT / grid) * grid).toFloat()
 	}
 
 	override fun onDraw(canvas: Canvas)
@@ -1586,8 +1769,22 @@ class UfgDoorView @JvmOverloads constructor(
 		canvas.drawRect(0f, 0f, leafRight, leafBottom, footPaint)
 		canvas.drawRect(max(0f, leafRight - dp(72f)), 0f, leafRight, leafBottom, nearCrackPaint)
 
-		// Its thickness on the latch side, lit most toward the floor
+		// Its thickness on the latch side, lit most toward the floor; in light,
+		// with the crack's halo and the strip's glow over it
 		canvas.drawRect(leafRight, 0f, leafRight + thickness, leafBottom, thickPaint)
+
+		if (!night)
+		{
+			if (!isAjar)
+			{
+				canvas.drawRect(leafRight, 0f, leafRight + thickness, leafBottom, thickHaloPaint)
+			}
+
+			val glowReach = (if (isAjar) AJAR_GLOW_ON_EDGE else SHUT_GLOW_ON_EDGE).last().first
+
+			canvas.drawRect(leafRight, max(0f, leafBottom - dp(glowReach)), leafRight + thickness, leafBottom,
+				thickGlowPaint)
+		}
 
 		if (isAjar)
 		{
@@ -1622,11 +1819,38 @@ class UfgDoorView @JvmOverloads constructor(
 		/** What a time beside the pull keeps clear of it, in dp. */
 		private const val PULL_CLEAR = 8f
 
+		/** The least a pull stands above the leaf's foot, in dp. */
+		private const val PULL_ABOVE_FOOT = 8f
+
 		/** A small morning's horizon, as a share of the doorway's height (132 of 200 in the guide's drawing). */
 		private const val HORIZON_AT = 0.66f
 
 		/** How high the horizon's daylight reaches up a small morning's sky, in dp (as drawn, about 60 of 132). */
 		private const val SMALL_BAND = 56f
+
+		/**
+		 * The crack's halo over the leaf's thickness, in light: the share of
+		 * daylight across its 8 dp, from the leaf's side to the crack's. These
+		 * are the drawing's three box-shadows on the crack (screens.css,
+		 * .crack: 6 px spread 1 at full, 24 px spread 4 at 60 %, 64 px spread
+		 * 12 at 30 %) laid one over another, each blur a Gaussian of half its
+		 * length, at 8, 6, 4, 2 and 0 dp from the crack.
+		 */
+		private val CRACK_HALO_ON_EDGE = floatArrayOf(0.234f, 0.278f, 0.366f, 0.501f, 0.614f)
+
+		/**
+		 * The strip's glow up the leaf's thickness, in light, shut: pairs of
+		 * the height above the strip in dp and the share of daylight there,
+		 * from the drawing's two box-shadows on the strip (screens.css,
+		 * .strip: 10 px spread 2 at full; 4 px up, 28 px spread 6 at 55 %),
+		 * worked out as for [CRACK_HALO_ON_EDGE]; under 1 % at 40 dp.
+		 */
+		private val SHUT_GLOW_ON_EDGE = listOf(0f to 0.739f, 4f to 0.526f, 8f to 0.338f, 12f to 0.23f,
+			16f to 0.168f, 24f to 0.083f, 32f to 0.031f, 40f to 0f)
+
+		/** As [SHUT_GLOW_ON_EDGE], ajar (.door.ajar .strip: 12 px spread 3 at full; 4 px up, 36 px spread 10 at 64 %). */
+		private val AJAR_GLOW_ON_EDGE = listOf(0f to 0.781f, 4f to 0.63f, 8f to 0.467f, 12f to 0.347f,
+			16f to 0.272f, 24f to 0.174f, 32f to 0.098f, 40f to 0.047f, 48f to 0.019f, 56f to 0f)
 	}
 
 }
@@ -1719,8 +1943,9 @@ class UfgTimeRow @JvmOverloads constructor(
 	/** The time's line height as the design sets it, or 0 for the font's own. */
 	private val lineHeight: Float
 
-	/** How far the time's own box reaches above and below its line, each way. */
-	private var trim = 0
+	/** How far the time's own box reaches above and below its line, each way (read by the screens test). */
+	internal var trim = 0
+		private set
 
 	/** The time's own size, before any fitting. */
 	private var ownSize = 0f
@@ -1750,7 +1975,9 @@ class UfgTimeRow @JvmOverloads constructor(
 	{
 		val time = getChildAt(0) as TextView
 		val ampm = getChildAt(1) as? TextView
-		val pull = if (clearOfPull) doorAbove()?.pullReach ?: 0 else 0
+		val door = if (clearOfPull) doorAbove() else null
+		val pull = door?.pullReach ?: 0
+		val pullBeside = (door != null) && pullBesideLine(door)
 		val room = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE
 			else MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - max(pull, 0)
 		val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
@@ -1782,6 +2009,7 @@ class UfgTimeRow @JvmOverloads constructor(
 		{
 			natural <= place -> ownSize
 			ampmBeside -> max(1f, ownSize * place / natural)
+			pullBeside -> max(1f, ownSize * room / natural)
 			else -> max(smallest, ownSize * room / natural)
 		}
 
@@ -1794,7 +2022,7 @@ class UfgTimeRow @JvmOverloads constructor(
 
 		// The width measured is rounded up from the text's: step down a pixel
 		// at a time until it fits
-		while (ampmBeside && (time.measuredWidth > place) && (time.textSize > 1f))
+		while ((ampmBeside || pullBeside) && (time.measuredWidth > place) && (time.textSize > 1f))
 		{
 			time.setTextSize(TypedValue.COMPLEX_UNIT_PX, time.textSize - 1f)
 			time.measure(free, free)
@@ -1900,6 +2128,67 @@ class UfgTimeRow @JvmOverloads constructor(
 		}
 
 		ViewCompat.setAccessibilityHeading(this, true)
+	}
+
+	/**
+	 * The pull's top stands above the foot of the time's line, as the row is
+	 * being measured: the pull is beside the time, not under it (a door too
+	 * short for the pull's place under the line, DESIGN.md, section 5, the
+	 * window turned). The time may then be set under 96, to keep 8 dp clear of
+	 * the pull sideways. The line is taken at the time's own size, so that
+	 * setting the time smaller does not change the answer.
+	 */
+	private fun pullBesideLine(door: UfgDoorView): Boolean
+	{
+		val pullTop = door.pullTopMeasuring ?: return false
+		val top = topInDoor(door) ?: return false
+
+		return (lineHeight > 0f) && (pullTop < top + lineHeight)
+	}
+
+	/**
+	 * This row's top below the door's top, from what its parents have
+	 * measured so far: the rows above it in each vertical LinearLayout, their
+	 * margins and the paddings, up to the door. Null where a parent between is
+	 * laid out some other way.
+	 */
+	private fun topInDoor(door: UfgDoorView): Int?
+	{
+		var at: View = this
+		var top = 0
+
+		while (true)
+		{
+			val parent = at.parent as? ViewGroup ?: return null
+
+			top += (at.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
+
+			if (parent === door)
+			{
+				return top + door.paddingTop
+			}
+
+			if ((parent !is LinearLayout) || (parent.orientation != LinearLayout.VERTICAL))
+			{
+				return null
+			}
+
+			top += parent.paddingTop
+
+			for (i in 0 until parent.indexOfChild(at))
+			{
+				val above = parent.getChildAt(i)
+
+				if (above.visibility != View.GONE)
+				{
+					val params = above.layoutParams as? ViewGroup.MarginLayoutParams
+
+					top += above.measuredHeight + (params?.topMargin ?: 0) + (params?.bottomMargin ?: 0)
+				}
+			}
+
+			at = parent
+		}
 	}
 
 	/** The door this row stands on, if any. */

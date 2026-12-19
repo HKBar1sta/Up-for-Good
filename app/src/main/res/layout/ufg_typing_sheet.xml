@@ -2,19 +2,21 @@
 <!-- Up for Good 0.4.0: a typing prompt on the alarm's path, drawn as a sheet in front of
      the room (design/mockups/screens.html, "Typing the five words"). It is still an
      AlertDialog (UfgViews.kt): only its look is new. The words scroll when the keyboard
-     leaves too little room; the keys under them stay in view. GPL-3.0-or-later. -->
-<com.nfcalarmclock.stayup.UfgColumnLayout xmlns:android="http://schemas.android.com/apk/res/android"
+     leaves too little room; the keys under them stay in view. Turned on its side, the
+     keyboard may not take the whole screen with its own editor (flagNoExtractUi), which
+     would hide the words to copy (part B, A2); and with the keyboard up the keys stand
+     beside the words, which keep the words to copy and the field in sight
+     (UfgTypingSheetLayout; DESIGN.md, section 5, "The typing prompt turned").
+     GPL-3.0-or-later. -->
+<com.nfcalarmclock.stayup.UfgTypingSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
 	xmlns:tools="http://schemas.android.com/tools"
 	android:layout_width="match_parent"
-	android:layout_height="wrap_content"
-	android:layout_gravity="center_horizontal"
-	android:orientation="vertical">
+	android:layout_height="wrap_content">
 
 	<ScrollView
 		android:id="@+id/ufg_typing_scroll"
 		android:layout_width="match_parent"
 		android:layout_height="wrap_content"
-		android:layout_weight="1"
 		android:overScrollMode="never">
 
 		<LinearLayout
@@ -44,15 +46,22 @@
 			<EditText style="@style/Ufg.T.Field" android:id="@id/ufg_typing_field"
 				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
 				android:importantForAutofill="no" android:maxLines="4"
-				android:inputType="text|textNoSuggestions" tools:ignore="UnusedAttribute" />
+				android:inputType="text|textNoSuggestions" tools:ignore="UnusedAttribute"
+				android:imeOptions="flagNoExtractUi" />
 			<TextView style="@style/Ufg.T.Note" android:id="@+id/ufg_typing_state"
 				android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s8"
 				android:minHeight="20sp" android:accessibilityLiveRegion="polite"
 				tools:text="The key below works once the words match." />
+			<!-- The line after the words, here while the keys stand beside the words -->
+			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_typing_after_end"
+				android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s12"
+				android:paddingBottom="@dimen/ufg_s16" android:visibility="gone"
+				tools:text="The stay-up window opens as usual." />
 		</LinearLayout>
 	</ScrollView>
 
-	<LinearLayout
+	<com.nfcalarmclock.stayup.UfgTypingKeys
+		android:id="@+id/ufg_typing_keys"
 		android:layout_width="match_parent"
 		android:layout_height="wrap_content"
 		android:orientation="horizontal"
@@ -68,5 +77,5 @@
 			android:layout_width="wrap_content" android:layout_height="wrap_content"
 			android:layout_marginStart="@dimen/ufg_s12" android:enabled="false"
 			tools:text="Stop the alarm" />
-	</LinearLayout>
-</com.nfcalarmclock.stayup.UfgColumnLayout>
+	</com.nfcalarmclock.stayup.UfgTypingKeys>
+</com.nfcalarmclock.stayup.UfgTypingSheetLayout>

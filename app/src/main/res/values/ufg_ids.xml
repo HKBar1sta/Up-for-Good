@@ -9,6 +9,8 @@
 	     layout, so that a day key is changed in place -->
 	<item name="ufg_tag_gestures" type="id" />
 	<item name="ufg_tag_days" type="id" />
+	<!-- The ringing screen turned (A2): a line cut to its wall keeps its whole text here -->
+	<item name="ufg_tag_full_text" type="id" />
 	<!-- Outside: the view whose top is the ground line -->
 	<item name="ufg_ground" type="id" />
 </resources>

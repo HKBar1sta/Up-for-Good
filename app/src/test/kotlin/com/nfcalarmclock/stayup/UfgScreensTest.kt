@@ -39,6 +39,9 @@ import java.io.File
 import java.util.Calendar
 import java.util.Date
 import java.util.EnumSet
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -85,6 +88,15 @@ data class Viewport(
 
 		/** A phone turned on its side, or a short wide window: 800 by 480 dp, three buttons at the side. */
 		val WIDE = Viewport("w800dp-h480dp-land", 1600, 960, right = 48)
+
+		/** A phone turned on its side, 800 by 360 dp: the 24 dp status bar, three buttons at the side (A2). */
+		val WIDE_LOW = Viewport("w800dp-h360dp-land", 1600, 720, right = 48)
+
+		/** A smaller phone turned on its side, 640 by 360 dp, three buttons at the side: the group is narrow (A2). */
+		val WIDE_NARROW = Viewport("w640dp-h360dp-land", 1280, 720, right = 48)
+
+		/** The keyboard's height on a phone turned on its side, in dp: assumed, from memory, not checked. */
+		const val KEYBOARD_TURNED = 180
 	}
 
 }
@@ -333,9 +345,14 @@ class UfgScreensTest
 
 	/**
 	 * A typing prompt as it stands on the phone: in front of its screen, the
-	 * room dimmed behind it, at the foot of the screen or over the keyboard.
+	 * room dimmed behind it, at the foot of the screen or over the keyboard,
+	 * and clear of a navigation bar at the side (a dialog's window is not drawn
+	 * under the bars: from memory, not checked). With [inView], the words to
+	 * copy, the field and the keys are checked to show together
+	 * ([assertTypingInView]).
 	 */
-	private fun snapSheet(activity: Activity, name: String, typed: String? = null, dismiss: Boolean = true)
+	private fun snapSheet(activity: Activity, name: String, typed: String? = null, dismiss: Boolean = true,
+		inView: Boolean = false)
 	{
 		settle()
 
@@ -365,10 +382,32 @@ class UfgScreensTest
 		val below = maxOf(keyboard, (viewport.bottom * density).roundToInt())
 		val sheet = window.decorView
 
-		sheet.measure(View.MeasureSpec.makeMeasureSpec(viewport.width, View.MeasureSpec.EXACTLY),
+		val side = (viewport.right * density).roundToInt()
+
+		sheet.measure(View.MeasureSpec.makeMeasureSpec(viewport.width - side, View.MeasureSpec.EXACTLY),
 			View.MeasureSpec.makeMeasureSpec(viewport.height - below - (viewport.top * density).roundToInt(),
 				View.MeasureSpec.AT_MOST))
 		sheet.layout(0, 0, sheet.measuredWidth, sheet.measuredHeight)
+
+		if (inView)
+		{
+			assertTypingInView(sheet, name)
+		}
+
+		// Turned: where the words, the field and the line under it stand in what shows
+		if ((viewport.width > viewport.height) && (sheet.findViewById<ScrollView?>(R.id.ufg_typing_scroll) != null))
+		{
+			val shown = sheet.findViewById<ScrollView>(R.id.ufg_typing_scroll)
+			val words = sheet.findViewById<View>(R.id.ufg_typing_sentence)
+			val field = sheet.findViewById<View>(R.id.ufg_typing_field)
+			val hint = sheet.findViewById<View>(R.id.ufg_typing_state)
+			val top = topIn(shown, sheet)
+
+			println("$name: the sheet ${sheet.measuredHeight / density} dp; shows ${shown.height / density} from " +
+				"${top / density}, scrolled to ${shown.scrollY / density}; the words from ${(topIn(words, sheet) - top) / density}, " +
+				"the field to ${(topIn(field, sheet) + field.height - top) / density}, the line under it to " +
+				"${(topIn(hint, sheet) + hint.height - top) / density} dp (of ${shown.height / density} shown)")
+		}
 
 		if (keyboard > 0)
 		{
@@ -393,6 +432,74 @@ class UfgScreensTest
 			dialog.dismiss()
 			settle()
 		}
+	}
+
+	/**
+	 * The typing prompt turned with the keyboard up (A2): the keys stand
+	 * beside the words; the words to copy and the field lie whole inside the
+	 * part of the sheet that shows, and the keys too; the sheet's content is
+	 * centred. Then a few letters are typed, the sheet is laid out again, and
+	 * the words must still show. Prints where each stands.
+	 */
+	private fun assertTypingInView(sheet: View, name: String)
+	{
+		val layout = sheet.findViewById<View>(R.id.ufg_typing_keys).parent as UfgTypingSheetLayout
+		val scroll = sheet.findViewById<ScrollView>(R.id.ufg_typing_scroll)
+		val words = sheet.findViewById<View>(R.id.ufg_typing_sentence)
+		val field = sheet.findViewById<android.widget.EditText>(R.id.ufg_typing_field)
+		val keys = sheet.findViewById<View>(R.id.ufg_typing_keys)
+		val density = sheet.resources.displayMetrics.density
+		val margin = sheet.resources.getDimensionPixelSize(R.dimen.ufg_margin)
+
+		fun check(moment: String)
+		{
+			val shownTop = topIn(scroll, sheet)
+			val shownBottom = shownTop + scroll.height
+			val wordsTop = topIn(words, sheet)
+			val fieldBottom = topIn(field, sheet) + field.height
+			val keysTop = topIn(keys, sheet)
+			val left = leftIn(scroll, sheet)
+			val right = sheet.width - (leftIn(keys, sheet) + keys.width - keys.paddingRight + margin)
+			val shownKeys = (0 until (keys as ViewGroup).childCount).map(keys::getChildAt)
+				.filter { it.visibility == View.VISIBLE }
+
+			println("$name ($moment): the sheet ${sheet.width / density} by ${sheet.height / density} dp; the words from " +
+				"${wordsTop / density}, the field to ${fieldBottom / density}, of ${shownTop / density} to " +
+				"${shownBottom / density} shown; the keys ${keys.width / density} wide from ${keysTop / density} to " +
+				"${(keysTop + keys.height) / density}; ${left / density} dp at the left, ${right / density} at the right")
+			assertTrue("$name: the keys are not beside the words", layout.beside)
+			assertTrue("$name ($moment): the words start at $wordsTop px, above what shows from $shownTop px",
+				wordsTop >= shownTop)
+			assertTrue("$name ($moment): the field ends at $fieldBottom px, under what shows to $shownBottom px",
+				fieldBottom <= shownBottom)
+			assertTrue("$name ($moment): the keys do not stand whole in the sheet",
+				(keysTop >= 0) && (keysTop + keys.height <= sheet.height))
+
+			// Each key inside its column's padding, which a ViewGroup clips its children to
+			for (key in shownKeys)
+			{
+				assertTrue("$name ($moment): a key (${key.left}, ${key.top}, ${key.right}, ${key.bottom}) is cut by its " +
+					"column's padding (${keys.paddingLeft}, ${keys.paddingTop}, ${keys.width - keys.paddingRight}, " +
+					"${keys.height - keys.paddingBottom})",
+					(key.left >= keys.paddingLeft) && (key.top >= keys.paddingTop) &&
+						(key.right <= keys.width - keys.paddingRight) && (key.bottom <= keys.height - keys.paddingBottom))
+			}
+			assertTrue("$name ($moment): the sheet's content is not centred ($left and $right px)",
+				kotlin.math.abs(left - right) <= 2)
+		}
+
+		check("as it opens")
+		field.requestFocus()
+		field.setText("silver hon")
+		field.setSelection(field.text.length)
+		sheet.measure(View.MeasureSpec.makeMeasureSpec(sheet.width, View.MeasureSpec.EXACTLY),
+			View.MeasureSpec.makeMeasureSpec(sheet.height, View.MeasureSpec.AT_MOST))
+		sheet.layout(0, 0, sheet.measuredWidth, sheet.measuredHeight)
+		check("while typing")
+		field.setText("")
+		sheet.measure(View.MeasureSpec.makeMeasureSpec(sheet.width, View.MeasureSpec.EXACTLY),
+			View.MeasureSpec.makeMeasureSpec(sheet.height, View.MeasureSpec.AT_MOST))
+		sheet.layout(0, 0, sheet.measuredWidth, sheet.measuredHeight)
 	}
 
 	/**
@@ -574,6 +681,416 @@ class UfgScreensTest
 		}
 
 		ShadowSettings.set24HourTimeFormat(false)
+	}
+
+	/**
+	 * A ringing or window door gives way on a short screen so that both code
+	 * rows stand whole above the pinned bar, and keeps its drawn height where
+	 * there is room (part B's third mending round). Read as laid out by [snap].
+	 */
+	private fun assertRowsAboveBar(screen: Activity, name: String, barId: Int, rowIds: List<Int>, drawnHeight: Boolean)
+	{
+		val root = screen.window.decorView
+		val door = screen.findViewById<UfgDoorView>(R.id.ufg_door)
+		val density = screen.resources.displayMetrics.density
+		val barTop = topIn(screen.findViewById(barId), root)
+		val bottoms = rowIds.map { id -> screen.findViewById<View>(id).let { topIn(it, root) + it.height } }
+
+		println("$name: door ${door.height / density} dp, rows end at ${bottoms.map { it / density }} dp, " +
+			"bar's top at ${barTop / density} dp")
+
+		// As the screen counts it: a row may reach 4 dp into the bar's padding, above its key
+		val slack = 4 * density
+
+		for (bottom in bottoms)
+		{
+			assertTrue("$name: a code row ends at $bottom px, under the bar's top at $barTop px", bottom <= barTop + slack)
+		}
+
+		if (drawnHeight)
+		{
+			assertEquals("$name: the door is not at its drawn height",
+				screen.resources.getDimensionPixelSize(R.dimen.ufg_door_ring_h), door.height)
+		}
+	}
+
+	/**
+	 * The ringing screen turned (A2): laid out across the floor, nothing
+	 * scrolls at normal text, the key and the last code row stand whole above
+	 * the window's foot, the time is at 96 or more; and the contrast of every
+	 * text and ring on its drawn pixels ([assertContrast]). Prints the
+	 * measurements. Read as laid out by [snap].
+	 */
+	private fun assertRingTurned(screen: Activity, name: String)
+	{
+		assertTurned(screen, name, R.id.ufg_ring_column, R.id.ufg_ring_scroll, R.id.ufg_ring_button,
+			R.id.ufg_ring_keys, R.id.ufg_ring_outside, R.id.ufg_ring_time)
+
+		// The footnote's height, worked out for the column that keeps room for it, is
+		// the height the note itself takes
+		val group = screen.findViewById<UfgRingWideLayout>(R.id.ufg_ring_column)
+		val note = screen.findViewById<TextView>(R.id.ufg_ring_type_note)
+		val wait = group.typingNote
+
+		if ((wait != null) && (note.visibility == View.VISIBLE))
+		{
+			assertEquals("$name: the footnote's worked-out height", note.height, group.noteHeight(note, wait, note.width))
+		}
+	}
+
+	/**
+	 * The ringing screen turned stands the same whether the footnote or the
+	 * text key is under the key: the door, the key and the key's column's
+	 * foot are where they were (the review's A2).
+	 */
+	private fun assertStandsAsBefore(before: Activity, after: Activity, name: String)
+	{
+		val groupBefore = before.findViewById<UfgRingWideLayout>(R.id.ufg_ring_column)
+		val groupAfter = after.findViewById<UfgRingWideLayout>(R.id.ufg_ring_column)
+		val keyBefore = before.findViewById<View>(R.id.ufg_ring_button)
+		val keyAfter = after.findViewById<View>(R.id.ufg_ring_button)
+		val rowsBefore = before.findViewById<View>(R.id.ufg_ring_rows)
+		val rowsAfter = after.findViewById<View>(R.id.ufg_ring_rows)
+
+		assertEquals("$name: the door moved", groupBefore.bandHeight, groupAfter.bandHeight)
+		assertEquals("$name: the key moved", topIn(keyBefore, before.window.decorView),
+			topIn(keyAfter, after.window.decorView))
+		assertEquals("$name: the rows moved", topIn(rowsBefore, before.window.decorView),
+			topIn(rowsAfter, after.window.decorView))
+	}
+
+	/** 12:24 today in the phone's zone: a two-figure hour. */
+	private fun twelveTwentyFour(): Long = Calendar.getInstance().apply {
+		set(Calendar.HOUR_OF_DAY, 12)
+		set(Calendar.MINUTE, 24)
+		set(Calendar.SECOND, 0)
+		set(Calendar.MILLISECOND, 0)
+	}.timeInMillis
+
+	/** A screen's time row, showing [millis] in place of the moment of the run. */
+	private fun showTimeAt(screen: Activity, rowId: Int, millis: Long)
+	{
+		screen.findViewById<UfgTimeRow>(rowId).show(screen, millis)
+		settle()
+	}
+
+	/** Where a time on a turned door stands: AM or PM beside it or under, and how far it ends from the pull. Printed. */
+	private fun describeTime(screen: Activity, name: String, rowId: Int, timeId: Int, ampmId: Int)
+	{
+		measure(screen)
+
+		val door = screen.findViewById<UfgDoorView>(R.id.ufg_door)
+		val row = screen.findViewById<UfgTimeRow>(rowId)
+		val time = screen.findViewById<TextView>(timeId)
+		val ampm = screen.findViewById<TextView>(ampmId)
+		val density = screen.resources.displayMetrics.density
+		val left = leftIn(row, door)
+		val ends = left + (if ((ampm.visibility == View.VISIBLE) && (ampm.left >= time.right)) ampm.right else time.right)
+		val under = (ampm.visibility == View.VISIBLE) && (ampm.left < time.right)
+		val low = (if (under) left + maxOf(time.right, ampm.right) else ends)
+
+		println("$name: \"${time.text} ${ampm.text}\", AM or PM ${if (ampm.visibility != View.VISIBLE) "not shown" else if (under) "under the time" else "beside the time"}; " +
+			"the time ends at ${(left + time.right) / density} dp across the door, the pull starts at ${door.pullStart / density}; " +
+			"the pull's clear space ${(door.pullStart - (left + time.right)) / density} dp from the time, " +
+			"${(door.pullStart - low) / density} dp from the lowest line")
+	}
+
+	/**
+	 * What a turned screen at a large text size takes of the window: whether
+	 * its scroll has more than the window shows, and where its key and the last
+	 * key under it end. Printed, not asserted.
+	 */
+	private fun reportTurned(screen: Activity, name: String, scrollId: Int, keyId: Int, keysId: Int)
+	{
+		val root = screen.window.decorView
+		val density = screen.resources.displayMetrics.density
+		val scroll = screen.findViewById<ScrollView>(scrollId)
+		val key = screen.findViewById<View>(keyId)
+		val keys = screen.findViewById<ViewGroup>(keysId)
+		val last = (keys.childCount - 1 downTo 0).map(keys::getChildAt).first { it.visibility == View.VISIBLE }
+		val foot = viewport.height - (viewport.bottom * density).roundToInt()
+
+		println("$name: the scroll holds ${scroll.getChildAt(0).height / density} dp, shows ${scroll.height / density}; " +
+			"the key ends at ${(topIn(key, root) + key.height) / density}, the last key at " +
+			"${(topIn(last, root) + last.height) / density} (${(last as? TextView)?.text ?: "the key"}), " +
+			"the window's foot at ${foot / density} dp")
+	}
+
+	/**
+	 * The window turned (A2, following "Across the floor"): as the ringing
+	 * screen ([assertTurned]), the middle column (the rows, or once time is up
+	 * the lines in their place) and the ruler whole above the window's foot,
+	 * and the ruler's marks and labels measured too ([assertContrast]).
+	 */
+	private fun assertWindowTurned(screen: Activity, name: String)
+	{
+		val root = screen.window.decorView
+		val density = screen.resources.displayMetrics.density
+		val ruler = screen.findViewById<View>(R.id.ufg_window_ruler)
+		val door = screen.findViewById<UfgDoorView>(R.id.ufg_door)
+		val rulerTop = topIn(ruler, root)
+		val foot = viewport.height - (viewport.bottom * density).roundToInt()
+
+		println("$name: the ruler ${ruler.width / density} by ${ruler.height / density} dp, from " +
+			"${leftIn(ruler, root) / density} across and ${rulerTop / density} down " +
+			"(${if (rulerTop + ruler.height <= door.height) "on the wall" else "on the floor"})")
+		assertTrue("$name: the ruler ends at ${rulerTop + ruler.height} px, under the window's foot at $foot px",
+			rulerTop + ruler.height <= foot)
+		assertTurned(screen, name, R.id.ufg_window_column, R.id.ufg_window_scroll, R.id.ufg_window_scan,
+			R.id.ufg_window_keys, R.id.ufg_window_middle, R.id.ufg_window_time)
+	}
+
+	/**
+	 * A screen turned across the floor (A2): its group is the turned one;
+	 * nothing scrolls at normal text; the key, its column and the middle
+	 * column (its last part, [middleEndId]) end above the window's foot; a time
+	 * shown is at 96 or more, or, where the pull stands beside its line, under
+	 * 96 and 8 dp clear of the pull; and the contrast holds ([assertContrast]).
+	 */
+	private fun assertTurned(screen: Activity, name: String, groupId: Int, scrollId: Int, keyId: Int, keysId: Int,
+		middleEndId: Int, timeId: Int)
+	{
+		val root = screen.window.decorView
+		val density = screen.resources.displayMetrics.density
+		val group = screen.findViewById<View>(groupId)
+
+		assertTrue("$name is not laid out across the floor", group is UfgRingWideLayout)
+
+		val wide = group as UfgRingWideLayout
+		val c = wide.columns!!
+		val door = screen.findViewById<UfgDoorView>(R.id.ufg_door)
+		val scroll = screen.findViewById<ScrollView>(scrollId)
+		val key = screen.findViewById<View>(keyId)
+		val keys = screen.findViewById<ViewGroup>(keysId)
+		val last = (keys.childCount - 1 downTo 0).map(keys::getChildAt).first { it.visibility == View.VISIBLE }
+		val middleEnd = screen.findViewById<View>(middleEndId)
+		val time = screen.findViewById<TextView>(timeId)
+		val foot = viewport.height - (viewport.bottom * density).roundToInt()
+		val keyEnd = topIn(key, root) + key.height
+		val keysEnd = topIn(last, root) + last.height
+		val rowEnd = topIn(middleEnd, root) + middleEnd.height
+		val dp = { px: Int -> px / density }
+
+		println("$name: ${if (c.narrow) "narrow" else "three columns"}; door ${dp(door.height - door.topInset)} dp " +
+			"below the status bar (${dp(door.width)} wide, from ${dp(c.doorStart)}); step ${dp(c.stepWidth)}, " +
+			"rows ${dp(c.rowsWidth)} from ${dp(c.rowsStart)}, key ${dp(c.keyWidth)} from ${dp(c.keyStart)}; " +
+			"walls ${dp(c.leftWallWidth)} and ${dp(c.rightWallWidth)}; the key ends at ${dp(keyEnd)}, its column at " +
+			"${dp(keysEnd)}, the last row at ${dp(rowEnd)}, the window's foot at ${dp(foot)} dp; " +
+			"the time at ${if (time.isShown) "${time.textSize / screen.resources.displayMetrics.scaledDensity} sp"
+				else "none (time is up)"}")
+
+		assertTrue("$name scrolls", scroll.getChildAt(0).height <= scroll.height)
+		assertTrue("$name: the key's column ends at $keysEnd px, under the window's foot at $foot px", keysEnd <= foot)
+		assertTrue("$name: the last row ends at $rowEnd px, under the window's foot at $foot px", rowEnd <= foot)
+		// Under 96 only where the pull stands beside the time's line, and then 8 dp clear of it sideways
+		val under96 = time.isShown && (time.textSize / screen.resources.displayMetrics.scaledDensity < 96f - 0.01f)
+
+		if (under96)
+		{
+			val row = time.parent as UfgTimeRow
+			val lineFoot = topIn(time, root) + time.height - row.trim - topIn(door, root)
+			val pullTop = door.pullTopMeasuring ?: Float.MAX_VALUE
+			val clear = door.pullStart - (leftIn(time, root) - leftIn(door, root) + time.width)
+
+			println("$name: the time under 96, the pull's top ${dp(pullTop.toInt())} dp into the door, the line's foot " +
+				"${dp(lineFoot)}; ${dp(clear.toInt())} dp clear of the pull")
+			assertTrue("$name: the time is under 96 with the pull under its line", pullTop < lineFoot)
+			assertTrue("$name: the time under 96 is ${dp(clear.toInt())} dp from the pull", clear >= 8 * density - 1)
+		}
+
+		assertContrast(screen, name)
+	}
+
+	/**
+	 * Contrast on the drawn pixels (DESIGN.md, section 3): each text shown,
+	 * against every ground pixel inside its lines, the screen drawn again with
+	 * all text hidden; each knob's ring against the ground in its square, drawn
+	 * with the knobs hidden. Text under 24 sp holds 4.5 to 1, larger text and
+	 * rings 3 to 1. Prints the lowest of each, and where.
+	 */
+	private fun assertContrast(screen: Activity, name: String)
+	{
+		val decor = screen.window.decorView
+		val scaled = screen.resources.displayMetrics.scaledDensity
+		val texts = mutableListOf<TextView>()
+		val knobs = mutableListOf<UfgKnobView>()
+		val rulers = mutableListOf<UfgRulerView>()
+
+		fun walk(view: View)
+		{
+			if (!view.isShown)
+			{
+				return
+			}
+
+			when (view)
+			{
+				is UfgKnobView -> knobs.add(view)
+				is UfgRulerView -> rulers.add(view)
+				is TextView -> if (view.text.isNotBlank()) texts.add(view)
+				is ViewGroup -> for (i in 0 until view.childCount) walk(view.getChildAt(i))
+			}
+		}
+
+		walk(decor)
+
+		val colors = texts.associateWith { it.textColors }
+		val ground = Bitmap.createBitmap(viewport.width, viewport.height, Bitmap.Config.ARGB_8888)
+
+		texts.forEach { it.setTextColor(Color.TRANSPARENT) }
+		knobs.forEach { it.visibility = View.INVISIBLE }
+		rulers.forEach { it.visibility = View.INVISIBLE }
+		decor.draw(Canvas(ground))
+		texts.forEach { it.setTextColor(colors.getValue(it)) }
+		knobs.forEach { it.visibility = View.VISIBLE }
+		rulers.forEach { it.visibility = View.VISIBLE }
+
+		fun luminance(color: Int): Double
+		{
+			fun channel(c: Int): Double = (c / 255.0).let { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
+			return 0.2126 * channel(Color.red(color)) + 0.7152 * channel(Color.green(color)) + 0.0722 * channel(Color.blue(color))
+		}
+
+		fun ratio(a: Int, b: Int): Double
+		{
+			val la = luminance(a)
+			val lb = luminance(b)
+			return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+		}
+
+		fun lowest(color: Int, left: Int, top: Int, right: Int, bottom: Int): Double
+		{
+			var low = Double.MAX_VALUE
+
+			for (y in top.coerceAtLeast(0) until bottom.coerceAtMost(ground.height))
+			{
+				for (x in left.coerceAtLeast(0) until right.coerceAtMost(ground.width))
+				{
+					low = min(low, ratio(color, ground.getPixel(x, y)))
+				}
+			}
+
+			return low
+		}
+
+		var smallLow = Double.MAX_VALUE to ""
+		var largeLow = Double.MAX_VALUE to ""
+		var ringLow = Double.MAX_VALUE to ""
+
+		for (text in texts)
+		{
+			val layout = text.layout ?: continue
+			val color = colors.getValue(text).getColorForState(text.drawableState, text.currentTextColor)
+			val top = topIn(text, decor) + text.totalPaddingTop
+			val left = leftIn(text, decor) + text.totalPaddingLeft
+			var low = Double.MAX_VALUE
+
+			// A time's figures stand in the design's line, which its row keeps
+			// (the font's own box reaches past it above and below, over what
+			// stands clear of the figures, such as a door's pull under them)
+			val row = (text.parent as? UfgTimeRow)?.takeIf { it.getChildAt(0) === text }
+			val rowTop = row?.let { topIn(text, decor) + it.trim } ?: Int.MIN_VALUE
+			val rowBottom = row?.let { topIn(text, decor) + text.height - it.trim } ?: Int.MAX_VALUE
+
+			for (line in 0 until layout.lineCount)
+			{
+				low = min(low, lowest(color, left + layout.getLineLeft(line).toInt(), max(rowTop, top + layout.getLineTop(line)),
+					left + ceil(layout.getLineRight(line).toDouble()).toInt(), min(rowBottom, top + layout.getLineBottom(line))))
+			}
+
+			val what = "\"${text.text.toString().take(28)}\""
+
+			if (text.textSize / scaled >= 24f)
+			{
+				if (low < largeLow.first) largeLow = low to what
+			}
+			else if (low < smallLow.first)
+			{
+				smallLow = low to what
+			}
+		}
+
+		for (knob in knobs)
+		{
+			val color = ufgColor(screen, if (knob.isChecked) R.color.ufg_ink else R.color.ufg_ctl)
+			val top = topIn(knob, decor)
+			val left = leftIn(knob, decor)
+			val low = lowest(color, left, top, left + knob.width, top + knob.height)
+
+			if (low < ringLow.first) ringLow = low to "a knob at ${top / screen.resources.displayMetrics.density} dp"
+		}
+
+		// The ruler (the window): its labels are small text, in ink, measured
+		// against the whole band they stand in; its ticks and the "Now" mark
+		// are marks, against the whole of their bands; the mark's words against
+		// the mark's own fill
+		var markLow = Double.MAX_VALUE to ""
+		val density = screen.resources.displayMetrics.density
+		val ink = ufgColor(screen, R.color.ufg_ink)
+		val key = ufgColor(screen, R.color.ufg_key)
+
+		for (ruler in rulers)
+		{
+			val top = topIn(ruler, decor)
+			val left = leftIn(ruler, decor)
+			val right = left + ruler.width
+			val pill = (20 * scaled).roundToInt()
+			val ticks = pill + (20 * density).roundToInt()
+			val labels = ticks + (4 * density).roundToInt()
+			val labelsLow = lowest(ink, left, top + labels, right, top + labels + (16 * scaled).roundToInt())
+			val ticksLow = lowest(ink, left, top + pill, right, top + ticks)
+			val pillLow = lowest(key, left, top, right, top + pill)
+			val pillWords = ratio(ufgColor(screen, R.color.ufg_key_text), key)
+
+			if (labelsLow < smallLow.first) smallLow = labelsLow to "the ruler's labels"
+			if (pillWords < smallLow.first) smallLow = pillWords to "the ruler's \"Now\""
+			if (ticksLow < markLow.first) markLow = ticksLow to "the ruler's ticks"
+			if (pillLow < markLow.first) markLow = pillLow to "the ruler's mark"
+		}
+
+		val show = { low: Pair<Double, String> -> if (low.first == Double.MAX_VALUE) "none" else
+			"%.2f, %s".format(low.first, low.second) }
+
+		println("$name: contrast: text under 24 sp ${show(smallLow)}; text of 24 sp and over ${show(largeLow)}; " +
+			"rings ${show(ringLow)}${if (rulers.isEmpty()) "" else "; the ruler's marks ${show(markLow)}"}")
+		assertTrue("$name: text under 4.5 to 1: ${show(smallLow)}", smallLow.first >= 4.5)
+		assertTrue("$name: large text under 3 to 1: ${show(largeLow)}", largeLow.first >= 3.0)
+		assertTrue("$name: a ring under 3 to 1: ${show(ringLow)}", ringLow.first >= 3.0)
+		assertTrue("$name: a mark under 3 to 1: ${show(markLow)}", markLow.first >= 3.0)
+	}
+
+	/** Where a view's left edge stands in [root], as laid out and scrolled. */
+	private fun leftIn(view: View, root: View): Int
+	{
+		var left = 0
+		var at = view
+
+		while (at !== root)
+		{
+			val parent = at.parent as View
+
+			left += at.left - parent.scrollX
+			at = parent
+		}
+
+		return left
+	}
+
+	/** Where a view's top stands in [root], as laid out and scrolled. */
+	private fun topIn(view: View, root: View): Int
+	{
+		var top = 0
+		var at = view
+
+		while (at !== root)
+		{
+			val parent = at.parent as View
+
+			top += at.top - parent.scrollY
+			at = parent
+		}
+
+		return top
 	}
 
 	/** A row mark on a door ends 8 dp clear of the door's pull. */
@@ -808,7 +1325,7 @@ class UfgScreensTest
 			val activity = open(UfgBareActivity::class.java)
 
 			ufgEdgeToEdge(activity)
-			activity.setContentView(R.layout.ufg_ring)
+			activity.setContentView(ufgRingLayout(activity))
 			StayUpRingLayoutHandler(activity, alarms[0], listener, gate, {}, {}, {}, { _, _ -> }).setup(activity)
 			settle()
 
@@ -819,13 +1336,14 @@ class UfgScreensTest
 		val paired = store.config
 
 		/** A window open for eight minutes of twenty, or one whose time ran out two minutes ago. */
-		fun openWindow(late: Boolean)
+		fun openWindow(late: Boolean, typed: Boolean = false)
 		{
 			// Late: a minute past the deadline, a minute before the second ring,
 			// as drawn ("rings again"; once it has rung, "rang again", 0.4.0, part B)
 			val opened = Date().time - (if (late) 21 else 8) * 60_000L
 
-			store.window = StayUpWindow(openedAt = opened, deadline = opened + 20 * 60_000L, alarmId = alarms[0].id)
+			store.window = StayUpWindow(openedAt = opened, deadline = opened + 20 * 60_000L, alarmId = alarms[0].id,
+				typed = typed)
 			StayUp.secondRing = StayUpSecondRing(opened, opened + 22 * 60_000L)
 		}
 
@@ -1114,7 +1632,12 @@ class UfgScreensTest
 			// The first ring, while typing is not yet offered, and once it is,
 			// with the five words typed over the keyboard, and with a slip
 			StayUp.ringingSince = SystemClock.elapsedRealtime()
-			snap(ring(StayUpGate.INSIDE), "ring-$mode")
+
+			val ringing = ring(StayUpGate.INSIDE)
+
+			snap(ringing, "ring-$mode")
+			assertRowsAboveBar(ringing, "ring-$mode", R.id.ufg_ring_bar,
+				listOf(R.id.ufg_ring_inside, R.id.ufg_ring_outside), drawnHeight = true)
 			StayUp.ringingSince = SystemClock.elapsedRealtime() - 11 * 60_000L
 
 			val typing = ring(StayUpGate.INSIDE)
@@ -1135,7 +1658,12 @@ class UfgScreensTest
 
 			// With a three-button navigation bar: the key stays in view
 			viewport = Viewport.STANDARD.copy(bottom = 48)
-			snap(ring(StayUpGate.INSIDE), "ring-buttons-$mode")
+
+			val ringButtons = ring(StayUpGate.INSIDE)
+
+			snap(ringButtons, "ring-buttons-$mode")
+			assertRowsAboveBar(ringButtons, "ring-buttons-$mode", R.id.ufg_ring_bar,
+				listOf(R.id.ufg_ring_inside, R.id.ufg_ring_outside), drawnHeight = false)
 			viewport = Viewport.STANDARD
 			StayUp.ringingSince = 0
 
@@ -1164,13 +1692,20 @@ class UfgScreensTest
 			val window = open(StayUpWindowActivity::class.java)
 
 			snap(window, "window-$mode")
+			assertRowsAboveBar(window, "window-$mode", R.id.ufg_window_bar,
+				listOf(R.id.ufg_window_inside, R.id.ufg_window_outside), drawnHeight = true)
 			assertDoorTimeFits(open(StayUpWindowActivity::class.java), R.id.ufg_window_time_row, R.id.ufg_window_time,
 				R.id.ufg_window_ampm, clearOfPull = false)
 			window.findViewById<View>(R.id.ufg_window_not_today).performClick()
 			viewport = Viewport.STANDARD.copy(keyboard = 264)
 			snapSheet(window, "dialog-not-today-$mode", typed = "I am choosing not")
 			viewport = Viewport.STANDARD.copy(bottom = 48)
-			snap(open(StayUpWindowActivity::class.java), "window-buttons-$mode")
+
+			val windowButtons = open(StayUpWindowActivity::class.java)
+
+			snap(windowButtons, "window-buttons-$mode")
+			assertRowsAboveBar(windowButtons, "window-buttons-$mode", R.id.ufg_window_bar,
+				listOf(R.id.ufg_window_inside, R.id.ufg_window_outside), drawnHeight = false)
 			viewport = Viewport.STANDARD
 			openWindow(late = true)
 			snap(open(StayUpWindowActivity::class.java), "window-late-$mode")
@@ -1184,6 +1719,16 @@ class UfgScreensTest
 
 			// The second ring, after the window ran out
 			snap(ring(StayUpGate.OUTSIDE), "ring-again-$mode")
+
+			// The second ring with three buttons at the foot: the key and "Not today" stay in view
+			viewport = Viewport.STANDARD.copy(bottom = 48)
+
+			val againButtons = ring(StayUpGate.OUTSIDE)
+
+			snap(againButtons, "ring-again-buttons-$mode")
+			assertRowsAboveBar(againButtons, "ring-again-buttons-$mode", R.id.ufg_ring_bar,
+				listOf(R.id.ufg_ring_inside, R.id.ufg_ring_outside), drawnHeight = false)
+			viewport = Viewport.STANDARD
 
 			// The main screen and a code's page while the window is open, with
 			// everything an alarm needs refused and three mornings of typing
@@ -1270,12 +1815,287 @@ class UfgScreensTest
 			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
 			snap(main(), "main-wide-$mode")
 			StayUp.ringingSince = SystemClock.elapsedRealtime()
-			snap(ring(StayUpGate.INSIDE), "ring-wide-$mode")
 			snap(cameraShown(open(StayUpScanActivity::class.java,
 				StayUpScanActivity.intent(app, StayUpScanActivity.MODE_INSIDE))), "scan-wide-$mode")
 			StayUp.ringingSince = 0
 			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-wide-$mode")
 			snap(guide(4), "firstrun-4-wide-$mode")
+
+			// The ringing screen and the window turned on their side (A2,
+			// direction 1, "Across the floor"), with three buttons at the side: at
+			// 800 by 480, 800 by 360 and 640 by 360 dp, where the group is narrow
+			val secondRingKept = StayUp.secondRing
+
+			for ((turned, size) in listOf(Viewport.WIDE to "", Viewport.WIDE_LOW to "-360",
+				Viewport.WIDE_NARROW to "-narrow"))
+			{
+				viewport = turned
+				RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
+
+				// The first ring before typing is offered (the footnote under the
+				// key), and once it is (the text key)
+				StayUp.ringingSince = SystemClock.elapsedRealtime()
+
+				val first = ring(StayUpGate.INSIDE)
+
+				snap(first, "ring-wide$size-$mode")
+				assertRingTurned(first, "ring-wide$size-$mode")
+				StayUp.ringingSince = SystemClock.elapsedRealtime() - 11 * 60_000L
+
+				val typingTurned = ring(StayUpGate.INSIDE)
+
+				snap(typingTurned, "ring-wide$size-typing-$mode")
+				assertRingTurned(typingTurned, "ring-wide$size-typing-$mode")
+				assertStandsAsBefore(first, typingTurned, "ring-wide$size")
+
+				// The five words turned, with the keyboard up: the words, the field
+				// and the keys in sight together; at 800 by 360 also without the
+				// keyboard, as upright but centred
+				if (turned != Viewport.WIDE)
+				{
+					typingTurned.findViewById<View>(R.id.ufg_ring_type).performClick()
+					settle()
+
+					val field = ShadowDialog.getLatestDialog().window!!.decorView
+						.findViewById<android.widget.EditText>(R.id.ufg_typing_field)
+
+					// The keyboard may not take the screen with its own editor
+					assertTrue("the typing field lets the keyboard take the screen",
+						(field.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI) != 0)
+
+					if (turned == Viewport.WIDE_LOW)
+					{
+						snapSheet(typingTurned, "dialog-words-wide-open-$mode", typed = "", dismiss = false)
+					}
+
+					viewport = turned.copy(keyboard = Viewport.KEYBOARD_TURNED)
+
+					if (turned == Viewport.WIDE_LOW)
+					{
+						// The words typed whole (the key available), and a long wrong line
+						// (the field grows to its four lines), with the keyboard up
+						val words = ShadowDialog.getLatestDialog().window!!.decorView
+							.findViewById<TextView>(R.id.ufg_typing_sentence).text.toString()
+						val longLine = "$words and then a good deal more, typed by mistake, until the line is long " +
+							"enough to wrap over every line the field has"
+
+						snapSheet(typingTurned, "dialog-words-wide-matched-$mode", typed = words, dismiss = false)
+						snapSheet(typingTurned, "dialog-words-wide-long-$mode", typed = longLine, dismiss = false)
+					}
+
+					snapSheet(typingTurned,
+						if (turned == Viewport.WIDE_LOW) "dialog-words-wide-$mode" else "dialog-words-wide$size-$mode",
+						typed = "", inView = true)
+					viewport = turned
+				}
+
+				StayUp.ringingSince = 0
+
+				// A two-figure hour: "12:24" on the door, AM or PM beside or under it
+				if (turned != Viewport.WIDE)
+				{
+					StayUp.ringingSince = SystemClock.elapsedRealtime()
+
+					val noon = ring(StayUpGate.INSIDE)
+
+					showTimeAt(noon, R.id.ufg_ring_time_row, twelveTwentyFour())
+					snap(noon, "ring-wide$size-1224-$mode")
+					assertRingTurned(noon, "ring-wide$size-1224-$mode")
+					describeTime(noon, "ring-wide$size-1224-$mode", R.id.ufg_ring_time_row, R.id.ufg_ring_time,
+						R.id.ufg_ring_ampm)
+					StayUp.ringingSince = 0
+				}
+
+				// No codes paired: "Stop the alarm" and the footnote, and the
+				// sentence typed turned
+				store.config = paired.with(StayUpSlot.INSIDE, "", "", "").with(StayUpSlot.OUTSIDE, "", "", "")
+
+				val noCodesTurned = ring(StayUpGate.NONE)
+
+				snap(noCodesTurned, "ring-wide$size-no-codes-$mode")
+				assertRingTurned(noCodesTurned, "ring-wide$size-no-codes-$mode")
+
+				if (turned == Viewport.WIDE_LOW)
+				{
+					noCodesTurned.findViewById<View>(R.id.ufg_ring_button).performClick()
+					viewport = turned.copy(keyboard = Viewport.KEYBOARD_TURNED)
+					snapSheet(noCodesTurned, "dialog-sentence-wide-$mode", typed = "", inView = true)
+					viewport = turned
+				}
+
+				store.config = paired
+
+				// The second ring: the door ajar, the sentence in the step's place
+				openWindow(late = true)
+
+				val againTurned = ring(StayUpGate.OUTSIDE)
+
+				snap(againTurned, "ring-wide$size-again-$mode")
+				assertRingTurned(againTurned, "ring-wide$size-again-$mode")
+
+				// The window turned, following "Across the floor": the deadline on
+				// the door, the ruler at the left, the rows under the door, the key
+				// and "Not today" at the right
+				openWindow(late = false)
+
+				val windowTurned = open(StayUpWindowActivity::class.java)
+
+				snap(windowTurned, "window-wide$size-$mode")
+				assertWindowTurned(windowTurned, "window-wide$size-$mode")
+
+				// A two-figure hour on the window's door; the inside code typed in
+				// place of a scan; and the largest text under 150%
+				if (turned == Viewport.WIDE_LOW)
+				{
+					val noonWindow = open(StayUpWindowActivity::class.java)
+
+					showTimeAt(noonWindow, R.id.ufg_window_time_row, twelveTwentyFour())
+					snap(noonWindow, "window-wide$size-1224-$mode")
+					assertWindowTurned(noonWindow, "window-wide$size-1224-$mode")
+					describeTime(noonWindow, "window-wide$size-1224-$mode", R.id.ufg_window_time_row,
+						R.id.ufg_window_time, R.id.ufg_window_ampm)
+
+					openWindow(late = false, typed = true)
+
+					val typedWindow = open(StayUpWindowActivity::class.java)
+
+					snap(typedWindow, "window-wide$size-typed-$mode")
+					assertWindowTurned(typedWindow, "window-wide$size-typed-$mode")
+					openWindow(late = false)
+				}
+
+				// "Not today" over it, typed with the keyboard up
+				if (turned == Viewport.WIDE_LOW)
+				{
+					windowTurned.findViewById<View>(R.id.ufg_window_not_today).performClick()
+					viewport = turned.copy(keyboard = Viewport.KEYBOARD_TURNED)
+					snapSheet(windowTurned, "dialog-not-today-wide-$mode", typed = "", inView = true)
+					viewport = turned
+				}
+
+				// Its time run out: the lines in the rows' place; on a narrow phone
+				// also with the second ring's time not known, and with setting it
+				// refused
+				if (turned != Viewport.WIDE)
+				{
+					openWindow(late = true)
+
+					val lateTurned = open(StayUpWindowActivity::class.java)
+
+					snap(lateTurned, "window-wide$size-late-$mode")
+					assertWindowTurned(lateTurned, "window-wide$size-late-$mode")
+				}
+
+				if (turned == Viewport.WIDE_NARROW)
+				{
+					val ringKept = StayUp.secondRing
+
+					StayUp.secondRing = null
+
+					val unknownTurned = open(StayUpWindowActivity::class.java)
+
+					snap(unknownTurned, "window-wide-narrow-late-unknown-$mode")
+					assertWindowTurned(unknownTurned, "window-wide-narrow-late-unknown-$mode")
+					StayUp.secondRing = StayUpSecondRing(store.window.openedAt, 0L, refused = true)
+
+					val refusedTurned = open(StayUpWindowActivity::class.java)
+
+					snap(refusedTurned, "window-wide-narrow-late-refused-$mode")
+					assertWindowTurned(refusedTurned, "window-wide-narrow-late-refused-$mode")
+					StayUp.secondRing = ringKept
+				}
+
+				store.window = StayUpWindow()
+			}
+
+			// Text at 130%, the largest that is still laid out across the floor: at 800
+			// by 360 dp the figures are printed, not asserted (the key may need the scroll)
+			viewport = Viewport.WIDE_LOW
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
+			RuntimeEnvironment.setFontScale(1.3f)
+			StayUp.ringingSince = SystemClock.elapsedRealtime()
+
+			val bigRing = ring(StayUpGate.INSIDE)
+
+			snap(bigRing, "ring-wide-360-130-$mode")
+			reportTurned(bigRing, "ring-wide-360-130-$mode", R.id.ufg_ring_scroll, R.id.ufg_ring_button,
+				R.id.ufg_ring_keys)
+			StayUp.ringingSince = 0
+			openWindow(late = false)
+
+			val bigWindow = open(StayUpWindowActivity::class.java)
+
+			snap(bigWindow, "window-wide-360-130-$mode")
+			reportTurned(bigWindow, "window-wide-360-130-$mode", R.id.ufg_window_scroll, R.id.ufg_window_scan,
+				R.id.ufg_window_keys)
+			store.window = StayUpWindow()
+			RuntimeEnvironment.setFontScale(1f)
+
+			// With no plan and no first step: nothing moves into their places
+			viewport = Viewport.WIDE_LOW
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
+			StayUp.ringingSince = SystemClock.elapsedRealtime() - 11 * 60_000L
+			store.config = paired.copy(wantedThing = "", firstStep = "")
+
+			val bare = ring(StayUpGate.INSIDE)
+
+			snap(bare, "ring-wide-360-bare-$mode")
+			assertRingTurned(bare, "ring-wide-360-bare-$mode")
+			StayUp.ringingSince = 0
+			openWindow(late = false)
+
+			val bareWindow = open(StayUpWindowActivity::class.java)
+
+			snap(bareWindow, "window-wide-360-bare-$mode")
+			assertWindowTurned(bareWindow, "window-wide-360-bare-$mode")
+			store.window = StayUpWindow()
+			StayUp.ringingSince = SystemClock.elapsedRealtime() - 11 * 60_000L
+
+			// A plan and a first step too long for a narrow wall: cut at a whole
+			// word, and read out whole
+			val longPlan = "Coffee on the balcony, then the long walk down to the river and back before the bus"
+			val longStep = "Feet on the floor, then the window open, then a glass of water at the sink"
+
+			store.config = paired.copy(wantedThing = longPlan, firstStep = longStep)
+			viewport = Viewport.WIDE_NARROW
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
+
+			val long = ring(StayUpGate.INSIDE)
+
+			snap(long, "ring-wide-narrow-long-$mode")
+			assertRingTurned(long, "ring-wide-narrow-long-$mode")
+
+			for ((id, whole) in listOf(R.id.ufg_ring_wanted to longPlan, R.id.ufg_ring_step to longStep))
+			{
+				val line = long.findViewById<TextView>(id)
+
+				println("ring-wide-narrow-long-$mode: \"${line.text}\" (${line.lineCount} lines)")
+				assertTrue("\"${line.text}\" is not cut at a whole word", line.text.endsWith("\u2026") &&
+					whole.startsWith(line.text.dropLast(1).toString()) &&
+					(whole.getOrNull(line.text.length - 1) in listOf(' ', ',')))
+				assertEquals(whole, line.contentDescription)
+			}
+
+			// The window with the long plan on a narrow wall: cut the same way
+			StayUp.ringingSince = 0
+			openWindow(late = false)
+
+			val longWindow = open(StayUpWindowActivity::class.java)
+
+			snap(longWindow, "window-wide-narrow-long-$mode")
+			assertWindowTurned(longWindow, "window-wide-narrow-long-$mode")
+
+			val longLine = longWindow.findViewById<TextView>(R.id.ufg_window_wanted)
+
+			println("window-wide-narrow-long-$mode: \"${longLine.text}\" (${longLine.lineCount} lines)")
+			assertTrue("\"${longLine.text}\" is not cut at a whole word", longLine.text.endsWith("\u2026") &&
+				longPlan.startsWith(longLine.text.dropLast(1).toString()))
+			assertEquals(longPlan, longLine.contentDescription)
+			store.window = StayUpWindow()
+
+			store.config = paired
+			StayUp.ringingSince = 0
+			StayUp.secondRing = secondRingKept
 
 			// The largest text: the layouts drawn at 200%
 			viewport = Viewport.STANDARD

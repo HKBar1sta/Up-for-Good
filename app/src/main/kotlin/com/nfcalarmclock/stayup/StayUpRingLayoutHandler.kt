@@ -48,10 +48,31 @@ class StayUpRingLayoutHandler(
 	/** At the largest text sizes the note under the key moves to the end of the scroll. */
 	private val large = ufgLargeText(activity)
 
+	/** The screen turned on its side (A2: ufgRingLayout): the key stands on the floor, not in a bar. */
+	private val wide = activity.findViewById<View>(R.id.ufg_ring_column) is UfgRingWideLayout
+
+	/** The ringing screen turned, where the screen is turned. */
+	private val wideGroup: UfgRingWideLayout?
+		get() = activity.findViewById<View>(R.id.ufg_ring_column) as? UfgRingWideLayout
+
 	init
 	{
 		val door = activity.findViewById<UfgDoorView>(R.id.ufg_door)
+		val group = activity.findViewById<View>(R.id.ufg_ring_column)
 
+		if (group is UfgRingWideLayout)
+		{
+			ufgRingWideScreen(activity.findViewById(R.id.ufg_ring_root), group, door)
+		}
+		else
+		{
+			portraitScreen(door)
+		}
+	}
+
+	/** The portrait column, the room scrolling under the key pinned at its foot. */
+	private fun portraitScreen(door: UfgDoorView)
+	{
 		// At 200% the door runs off the left edge, 456 tall, so the time can
 		// stand at full size (DESIGN.md, section 5; mockups, large.html)
 		if (large)
@@ -72,7 +93,8 @@ class StayUpRingLayoutHandler(
 			room = activity.findViewById(R.id.ufg_ring_room),
 			column = activity.findViewById(R.id.ufg_ring_column),
 			bar = activity.findViewById(R.id.ufg_ring_bar),
-			door = door)
+			door = door,
+			doorGivesWay = true)
 	}
 
 	override fun setup(context: Context)
@@ -93,11 +115,16 @@ class StayUpRingLayoutHandler(
 			if (isAgain) activity.getString(R.string.ufg_ring_again_step) else config.firstStep)
 
 		// At the second ring the sentence is not a first step: it stands alone,
-		// closer to the floor line
+		// closer to the floor line (upright; turned, it stands where the step does)
 		val step = text(R.id.ufg_ring_step)
 
-		(step.layoutParams as ViewGroup.MarginLayoutParams).topMargin = activity.resources.getDimensionPixelSize(
-			if (isAgain) R.dimen.ufg_s16 else R.dimen.ufg_s4)
+		if (!wide)
+		{
+			(step.layoutParams as ViewGroup.MarginLayoutParams).topMargin = activity.resources.getDimensionPixelSize(
+				if (isAgain) R.dimen.ufg_s16 else R.dimen.ufg_s4)
+		}
+
+		wideGroup?.again = isAgain
 
 		if (isAgain)
 		{
@@ -133,6 +160,7 @@ class StayUpRingLayoutHandler(
 			{
 				button.setText(R.string.ufg_scan_outside)
 				button.setOnClickListener { onScan(StayUpScanActivity.MODE_OUTSIDE) }
+				wideGroup?.typingNote = null
 				showNote(null)
 			}
 
@@ -157,6 +185,7 @@ class StayUpRingLayoutHandler(
 				}
 
 				button.setText(R.string.ufg_ring_stop)
+				wideGroup?.typingNote = null
 				showNote(activity.getString(note))
 				button.setOnClickListener { showPrompt(promptFor(StayUpRingPrompt.Kind.STOP)) }
 			}
@@ -187,10 +216,12 @@ class StayUpRingLayoutHandler(
 	 */
 	private fun showNote(note: String?)
 	{
-		val here = text(if (large) R.id.ufg_ring_type_note_end else R.id.ufg_ring_type_note)
-		val other = text(if (large) R.id.ufg_ring_type_note else R.id.ufg_ring_type_note_end)
+		val atEnd = large && !wide
+		val here = text(if (atEnd) R.id.ufg_ring_type_note_end else R.id.ufg_ring_type_note)
 
-		other.visibility = View.GONE
+		// Turned, the note has one place, in the key's column
+		activity.findViewById<TextView?>(if (atEnd) R.id.ufg_ring_type_note else R.id.ufg_ring_type_note_end)
+			?.visibility = View.GONE
 		here.text = note ?: ""
 		here.visibility = if (note == null) View.GONE else View.VISIBLE
 	}
@@ -207,7 +238,13 @@ class StayUpRingLayoutHandler(
 		val since = StayUp.ringingSince
 		val now = android.os.SystemClock.elapsedRealtime()
 
+		val waitNote = activity.resources.getQuantityString(R.plurals.ufg_type_note, wait, wait)
+
 		key.removeCallbacks(showTypingLater)
+
+		// Turned, the key's column keeps room for both: the footnote, and the
+		// text key that takes its place, so that nothing moves when it does
+		wideGroup?.typingNote = waitNote
 
 		if (StayUpLogic.typingAllowed(since, now, wait))
 		{
@@ -219,7 +256,7 @@ class StayUpRingLayoutHandler(
 		}
 		else
 		{
-			showNote(activity.resources.getQuantityString(R.plurals.ufg_type_note, wait, wait))
+			showNote(waitNote)
 			key.visibility = View.GONE
 
 			// Look again when the time is up (or shortly, if the start of the

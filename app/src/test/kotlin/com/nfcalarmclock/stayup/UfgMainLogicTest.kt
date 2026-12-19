@@ -434,4 +434,53 @@ class UfgMainLogicTest
 		assertTrue(UfgMainLogic.doorMoves(24, animatorsEnabled = { false }, durationScale = { 0.5f }))
 	}
 
+	/* A ringing or window door on a short screen (part B's third mending
+	   round), at 2x: drawn 392 dp, given way to no less than 336 dp, 4 dp of slack */
+	private val drawn = 784
+	private val least = 672
+	private val slack = 8
+	private val step = 8
+
+	@Test
+	fun aDoorGivesUpWhatTheRowsUnderItNeed()
+	{
+		assertEquals(688, ufgDoorHeightToFit(current = drawn, drawn = drawn, least = least, over = 96, slack = slack, step = step))
+	}
+
+	@Test
+	fun aDoorGivesUpWholeStepsOfTheGrid()
+	{
+		assertEquals(680, ufgDoorHeightToFit(current = drawn, drawn = drawn, least = least, over = 97, slack = slack, step = step))
+		assertEquals(680, ufgDoorHeightToFit(current = 680, drawn = drawn, least = least, over = -7, slack = slack, step = step))
+	}
+
+	@Test
+	fun aDoorGivesUpNoMoreThanItsLeast()
+	{
+		assertEquals(least, ufgDoorHeightToFit(current = drawn, drawn = drawn, least = least, over = 200, slack = slack, step = step))
+		assertEquals(least, ufgDoorHeightToFit(current = 700, drawn = drawn, least = least, over = 200, slack = slack, step = step))
+	}
+
+	@Test
+	fun aDoorThatFitsOrIsWithinTheSlackKeepsItsHeight()
+	{
+		assertEquals(drawn, ufgDoorHeightToFit(current = drawn, drawn = drawn, least = least, over = 0, slack = slack, step = step))
+		assertEquals(drawn, ufgDoorHeightToFit(current = drawn, drawn = drawn, least = least, over = slack, slack = slack, step = step))
+		assertEquals(688, ufgDoorHeightToFit(current = 688, drawn = drawn, least = least, over = 0, slack = slack, step = step))
+		assertEquals(drawn, ufgDoorHeightToFit(current = drawn, drawn = drawn, least = least, over = -40, slack = slack, step = step))
+	}
+
+	@Test
+	fun aDoorGrowsBackWithRoomButNeverPastItsDrawnHeight()
+	{
+		assertEquals(728, ufgDoorHeightToFit(current = 688, drawn = drawn, least = least, over = -40, slack = slack, step = step))
+		assertEquals(drawn, ufgDoorHeightToFit(current = 688, drawn = drawn, least = least, over = -400, slack = slack, step = step))
+	}
+
+	@Test
+	fun aLeafThatNeedsMoreThanTheDrawnHeightKeepsTheDrawnHeight()
+	{
+		assertEquals(drawn, ufgDoorHeightToFit(current = drawn, drawn = drawn, least = 900, over = 96, slack = slack, step = step))
+	}
+
 }

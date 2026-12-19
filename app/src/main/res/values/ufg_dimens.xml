@@ -58,6 +58,12 @@
 	<dimen name="ufg_door_ring_w">234dp</dimen>
 	<dimen name="ufg_door_ring_h">392dp</dimen>
 	<dimen name="ufg_door_ring_h_large">456dp</dimen>
+	<!-- The least a ringing or window door gives way to on a short screen (a phone with three
+	     buttons; part B's third mending round): the pull keeps its place, 164 to 228 below the
+	     door's head, and the foot under it ("For this morning", 16, and two lines of the plan,
+	     4 + 64) with the leaf's 16 and the strip's 8 is 108, so the foot's first line starts
+	     where the pull ends: 228 + 108 -->
+	<dimen name="ufg_door_ring_h_least">336dp</dimen>
 	<!-- The main screen's door runs off the top: this tall below the status bar -->
 	<dimen name="ufg_door_main_w">202dp</dimen>
 	<dimen name="ufg_door_main_h">188dp</dimen>

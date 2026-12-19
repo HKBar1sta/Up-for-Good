@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.4.0: the stay-up window turned on its side, at text under 150%
+     (design/DESIGN.md, section 5, "The window turned"), following the ringing screen turned
+     ("Across the floor"). The door ajar runs off the top, centred, with the deadline on its
+     leaf; the date and the plan on the wall either side, in ink; under the floor line, the
+     ruler at the left, the two code rows under the door (once time is up, the lines that
+     say what happens next), and the key with "Not today" in its own column. No pinned bar.
+     UfgRingWideLayout places each part; the ids are the portrait window's, so the screen
+     fills both the same way. GPL-3.0-or-later. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:id="@+id/ufg_window_root"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	android:background="@color/ufg_floor">
+
+	<ScrollView
+		android:id="@+id/ufg_window_scroll"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent"
+		android:fillViewport="true"
+		android:overScrollMode="never">
+
+		<com.nfcalarmclock.stayup.UfgRoomLayout
+			android:id="@+id/ufg_window_room"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content">
+
+			<com.nfcalarmclock.stayup.UfgRingWideLayout
+				android:id="@+id/ufg_window_column"
+				android:layout_width="match_parent"
+				android:layout_height="match_parent"
+				android:layout_gravity="center_horizontal"
+				android:paddingStart="@dimen/ufg_margin"
+				android:paddingEnd="@dimen/ufg_margin"
+				app:ufgWideDate="@+id/ufg_window_date"
+				app:ufgWidePlanWall="@+id/ufg_window_plan_wall"
+				app:ufgWidePlanLabel="@+id/ufg_window_wanted_label"
+				app:ufgWidePlan="@+id/ufg_window_wanted"
+				app:ufgWideLeft="@+id/ufg_window_ruler"
+				app:ufgWideMiddle="@+id/ufg_window_middle"
+				app:ufgWideKeys="@+id/ufg_window_keys"
+				app:ufgWideKey="@+id/ufg_window_scan">
+
+				<!-- The wall left of the door: the date, in ink -->
+				<TextView style="@style/Ufg.T.Sec" android:id="@id/ufg_window_date"
+					android:layout_width="wrap_content" android:layout_height="wrap_content"
+					android:textColor="@color/ufg_ink" tools:text="Thu 10 Dec" />
+
+				<!-- The door ajar: on its leaf the deadline, labelled; once it has passed, "Time is
+				     up". The pull stands clear under the deadline's line where the door is tall
+				     enough, and as low as the leaf allows where it is not -->
+				<com.nfcalarmclock.stayup.UfgDoorView
+					android:id="@id/ufg_door"
+					android:layout_width="@dimen/ufg_door_ring_w"
+					android:layout_height="match_parent"
+					app:ufgPullTop="132dp">
+
+					<LinearLayout
+						android:id="@id/ufg_door_leaf"
+						android:layout_width="match_parent"
+						android:layout_height="match_parent"
+						android:clipChildren="false"
+						android:orientation="vertical">
+
+						<LinearLayout
+							android:id="@+id/ufg_window_deadline"
+							android:clipChildren="false"
+							android:layout_width="match_parent"
+							android:layout_height="wrap_content"
+							android:orientation="vertical"
+							android:focusable="true"
+							android:importantForAccessibility="yes">
+							<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_window_by"
+								android:textColor="@color/ufg_ink" android:text="@string/ufg_window_by"
+								android:importantForAccessibility="no" />
+							<!-- AM or PM beside the time, or under it, as on the ringing door
+							     turned; the time is never set under 96 -->
+							<com.nfcalarmclock.stayup.UfgTimeRow
+								android:id="@+id/ufg_window_time_row"
+								app:ufgLineHeight="88sp"
+								app:ufgClearOfPull="true"
+								android:layout_width="match_parent"
+								android:layout_height="wrap_content"
+								android:layout_marginStart="-4dp"
+								android:layout_marginTop="@dimen/ufg_s4"
+								android:importantForAccessibility="noHideDescendants">
+								<TextView style="@style/Ufg.T.Time" android:id="@+id/ufg_window_time" tools:text="6:52" />
+								<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_window_ampm" tools:text="AM" />
+							</com.nfcalarmclock.stayup.UfgTimeRow>
+						</LinearLayout>
+
+						<TextView style="@style/Ufg.T.Title" android:id="@+id/ufg_window_time_up"
+							android:text="@string/ufg_time_is_up" android:visibility="gone"
+							android:accessibilityHeading="true" tools:ignore="UnusedAttribute" />
+					</LinearLayout>
+				</com.nfcalarmclock.stayup.UfgDoorView>
+
+				<!-- The wall right of the door: the plan, in ink -->
+				<LinearLayout
+					android:id="@id/ufg_window_plan_wall"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:orientation="vertical">
+					<TextView style="@style/Ufg.T.Label" android:id="@id/ufg_window_wanted_label"
+						android:textColor="@color/ufg_ink" android:text="@string/ufg_ring_wanted_label" />
+					<TextView style="@style/Ufg.T.Name.Says" android:id="@id/ufg_window_wanted"
+						android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s4"
+						android:textColor="@color/ufg_ink" tools:text="Coffee on the balcony" />
+				</LinearLayout>
+
+				<!-- The window as a ruler: on the floor at the left; on a narrow phone on the wall
+				     under the date -->
+				<com.nfcalarmclock.stayup.UfgRulerView
+					android:id="@id/ufg_window_ruler"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:importantForAccessibility="yes" />
+
+				<!-- Under the door, in the shaft: the two codes; once time is up, in their place,
+				     when the alarm rings again and what closes the window -->
+				<LinearLayout
+					android:id="@id/ufg_window_middle"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:orientation="vertical">
+					<LinearLayout
+						android:id="@+id/ufg_window_rows"
+						android:layout_width="match_parent"
+						android:layout_height="wrap_content"
+						android:orientation="vertical">
+						<include android:id="@+id/ufg_window_inside" layout="@layout/ufg_knob_row" />
+						<include android:id="@+id/ufg_window_outside" layout="@layout/ufg_knob_row" />
+					</LinearLayout>
+
+					<LinearLayout
+						android:id="@+id/ufg_window_late"
+						android:layout_width="match_parent"
+						android:layout_height="wrap_content"
+						android:orientation="vertical"
+						android:visibility="gone">
+						<TextView style="@style/Ufg.T.Lead" android:id="@+id/ufg_window_body"
+							android:layout_width="match_parent" android:breakStrategy="balanced"
+							tools:ignore="UnusedAttribute" tools:text="The alarm rings again at 6:54 AM." />
+						<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
+							android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_window_closes" />
+					</LinearLayout>
+				</LinearLayout>
+
+				<!-- The key on the floor, in the ringing key's column; "Not today" under it -->
+				<LinearLayout
+					android:id="@id/ufg_window_keys"
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:orientation="vertical">
+					<TextView style="@style/Ufg.T.MainKey" android:id="@id/ufg_window_scan"
+						android:layout_height="wrap_content" android:text="@string/ufg_scan_outside" />
+					<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_window_not_today"
+						android:layout_width="match_parent" android:layout_height="wrap_content"
+						android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_not_today" />
+				</LinearLayout>
+			</com.nfcalarmclock.stayup.UfgRingWideLayout>
+		</com.nfcalarmclock.stayup.UfgRoomLayout>
+	</ScrollView>
+</FrameLayout>

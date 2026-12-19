@@ -43,6 +43,7 @@ import com.nfcalarmclock.stayup.StayUpRingLayoutHandler
 import com.nfcalarmclock.stayup.StayUpScanActivity
 import com.nfcalarmclock.stayup.StayUpRingPrompt
 import com.nfcalarmclock.stayup.ufgEdgeToEdge
+import com.nfcalarmclock.stayup.ufgRingLayout
 import androidx.activity.result.contract.ActivityResultContracts
 import com.nfcalarmclock.system.NacBundle
 import com.nfcalarmclock.system.addAlarm
@@ -675,7 +676,10 @@ class NacActiveAlarmActivity
 		// Up for Good 0.4.0: the room runs on behind transparent bars. After
 		// requestWindowFeature, which must come before the content is set
 		ufgEdgeToEdge(this)
-		setContentView(R.layout.ufg_ring)
+
+		// Up for Good 0.4.0, part B (A2): turned on its side, at text under
+		// 150%, the screen is laid out across the floor (ufgRingLayout)
+		setContentView(ufgRingLayout(this))
 
 		layoutHandler = StayUpRingLayoutHandler(this, alarm, onAlarmActionListener, stayUpGate,
 			onScan = { mode ->

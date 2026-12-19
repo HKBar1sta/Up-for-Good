@@ -31,7 +31,8 @@ import java.util.Locale
 /**
  * The stay-up window (0.4.0: the door ajar, design/mockups/window.html): the
  * deadline on the door, the window as a ruler on the floor, the inside code
- * ticked and the outside code still to scan.
+ * ticked and the outside code still to scan. Turned on its side, laid out
+ * across the floor as the ringing screen is (ufgWindowLayout).
  */
 class StayUpWindowActivity
 	: AppCompatActivity()
@@ -212,7 +213,7 @@ class StayUpWindowActivity
 		}
 
 		ufgEdgeToEdge(this)
-		setContentView(R.layout.ufg_window)
+		setContentView(ufgWindowLayout(this))
 		store = StayUpStore(this)
 
 		// Turned while the door was opening: the next screen is open already
@@ -223,15 +224,27 @@ class StayUpWindowActivity
 		}
 
 		val door = findViewById<UfgDoorView>(R.id.ufg_door)
+		val group = findViewById<View>(R.id.ufg_window_column)
 
 		door.opening = 1f
-		ufgDoorScreen(
-			root = findViewById(R.id.ufg_window_root),
-			scroll = findViewById(R.id.ufg_window_scroll),
-			room = findViewById(R.id.ufg_window_room),
-			column = findViewById(R.id.ufg_window_column),
-			bar = findViewById(R.id.ufg_window_bar),
-			door = door)
+
+		// Turned, across the floor, the key on the floor (ufgWindowLayout);
+		// upright, the room scrolls under the keys pinned at its foot
+		if (group is UfgRingWideLayout)
+		{
+			ufgRingWideScreen(findViewById(R.id.ufg_window_root), group, door)
+		}
+		else
+		{
+			ufgDoorScreen(
+				root = findViewById(R.id.ufg_window_root),
+				scroll = findViewById(R.id.ufg_window_scroll),
+				room = findViewById(R.id.ufg_window_room),
+				column = group,
+				bar = findViewById(R.id.ufg_window_bar),
+				door = door,
+				doorGivesWay = true)
+		}
 		scanFor = savedInstanceState?.getLong(STATE_SCAN_FOR) ?: 0
 
 		findViewById<View>(R.id.ufg_window_scan).setOnClickListener { scanOutside() }
@@ -351,7 +364,8 @@ class StayUpWindowActivity
 			StayUpLateLine.AT -> body.text = getString(
 				if (StayUpLogic.hasRungAgain(window, kept, now)) R.string.ufg_window_body_rang
 				else R.string.ufg_window_body_late,
-				ufgTime(this, StayUpLogic.secondRingFor(window, kept) ?: 0L))
+				// The time and its AM or PM kept on one line (a narrow column, turned)
+				ufgTime(this, StayUpLogic.secondRingFor(window, kept) ?: 0L).replace(' ', '\u00A0'))
 			StayUpLateLine.SHORTLY -> body.setText(R.string.ufg_window_body_late_unknown)
 			StayUpLateLine.NONE -> Unit
 		}

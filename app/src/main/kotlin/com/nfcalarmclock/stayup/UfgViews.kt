@@ -16,9 +16,12 @@ import android.text.TextWatcher
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Checkable
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -28,6 +31,9 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import androidx.core.content.res.ResourcesCompat
 import com.nfcalarmclock.R
 import java.util.Date
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * The stay-up window as a ruler on the floor (DESIGN.md, section 2): one tick
@@ -255,20 +261,32 @@ fun showSentenceDialog(
 	isWords: Boolean = false,
 	typed: String = ""): AlertDialog
 {
-	val view = activity.layoutInflater.inflate(R.layout.ufg_typing_sheet, null)
+	val view = activity.layoutInflater.inflate(R.layout.ufg_typing_sheet, null) as UfgTypingSheetLayout
 	val input = view.findViewById<EditText>(R.id.ufg_typing_field)
 	val state = view.findViewById<TextView>(R.id.ufg_typing_state)
 	val button = view.findViewById<TextView>(R.id.ufg_typing_confirm)
-	val waiting = activity.getString(if (isWords) R.string.ufg_typed_words_wait else R.string.ufg_typed_sentence_wait)
 	val matching = activity.getString(if (isWords) R.string.ufg_typed_words_match else R.string.ufg_typed_sentence_match)
+
+	// The line under the field says where the key is: below it, or beside the
+	// words while the keyboard is up on a phone turned on its side
+	fun waiting(): String = activity.getString(when
+	{
+		view.beside && isWords -> R.string.ufg_typed_words_wait_beside
+		view.beside -> R.string.ufg_typed_sentence_wait_beside
+		isWords -> R.string.ufg_typed_words_wait
+		else -> R.string.ufg_typed_sentence_wait
+	})
 
 	view.findViewById<TextView>(R.id.ufg_typing_title).setText(title)
 	view.findViewById<TextView>(R.id.ufg_typing_lead).setText(lead)
 	view.findViewById<TextView>(R.id.ufg_typing_sentence).text = sentence
 	view.findViewById<TextView>(R.id.ufg_typing_label).setText(
 		if (isWords) R.string.ufg_type_field else R.string.ufg_type_sentence_field)
-	view.findViewById<TextView>(R.id.ufg_typing_after).apply {
-		if (after == null) visibility = View.GONE else setText(after)
+	for (id in listOf(R.id.ufg_typing_after, R.id.ufg_typing_after_end))
+	{
+		view.findViewById<TextView>(id).apply {
+			if (after == null) visibility = View.GONE else setText(after)
+		}
 	}
 
 	// A long sentence wraps instead of being cut off. The field stays one line
@@ -276,7 +294,13 @@ fun showSentenceDialog(
 	input.setHorizontallyScrolling(false)
 	button.setText(confirm)
 	button.isEnabled = false
-	state.text = waiting
+	state.text = waiting()
+	view.onBeside = {
+		if (!button.isEnabled)
+		{
+			state.text = waiting()
+		}
+	}
 
 	val dialog = AlertDialog.Builder(activity)
 		.setView(view)
@@ -298,7 +322,7 @@ fun showSentenceDialog(
 			val matches = StayUpLogic.sentenceMatches(s?.toString() ?: "", sentence)
 
 			button.isEnabled = matches
-			state.text = if (matches) matching else waiting
+			state.text = if (matches) matching else waiting()
 		}
 
 		override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -313,8 +337,9 @@ fun showSentenceDialog(
 	}
 
 	// In front of the room: the raised tone, square, flat, the width of the
-	// screen at its foot; the keyboard's room is taken from its own window, so
-	// the keys stay in view and the words above them scroll
+	// screen at its foot, its words centred in it; the keyboard's room is taken
+	// from its own window, so the keys stay in view and the words above them
+	// scroll (turned, with the keyboard up, the keys stand beside the words)
 	dialog.window?.let { window ->
 		window.setBackgroundDrawable(UfgRaisedDrawable(activity))
 		window.setGravity(android.view.Gravity.BOTTOM)
@@ -335,6 +360,332 @@ fun showSentenceDialog(
 
 /** How far the room behind a typing prompt is dimmed (the scrim, DESIGN.md, section 3). */
 private const val TYPING_DIM = 0.46f
+
+/**
+ * The typing prompt's sheet (DESIGN.md, section 5, "The typing prompt
+ * turned"): its words in a column at most ufg_column_max wide, centred in
+ * the window, the words scrolling above the keys in a row at its foot.
+ *
+ * Where the window is wider than that column, and too short for the words
+ * to copy, the field and the row of keys together (a phone turned on its side
+ * with the keyboard up), the keys stand in a column beside the words instead,
+ * at the sheet's foot; the line after the words to copy moves under the
+ * field; and the words to copy stand at the top of what shows, so that they,
+ * the field and the keys are in sight together. The title and the lead
+ * scroll off above.
+ *
+ * Whether the keys stand beside or under is worked out from figures, in the
+ * same way on every measure, and a view is touched only when the answer
+ * changes: a sheet laid out again with nothing changed asks for no layout and
+ * leaves a person's own scroll where it is.
+ *
+ * Its two children are the words' scroll and the keys (UfgTypingKeys).
+ */
+class UfgTypingSheetLayout @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : ViewGroup(context, attrs)
+{
+
+	private val density = resources.displayMetrics.density
+	private val most = resources.getDimensionPixelSize(R.dimen.ufg_column_max)
+
+	private lateinit var scroll: ScrollView
+	private lateinit var content: ViewGroup
+	private lateinit var keys: UfgTypingKeys
+	private lateinit var words: View
+	private lateinit var label: View
+	private lateinit var field: View
+	private lateinit var hint: View
+	private lateinit var after: View
+	private lateinit var afterEnd: View
+
+	/** The words' column's foot padding as drawn; the keys beside put a margin of their own under the hint. */
+	private var contentFoot = 0
+
+	/** The keys' height in a row, as measured the last time they stood in one. */
+	private var rowHeight = 0
+
+	/** What the words were last scrolled for: the arrangement, the height shown and the column's height. */
+	private var scrolledFor: List<Int>? = null
+
+	/** The keys stand beside the words, not under them. */
+	var beside: Boolean = false
+		private set
+
+	/** Told when the keys move beside the words or back under them, before the words are measured. */
+	var onBeside: ((Boolean) -> Unit)? = null
+
+	private fun dp(value: Int): Int = (value * density).roundToInt()
+
+	override fun onFinishInflate()
+	{
+		super.onFinishInflate()
+		scroll = getChildAt(0) as ScrollView
+		content = scroll.getChildAt(0) as ViewGroup
+		keys = getChildAt(1) as UfgTypingKeys
+		words = findViewById(R.id.ufg_typing_sentence)
+		label = findViewById(R.id.ufg_typing_label)
+		field = findViewById(R.id.ufg_typing_field)
+		hint = findViewById(R.id.ufg_typing_state)
+		after = findViewById(R.id.ufg_typing_after)
+		afterEnd = findViewById(R.id.ufg_typing_after_end)
+		contentFoot = content.paddingBottom
+	}
+
+	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
+	{
+		val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) most
+			else MeasureSpec.getSize(widthMeasureSpec)
+		val room = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE
+			else MeasureSpec.getSize(heightMeasureSpec)
+		val column = min(width, most)
+
+		// The keys' height in a row is learnt while they stand in one, which
+		// they do before the sheet has ever been too short
+		if (!beside)
+		{
+			keys.measure(exactly(column), unspecified())
+			rowHeight = keys.measuredHeight
+		}
+
+		// Beside or under, from figures: no view is flipped to find out
+		arrange((width > most) && ((room - rowHeight) < (wordsToField(column) + dp(WORDS_GAP))))
+
+		if (!beside)
+		{
+			keys.measure(exactly(column), unspecified())
+			scroll.measure(exactly(column), unspecified())
+
+			val scrollHeight = min(scroll.measuredHeight, room - keys.measuredHeight).coerceAtLeast(0)
+
+			scroll.measure(exactly(column), exactly(scrollHeight))
+			setMeasuredDimension(width, scrollHeight + keys.measuredHeight)
+			return
+		}
+
+		// The keys beside the words, the words' column as wide as is left (the
+		// keys' column carries the sheet's right margin and the foot's 16 dp
+		// as its own padding)
+		keys.measure(unspecified(), unspecified())
+
+		val text = min(most, width - keys.measuredWidth)
+
+		scroll.measure(exactly(text), unspecified())
+
+		val height = min(room, max(scroll.measuredHeight, keys.measuredHeight + keys.paddingTop))
+
+		scroll.measure(exactly(text), exactly(height))
+		setMeasuredDimension(width, height)
+	}
+
+	override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int)
+	{
+		val width = r - l
+		val height = b - t
+
+		if (!beside)
+		{
+			val left = (width - scroll.measuredWidth) / 2
+
+			scroll.layout(left, 0, left + scroll.measuredWidth, scroll.measuredHeight)
+			keys.layout(left, scroll.measuredHeight, left + keys.measuredWidth, height)
+
+			// Turned, a column that must scroll shows its words at the top, as it does beside the keys
+			scrollToWords(turned = width > most)
+			return
+		}
+
+		val left = (width - (scroll.measuredWidth + keys.measuredWidth)) / 2
+		val keysLeft = left + scroll.measuredWidth
+		val keysTop = height - keys.measuredHeight
+
+		scroll.layout(left, 0, keysLeft, height)
+		keys.layout(keysLeft, keysTop, keysLeft + keys.measuredWidth, keysTop + keys.measuredHeight)
+		scrollToWords(turned = true)
+	}
+
+	/**
+	 * The words to copy at the top of what shows, and the field under them in
+	 * sight; where both cannot be, the field. Done when the arrangement, the
+	 * height shown or the column's height changes, and not otherwise, so that a
+	 * person's own scroll stays.
+	 */
+	private fun scrollToWords(turned: Boolean)
+	{
+		if (!turned)
+		{
+			scrolledFor = null
+			return
+		}
+
+		val shown = scroll.height
+		val now = listOf(if (beside) 1 else 0, shown, content.height)
+
+		if (now == scrolledFor)
+		{
+			return
+		}
+
+		scrolledFor = now
+
+		var top = words.top - dp(WORDS_GAP)
+
+		if (field.bottom - top > shown)
+		{
+			top = field.bottom - shown
+		}
+
+		scroll.scrollTo(0, top.coerceIn(0, (content.height - shown).coerceAtLeast(0)))
+	}
+
+	/** Put the keys and the line after the words where they stand, beside or under; a view changes only if it differs. */
+	private fun arrange(side: Boolean)
+	{
+		val hasAfter = (after as? TextView)?.text?.isNotEmpty() == true
+
+		keys.stacked = side
+		setShown(after, hasAfter && !side)
+		setShown(afterEnd, hasAfter && side)
+
+		// Beside, the line under the field is last where there is no line after the words:
+		// 8 dp stand under it, where the column's end allows
+		val foot = if (side && !hasAfter) dp(WORDS_GAP) else contentFoot
+
+		if (content.paddingBottom != foot)
+		{
+			content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, foot)
+		}
+
+		if (beside != side)
+		{
+			beside = side
+			onBeside?.invoke(side)
+		}
+	}
+
+	/**
+	 * From the top of the words to copy to the foot of the field, as the words'
+	 * column stands upright at [column]: worked out from the views' own
+	 * measures, each put back as its parent last gave it, so that whichever
+	 * arrangement the sheet is in, the figure is the same.
+	 */
+	private fun wordsToField(column: Int): Int
+	{
+		val hasAfter = (after as? TextView)?.text?.isNotEmpty() == true
+		val parts = listOfNotNull(words, if (hasAfter) after else null, label, field)
+		val live = content.measuredWidth - content.paddingLeft - content.paddingRight
+		val inner = column - content.paddingLeft - content.paddingRight
+		var total = 0
+
+		for ((i, part) in parts.withIndex())
+		{
+			val params = part.layoutParams as MarginLayoutParams
+
+			part.measure(exactly(inner - params.leftMargin - params.rightMargin), unspecified())
+			total += part.measuredHeight + (if (i > 0) params.topMargin else 0) + (if (i < parts.size - 1) params.bottomMargin else 0)
+
+			if ((live > 0) && (live != inner))
+			{
+				part.measure(exactly(live - params.leftMargin - params.rightMargin), unspecified())
+			}
+		}
+
+		return total
+	}
+
+	private fun setShown(view: View, shown: Boolean)
+	{
+		val wanted = if (shown) View.VISIBLE else View.GONE
+
+		if (view.visibility != wanted)
+		{
+			view.visibility = wanted
+		}
+	}
+
+	private fun exactly(size: Int): Int = MeasureSpec.makeMeasureSpec(size.coerceAtLeast(0), MeasureSpec.EXACTLY)
+
+	private fun unspecified(): Int = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+
+	companion object
+	{
+		/** Above the words to copy, at the top of what shows, in dp. */
+		const val WORDS_GAP = 8
+	}
+
+}
+
+/**
+ * The typing prompt's two keys: in a row at the sheet's foot, as drawn
+ * (a LinearLayout), or, [stacked], in a column beside the words, as wide as
+ * the wider key, in the same order ("Go back" above the main key, which stays
+ * nearest the keyboard), 4 dp apart. Stacked, the row's start padding is
+ * dropped (the words' column has its own margin beside it) and the rest is
+ * kept: the end padding is the sheet's right margin, the foot padding the
+ * keys' 16 dp above the sheet's foot. The keys stand inside the padding, as a
+ * ViewGroup clips its children to it.
+ */
+class UfgTypingKeys @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : LinearLayout(context, attrs)
+{
+
+	private val gap = (4 * resources.displayMetrics.density).roundToInt()
+
+	/** The row's start padding, as drawn, put back when the keys stand in a row again. */
+	private val rowStart = paddingStart
+
+	var stacked: Boolean = false
+		set(value)
+		{
+			if (field != value)
+			{
+				field = value
+				setPaddingRelative(if (value) 0 else rowStart, paddingTop, paddingEnd, paddingBottom)
+				requestLayout()
+			}
+		}
+
+	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
+	{
+		if (!stacked)
+		{
+			super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+			return
+		}
+
+		val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+		val shown = (0 until childCount).map(::getChildAt).filter { it.visibility != View.GONE }
+
+		shown.forEach { it.measure(free, free) }
+
+		val widest = shown.maxOfOrNull { it.measuredWidth } ?: 0
+
+		shown.forEach { it.measure(MeasureSpec.makeMeasureSpec(widest, MeasureSpec.EXACTLY), free) }
+		setMeasuredDimension(paddingLeft + widest + paddingRight,
+			paddingTop + shown.sumOf { it.measuredHeight } + gap * (shown.size - 1).coerceAtLeast(0) + paddingBottom)
+	}
+
+	override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int)
+	{
+		if (!stacked)
+		{
+			super.onLayout(changed, l, t, r, b)
+			return
+		}
+
+		var top = paddingTop
+
+		for (child in (0 until childCount).map(::getChildAt).filter { it.visibility != View.GONE })
+		{
+			child.layout(paddingLeft, top, paddingLeft + child.measuredWidth, top + child.measuredHeight)
+			top += child.measuredHeight + gap
+		}
+	}
+
+}
 
 /**
  * "Not today": no penalty, the morning is written in the diary as such.
