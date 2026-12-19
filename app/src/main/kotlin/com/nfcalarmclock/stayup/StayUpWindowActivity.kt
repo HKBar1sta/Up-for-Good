@@ -20,8 +20,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
+import android.widget.EditText
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.nfcalarmclock.R
 import java.text.SimpleDateFormat
@@ -54,6 +56,10 @@ class StayUpWindowActivity
 	 * that window has gone, or another has opened, closes nothing.
 	 */
 	private var scanFor: Long = 0
+
+	/** The "Not today" prompt while it is open, and the window it is for. */
+	private var notToday: AlertDialog? = null
+	private var notTodayFor = 0L
 
 	private val scanLauncher =
 		registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -258,15 +264,32 @@ class StayUpWindowActivity
 		}
 
 		findViewById<View>(R.id.ufg_window_not_today).setOnClickListener {
-			val target = store.window.openedAt
+			showNotToday(store.window.openedAt, typed = "")
+		}
 
-			showNotTodayDialog(this) {
-				if (!StayUp.isRinging && (target != 0L))
-				{
-					StayUp.closeWindow(this, StayUpOutcome.NOT_TODAY, openedAt = target)
-				}
-				finish()
+		// Up for Good 0.4.0, push review: after a turn of the phone, the
+		// "Not today" prompt that was open, with what was typed, for the
+		// same window only
+		val notTodayTarget = savedInstanceState?.getLong(STATE_NOT_TODAY_FOR) ?: 0L
+
+		if ((notTodayTarget != 0L) && store.window.isOpen && (store.window.openedAt == notTodayTarget))
+		{
+			showNotToday(notTodayTarget, savedInstanceState?.getString(STATE_NOT_TODAY_TYPED) ?: "")
+		}
+	}
+
+	/**
+	 * The "Not today" prompt for the window opened at [target].
+	 */
+	private fun showNotToday(target: Long, typed: String)
+	{
+		notTodayFor = target
+		notToday = showNotTodayDialog(this, typed = typed) {
+			if (!StayUp.isRinging && (target != 0L))
+			{
+				StayUp.closeWindow(this, StayUpOutcome.NOT_TODAY, openedAt = target)
 			}
+			finish()
 		}
 	}
 
@@ -281,6 +304,22 @@ class StayUpWindowActivity
 		super.onSaveInstanceState(outState)
 		outState.putLong(STATE_SCAN_FOR, scanFor)
 		outState.putBoolean(STATE_WENT_ON, wentOn)
+
+		val open = notToday?.takeIf { it.isShowing }
+
+		if (open != null)
+		{
+			outState.putLong(STATE_NOT_TODAY_FOR, notTodayFor)
+			outState.putString(STATE_NOT_TODAY_TYPED,
+				open.findViewById<EditText>(R.id.ufg_typing_field)?.text?.toString() ?: "")
+		}
+	}
+
+	override fun onDestroy()
+	{
+		// Not left open over a screen that is gone (a turn opens it again)
+		notToday?.dismiss()
+		super.onDestroy()
 	}
 
 	override fun onResume()
@@ -378,6 +417,8 @@ class StayUpWindowActivity
 	{
 		private const val STATE_SCAN_FOR = "scan_for"
 		private const val STATE_WENT_ON = "went_on"
+		private const val STATE_NOT_TODAY_FOR = "not_today_for"
+		private const val STATE_NOT_TODAY_TYPED = "not_today_typed"
 
 		/** The door opens in this long (0.4.0; to be judged on the phone). */
 		private const val DOOR_OPENS_MS = 400L

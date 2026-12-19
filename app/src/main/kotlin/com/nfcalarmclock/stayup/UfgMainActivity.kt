@@ -111,6 +111,9 @@ class UfgMainActivity
 	 */
 	private var waiting: UfgDeleteOffer? = null
 
+	/** Why a deletion was refused while the screen was away, to say on its return. */
+	private var refusedWhileAway: Int? = null
+
 	/**
 	 * Alarms whose offer has ended and that are being deleted: left out until
 	 * the list from the database no longer has them, or they are kept.
@@ -405,6 +408,13 @@ class UfgMainActivity
 				{
 					Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
 				}
+				else
+				{
+					// Up for Good 0.4.0, push review: refused while the screen
+					// was away (another alarm's ringing screen took over), said
+					// when the person comes back
+					refusedWhileAway = reason
+				}
 			}
 		}
 	}
@@ -597,6 +607,11 @@ class UfgMainActivity
 	override fun onResume()
 	{
 		super.onResume()
+
+		refusedWhileAway?.let {
+			refusedWhileAway = null
+			Toast.makeText(this, it, Toast.LENGTH_LONG).show()
+		}
 
 		if (windowWatch == null)
 		{

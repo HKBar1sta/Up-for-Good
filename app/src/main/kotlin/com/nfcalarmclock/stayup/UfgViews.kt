@@ -158,7 +158,10 @@ class UfgRulerView @JvmOverloads constructor(
 		val x = left + (right - left) * share
 		val textW = labelPaint.measureText(nowLabel)
 		val pillW = textW + dp(24f)
-		val pillLeft = if (share >= 1f) width - pillW else (x + stroke / 2 - pillW / 2).coerceIn(0f, width - pillW)
+		// Up for Good 0.4.0, push review: on a ruler narrower than its mark the
+		// mark stands at the left edge; coerceIn would throw on an empty range
+		val pillRoom = (width - pillW).coerceAtLeast(0f)
+		val pillLeft = if (share >= 1f) pillRoom else (x + stroke / 2 - pillW / 2).coerceIn(0f, pillRoom)
 
 		paint.color = ink
 		canvas.drawRect(x, pillHeight, x + stroke, bottom, paint)
