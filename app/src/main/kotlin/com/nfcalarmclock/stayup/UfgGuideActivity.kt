@@ -457,7 +457,7 @@ class UfgGuideActivity
 
 		findViewById<TextView>(R.id.ufg_guide_time_text).text = text
 		findViewById<TextView>(R.id.ufg_guide_ampm).apply {
-			this.text = ampm
+			this.text = ufgInkFromStart(this, ampm)
 			visibility = if (ampm.isEmpty()) View.GONE else View.VISIBLE
 		}
 		time.contentDescription = getString(R.string.ufg_alarm_change_time, ufgTime(this, hour, minute))

@@ -311,7 +311,7 @@ class UfgAlarmActivity
 
 		findViewById<TextView>(R.id.ufg_alarm_time_text).text = time
 		findViewById<TextView>(R.id.ufg_alarm_ampm).apply {
-			text = ampm
+			text = ufgInkFromStart(this, ampm)
 			visibility = if (ampm.isEmpty()) View.GONE else View.VISIBLE
 		}
 		findViewById<View>(R.id.ufg_alarm_time).apply {

@@ -21,6 +21,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -782,9 +783,17 @@ class UfgMainActivity
 				setTextColor(if (alarm.isEnabled) ink else quiet)
 			}
 			row.findViewById<TextView>(R.id.ufg_row_ampm).apply {
-				text = ampm
+				text = ufgInkFromStart(this, ampm)
 				visibility = if (ampm.isEmpty()) View.GONE else View.VISIBLE
 				setTextColor(if (alarm.isEnabled) ink else quiet)
+
+				// The margin that keeps the "A" whole widens the column and
+				// stands it as much further left, so that the letters and the
+				// days after them stay where they were (0.5.0, run 1a)
+				val margin = ufgInkMargin(this)
+
+				minWidth += margin
+				(layoutParams as ViewGroup.MarginLayoutParams).marginStart -= margin
 			}
 			row.findViewById<TextView>(R.id.ufg_row_days).apply {
 				text = days

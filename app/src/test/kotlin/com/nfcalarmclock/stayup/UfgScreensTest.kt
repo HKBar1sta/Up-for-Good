@@ -39,11 +39,13 @@ import java.io.File
 import java.util.Calendar
 import java.util.Date
 import java.util.EnumSet
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -75,11 +77,12 @@ data class Viewport(
 	val top: Int = 24,
 	val bottom: Int = 0,
 	val right: Int = 0,
-	val keyboard: Int = 0)
+	val keyboard: Int = 0,
+	val dpi: String = "xhdpi")
 {
 
 	/** Robolectric's qualifiers, in the order Android reads them. */
-	fun qualifiers(night: String): String = "$size-$night-xhdpi"
+	fun qualifiers(night: String): String = "$size-$night-$dpi"
 
 	companion object
 	{
@@ -97,6 +100,17 @@ data class Viewport(
 
 		/** The keyboard's height on a phone turned on its side, in dp: assumed, from memory, not checked. */
 		const val KEYBOARD_TURNED = 180
+
+		/**
+		 * The owner's phone's size, 1080 by 2404 px, at the density 2.625: 411
+		 * by 916 dp (0.5.0, run 1a). 2.625 is a density to test at, not the
+		 * phone's known one.
+		 */
+		val OWNER = Viewport("w411dp-h916dp-port", 1080, 2404, dpi = "420dpi")
+
+		/** The same density turned on its side, as [WIDE] and [WIDE_LOW]. */
+		val OWNER_WIDE = Viewport("w800dp-h480dp-land", 2100, 1260, right = 48, dpi = "420dpi")
+		val OWNER_WIDE_LOW = Viewport("w800dp-h360dp-land", 2100, 945, right = 48, dpi = "420dpi")
 	}
 
 }
@@ -175,6 +189,22 @@ class UfgScreensTest
 		"habits" to R.layout.ufg_habits,
 		"habit" to R.layout.ufg_habit,
 		"morning" to R.layout.ufg_morning)
+
+	/**
+	 * What outlives a test, as the process is the same (0.5.0, run 1a: two
+	 * tests here now store alarms): the database, the ringing and the second
+	 * ring, the text size and the clock.
+	 */
+	@After
+	fun forget()
+	{
+		NacAlarmDatabase.close(RuntimeEnvironment.getApplication())
+		StayUp.ringingSince = 0
+		StayUp.secondRing = null
+		RuntimeEnvironment.setFontScale(1f)
+		ShadowSettings.set24HourTimeFormat(false)
+		viewport = Viewport.STANDARD
+	}
 
 	@Test
 	fun drawEveryLayout()
@@ -296,6 +326,162 @@ class UfgScreensTest
 				View.MeasureSpec.makeMeasureSpec(viewport.height, View.MeasureSpec.EXACTLY))
 			scroll.scrollTo(0, 0)
 		}
+
+		checkInk(activity, name)
+	}
+
+	/** What the large times' ink check found lost over a test: asserted at its end ([assertNoInkLost]). */
+	private val inkLost = mutableListOf<String>()
+
+	/** The strings every large time is tried with (0.5.0, run 1a): the time, and its AM or PM. */
+	private val inkStrings = listOf("08:45" to "", "00:00" to "", "10:48" to "", "12:24" to "PM")
+
+	/** The large serif times a screen can show, each with its AM or PM: the doors' times. */
+	private val doorTimes = listOf(
+		R.id.ufg_main_time to R.id.ufg_main_ampm,
+		R.id.ufg_alarm_time_text to R.id.ufg_alarm_ampm,
+		R.id.ufg_guide_time_text to R.id.ufg_guide_ampm,
+		R.id.ufg_plan_time to R.id.ufg_plan_ampm,
+		R.id.ufg_ring_time to R.id.ufg_ring_ampm,
+		R.id.ufg_window_time to R.id.ufg_window_ampm)
+
+	/**
+	 * Every large serif time a screen shows keeps all its ink ([UfgInk]), as
+	 * drawn and with each of [inkStrings]: the doors' times and the alarm
+	 * rows' times on the main screen, each time and its AM or PM apart, as
+	 * they are separate views. A time out of sight in its scroll is scrolled
+	 * into it first. What is lost is printed and kept in [inkLost]. The
+	 * screen is left showing what it showed, laid out again. Answers how many
+	 * views were measured.
+	 */
+	private fun checkInk(screen: Activity, name: String): Int
+	{
+		val root = screen.window.decorView
+		val list = screen.findViewById<LinearLayout>(R.id.ufg_main_alarms)
+		val rows = list?.let { (0 until it.childCount).map(it::getChildAt) } ?: emptyList()
+		val pairs = (doorTimes.mapNotNull { (time, ampm) ->
+			screen.findViewById<TextView>(time)?.let { it to screen.findViewById<TextView>(ampm) }
+		} + rows.mapNotNull { row ->
+			row.findViewById<TextView>(R.id.ufg_row_time)?.let { it to row.findViewById<TextView>(R.id.ufg_row_ampm) }
+		}).filter { it.first.isShown }
+
+		if (pairs.isEmpty())
+		{
+			return 0
+		}
+
+		var measured = 0
+		val kept = pairs.map { (time, ampm) -> Triple(time.text, ampm.text, ampm.visibility) }
+
+		fun look(what: String)
+		{
+			for ((time, ampm) in pairs)
+			{
+				for (view in listOf(time, ampm).filter { it.isShown && it.text.isNotEmpty() })
+				{
+					val scrolled = intoView(view, root)
+					val result = UfgInk.measure(view, root)
+
+					scrolled()
+					measured++
+
+					// Printed, not asserted: a door's time wider than its row stands
+					// past the row's end, which no clip may cut but the eye may see
+					(view.parent as? UfgTimeRow)?.takeIf { view === time && view.right > it.width }?.let { row ->
+						println("Wider than its row: $name, \"${view.text}\" ($what) ends ${view.right - row.width} px " +
+							"(${(view.right - row.width) / screen.resources.displayMetrics.density} dp) past its row")
+					}
+
+					if (!result.whole)
+					{
+						val line = "$name, ${screen.resources.getResourceEntryName(view.id)} \"${view.text}\" ($what): " +
+							"${result.lost} of ${result.solid} px lost, in columns ${result.lostFrom} to ${result.lostTo}; " +
+							"the ink should start at ${result.shouldStart}, was drawn from ${result.drawnStart}"
+
+						println("Ink lost: $line")
+						inkLost.add(line)
+					}
+				}
+			}
+		}
+
+		// The rows' time column is as wide as the widest time in the list
+		fun layOutAgain()
+		{
+			if ((list != null) && rows.isNotEmpty())
+			{
+				screen.javaClass.getDeclaredMethod("alignTimes", LinearLayout::class.java)
+					.apply { isAccessible = true }
+					.invoke(screen, list)
+			}
+
+			measure(screen)
+		}
+
+		look("as drawn")
+
+		for ((time, ampm) in inkStrings)
+		{
+			for ((timeView, ampmView) in pairs)
+			{
+				timeView.text = time
+				ampmView.text = ampm
+				ampmView.visibility = if (ampm.isEmpty()) View.GONE else View.VISIBLE
+			}
+
+			layOutAgain()
+			look("tried")
+		}
+
+		pairs.forEachIndexed { i, (time, ampm) ->
+			time.text = kept[i].first
+			ampm.text = kept[i].second
+			ampm.visibility = kept[i].third
+		}
+
+		layOutAgain()
+
+		return measured
+	}
+
+	/**
+	 * Scroll [view] to the middle of what the scroll it stands in shows (its
+	 * padding cut off, where it cuts there), if it reaches below that middle
+	 * or above the top; the answer scrolls back. Low on a screen a view may be
+	 * under a bar pinned over the scroll (the main screen's key), which the
+	 * scroll cannot know; a page's foot is padded so that its last row can be
+	 * scrolled clear of the bar.
+	 */
+	private fun intoView(view: View, root: View): () -> Unit
+	{
+		var at = view.parent
+
+		while ((at is View) && (at !is ScrollView) && (at !is NestedScrollView))
+		{
+			at = at.parent
+		}
+
+		val scroll = at as? ViewGroup ?: return {}
+		val top = topIn(view, scroll)
+		val shownTop = if (scroll.clipToPadding) scroll.paddingTop else 0
+		val shownBottom = scroll.height - if (scroll.clipToPadding) scroll.paddingBottom else 0
+
+		if ((top >= shownTop) && (top + view.height <= (shownTop + shownBottom) / 2))
+		{
+			return {}
+		}
+
+		val was = scroll.scrollY
+
+		scroll.scrollTo(0, (was + top - shownTop - max(0, (shownBottom - shownTop - view.height) / 2)).coerceAtLeast(0))
+
+		return { scroll.scrollTo(0, was) }
+	}
+
+	/** Nothing a large time drew was lost over the test ([checkInk]). */
+	private fun assertNoInkLost()
+	{
+		assertTrue("Large times lost ink, ${inkLost.size} times:\n${inkLost.joinToString("\n")}", inkLost.isEmpty())
 	}
 
 	/** Lay a screen out at the viewport's size, so that what waits for its size has it. */
@@ -2127,6 +2313,331 @@ class UfgScreensTest
 
 		store.window = StayUpWindow()
 		store.settleMorning(force = true)
+		assertNoInkLost()
+	}
+
+	/**
+	 * The large times keep their ink at the density 2.625 as well (0.5.0, run
+	 * 1a): the owner's phone is 1080 by 2404 px, its density not known. Every
+	 * place a large time stands is tried as in [checkInk], in light and dark:
+	 * the main door and the alarm rows, one alarm's page (at 08:45, as the
+	 * owner's picture), the guide's step 4, the morning plan, ringing and the
+	 * window, upright, turned, and at 200%. Nothing is drawn to a file. At 2.0
+	 * the same check runs on every filled picture ([drawEveryScreenFilled]).
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun largeTimesKeepTheirInk()
+	{
+		val app = RuntimeEnvironment.getApplication() as Application
+		val notifications = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+		SystemClock.setCurrentTimeMillis(Date().time)
+		shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.CAMERA)
+		ShadowSettings.setCanDrawOverlays(true)
+		ShadowAlarmManager.setCanScheduleExactAlarms(true)
+		shadowOf(notifications).setNotificationsEnabled(true)
+		UfgNotificationShadow.allowed = true
+
+		val dao = NacAlarmDatabase.getInstance(app).alarmDao()
+		val alarms = listOf(
+			alarm(8, 45, EnumSet.allOf(Day::class.java), "Morning", true),
+			alarm(6, 30, EnumSet.of(Day.MONDAY, Day.TUESDAY, Day.WEDNESDAY, Day.THURSDAY, Day.FRIDAY), "Work", true),
+			alarm(10, 15, EnumSet.of(Day.WEDNESDAY), "", false))
+
+		runBlocking {
+			for (alarm in alarms)
+			{
+				alarm.id = dao.insert(alarm)
+			}
+		}
+
+		val store = StayUpStore(app)
+		val insideText = StayUpLogic.payload("Bathroom mirror", StayUpLogic.kindLine(StayUpSlot.INSIDE, "K7M2"))
+		val outsideText = StayUpLogic.payload("Letterbox", StayUpLogic.kindLine(StayUpSlot.OUTSIDE, "P4T9"))
+
+		assertEquals(null, UfgCodes.pair(app, StayUpSlot.INSIDE, StayUpLogic.hash(insideText), insideText))
+		assertEquals(null, UfgCodes.pair(app, StayUpSlot.OUTSIDE, StayUpLogic.hash(outsideText), outsideText))
+		store.config = store.config.copy(wantedThing = "Coffee on the balcony", firstStep = "Feet on the floor")
+
+		val listener = object : NacActiveAlarmLayoutHandler.OnAlarmActionListener
+		{
+			override fun onSnooze(alarm: NacAlarm) {}
+			override fun onDismiss(alarm: NacAlarm) {}
+		}
+
+		/** A screen laid out at the viewport's size, as [snap] lays it out, and its times tried. */
+		fun check(screen: Activity, name: String)
+		{
+			insets(screen)
+			settle()
+			measure(screen)
+			settle()
+			measure(screen)
+			assertTrue("$name: no large time shown", checkInk(screen, name) > 0)
+		}
+
+		/** The ringing screen, as the app fills it. */
+		fun ring(): UfgBareActivity
+		{
+			val activity = open(UfgBareActivity::class.java)
+
+			StayUp.ringingSince = SystemClock.elapsedRealtime()
+			ufgEdgeToEdge(activity)
+			activity.setContentView(ufgRingLayout(activity))
+			StayUpRingLayoutHandler(activity, alarms[0], listener, StayUpGate.INSIDE, {}, {}, {}, { _, _ -> })
+				.setup(activity)
+			settle()
+
+			return activity
+		}
+
+		/** The window, open for eight minutes of twenty. */
+		fun window(): StayUpWindowActivity
+		{
+			val opened = Date().time - 8 * 60_000L
+
+			store.window = StayUpWindow(openedAt = opened, deadline = opened + 20 * 60_000L, alarmId = alarms[0].id)
+			StayUp.secondRing = StayUpSecondRing(opened, opened + 22 * 60_000L)
+
+			return open(StayUpWindowActivity::class.java)
+		}
+
+		/** Ringing and the window, then nothing open. */
+		fun ringAndWindow(name: String)
+		{
+			check(ring(), "ring$name")
+			StayUp.ringingSince = 0
+			check(window(), "window$name")
+			store.window = StayUpWindow()
+			StayUp.secondRing = null
+		}
+
+		for (night in listOf("notnight" to "light", "night" to "dark"))
+		{
+			val mode = "${night.second}-2.625"
+
+			for ((scale, size) in listOf(1f to "", 2f to "-200"))
+			{
+				viewport = Viewport.OWNER
+				RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
+				RuntimeEnvironment.setFontScale(scale)
+
+				check(open(UfgMainActivity::class.java) {
+					it.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == alarms.size
+				}, "main$size-$mode")
+				check(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)) {
+					it.findViewById<TextView>(R.id.ufg_alarm_time_text).text.isNotEmpty()
+				}, "alarm$size-$mode")
+				check(guide(4), "firstrun-4$size-$mode")
+				check(open(UfgPlanActivity::class.java) {
+					it.findViewById<View>(R.id.ufg_plan_time_row).visibility == View.VISIBLE
+				}, "plan$size-$mode")
+				ringAndWindow("$size-$mode")
+			}
+
+			RuntimeEnvironment.setFontScale(1f)
+
+			for ((turned, size) in listOf(Viewport.OWNER_WIDE to "", Viewport.OWNER_WIDE_LOW to "-360"))
+			{
+				viewport = turned
+				RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
+				ringAndWindow("-wide$size-$mode")
+			}
+		}
+
+		viewport = Viewport.STANDARD
+		assertNoInkLost()
+	}
+
+}
+
+/**
+ * The ink of a large time as drawn in place, against the ink its glyphs
+ * should draw (0.5.0, run 1a: the first figure of "08:45" was cut flat at
+ * its left on the owner's phone, 20 December 2026).
+ *
+ * - **Drawn:** the screen drawn twice over the time's place, once as it is
+ *   and once with the time's text made transparent; where the two differ is
+ *   the ink that reached the screen, after every clip on the way.
+ * - **Should be there:** the same text drawn alone on a bitmap that clips
+ *   nothing, with a copy of the view's own paint (font, size, letter spacing,
+ *   features), at the view's own origin and baseline, where the layout
+ *   draws its first letter (its alignment and any margin at the start).
+ *
+ * A pixel of the glyphs' own is one the unclipped mask covers by half or
+ * more ([SOLID]); it is lost when the two frames differ there by less than
+ * [DRAWN] of 255 in every channel. Pixels under half covered are left out:
+ * they are the antialiased edge, where a sub-pixel difference in where the
+ * edge falls could show as a difference of a few levels. `getTextBounds`
+ * gives the ink box only to describe where the ink stands, never as the
+ * pass mark.
+ */
+internal object UfgInk
+{
+
+	/** A mask pixel covered at least this much (of 255) is the glyphs' own ink. */
+	const val SOLID = 128
+
+	/**
+	 * Drawn ink differs from the frame without the text by at least this
+	 * much (of 255) in some channel. Large text holds 3 to 1 against its
+	 * ground, so a pixel at least half covered differs by far more.
+	 */
+	const val DRAWN = 8
+
+	/**
+	 * What was found for one text, in pixels across [root]: how many of the
+	 * glyphs' own pixels there are and how many were lost, the columns the
+	 * lost ones stand in, where the ink should start and where it was drawn
+	 * from, and the ink box's left by `getTextBounds` (geometry only). A
+	 * column is -1 where there is none.
+	 */
+	data class Result(val solid: Int, val lost: Int, val lostFrom: Int, val lostTo: Int, val shouldStart: Int,
+		val drawnStart: Int, val boundsLeft: Int)
+	{
+		val whole: Boolean
+			get() = lost == 0
+	}
+
+	/** Measure [text], laid out and shown in [root], which is drawn at (0, 0). */
+	fun measure(text: TextView, root: View): Result
+	{
+		val layout = requireNotNull(text.layout) { "\"${text.text}\" is not laid out" }
+
+		require(layout.lineCount == 1) { "\"${text.text}\" stands on ${layout.lineCount} lines" }
+
+		val left = leftIn(text, root)
+		val top = topIn(text, root)
+		val reach = ceil(text.textSize.toDouble()).toInt()
+		val region = android.graphics.Rect(left - reach, top - reach, left + text.width + reach,
+			top + text.height + reach)
+
+		require(region.intersect(0, 0, root.width, root.height)) { "\"${text.text}\" is outside the screen" }
+
+		val drawn = frame(root, region)
+		val colors = text.textColors
+
+		text.setTextColor(Color.TRANSPARENT)
+
+		val bare = try
+		{
+			frame(root, region)
+		}
+		finally
+		{
+			text.setTextColor(colors)
+		}
+
+		val shown = text.text.toString()
+		// Where the layout draws the first letter: its alignment and any
+		// margin at the text's start (0.5.0, run 1a: AM's), which
+		// `getLineLeft` leaves out; the same as it where there is none
+		val x = left + text.compoundPaddingLeft - text.scrollX + layout.getPrimaryHorizontal(0)
+		val baseline = (top + text.baseline).toFloat()
+		val paint = android.text.TextPaint(text.paint).apply {
+			color = Color.BLACK
+			shader = null
+			clearShadowLayer()
+		}
+		val mask = Bitmap.createBitmap(region.width(), region.height(), Bitmap.Config.ARGB_8888)
+
+		Canvas(mask).apply {
+			translate(-region.left.toFloat(), -region.top.toFloat())
+			drawText(shown, x, baseline, paint)
+		}
+
+		val bounds = android.graphics.Rect()
+
+		paint.getTextBounds(shown, 0, shown.length, bounds)
+
+		val w = region.width()
+		val h = region.height()
+		val a = IntArray(w * h).also { drawn.getPixels(it, 0, w, 0, 0, w, h) }
+		val b = IntArray(w * h).also { bare.getPixels(it, 0, w, 0, 0, w, h) }
+		val m = IntArray(w * h).also { mask.getPixels(it, 0, w, 0, 0, w, h) }
+		var solid = 0
+		var lost = 0
+		var lostFrom = Int.MAX_VALUE
+		var lostTo = -1
+		var shouldStart = Int.MAX_VALUE
+		var drawnStart = Int.MAX_VALUE
+
+		for (i in 0 until w * h)
+		{
+			val column = region.left + i % w
+			val ink = Color.alpha(m[i])
+			val difference = maxOf(abs(Color.red(a[i]) - Color.red(b[i])), abs(Color.green(a[i]) - Color.green(b[i])),
+				abs(Color.blue(a[i]) - Color.blue(b[i])))
+
+			if (ink > 0) shouldStart = min(shouldStart, column)
+			if (difference >= DRAWN) drawnStart = min(drawnStart, column)
+
+			if (ink >= SOLID)
+			{
+				solid++
+
+				if (difference < DRAWN)
+				{
+					lost++
+					lostFrom = min(lostFrom, column)
+					lostTo = max(lostTo, column)
+				}
+			}
+		}
+
+		val none = { c: Int -> if (c == Int.MAX_VALUE) -1 else c }
+
+		return Result(solid, lost, none(lostFrom), lostTo, none(shouldStart), none(drawnStart),
+			(x + bounds.left).toInt())
+	}
+
+	/** [root] drawn over [region] alone, as the pictures are drawn. */
+	private fun frame(root: View, region: android.graphics.Rect): Bitmap
+	{
+		val bitmap = Bitmap.createBitmap(region.width(), region.height(), Bitmap.Config.ARGB_8888)
+
+		Canvas(bitmap).apply {
+			translate(-region.left.toFloat(), -region.top.toFloat())
+			clipRect(region)
+			root.draw(this)
+		}
+
+		return bitmap
+	}
+
+	/** Where a view's left edge stands in [root], as laid out and scrolled. */
+	fun leftIn(view: View, root: View): Int
+	{
+		var left = 0
+		var at = view
+
+		while (at !== root)
+		{
+			val parent = at.parent as View
+
+			left += at.left - parent.scrollX
+			at = parent
+		}
+
+		return left
+	}
+
+	/** Where a view's top stands in [root], as laid out and scrolled. */
+	fun topIn(view: View, root: View): Int
+	{
+		var top = 0
+		var at = view
+
+		while (at !== root)
+		{
+			val parent = at.parent as View
+
+			top += at.top - parent.scrollY
+			at = parent
+		}
+
+		return top
 	}
 
 }

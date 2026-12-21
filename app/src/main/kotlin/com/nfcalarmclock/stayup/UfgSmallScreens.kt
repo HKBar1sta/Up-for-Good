@@ -184,7 +184,7 @@ class UfgPlanActivity
 
 			findViewById<TextView>(R.id.ufg_plan_time).text = time
 			findViewById<TextView>(R.id.ufg_plan_ampm).apply {
-				text = ampm
+				text = ufgInkFromStart(this, ampm)
 				visibility = if (ampm.isEmpty()) View.GONE else View.VISIBLE
 			}
 			row.visibility = View.VISIBLE

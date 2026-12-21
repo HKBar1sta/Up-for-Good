@@ -28,6 +28,9 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.LeadingMarginSpan
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.MotionEvent
@@ -1956,6 +1959,13 @@ class UfgTimeRow @JvmOverloads constructor(
 	/** The row's end stands level with a door's pull, and keeps clear of it. */
 	private val clearOfPull: Boolean
 
+	/**
+	 * The margin at the start of AM's text ([ufgInkMargin]): AM is laid out
+	 * as much further left, so that its letters start where they would
+	 * (0.5.0, run 1a).
+	 */
+	private var ampmMargin = 0
+
 	init
 	{
 		val a = context.obtainStyledAttributes(attrs, R.styleable.UfgTimeRow)
@@ -1993,7 +2003,10 @@ class UfgTimeRow @JvmOverloads constructor(
 			ampm?.measure(free, free)
 		}
 
-		val ampmW = if (showsAmpm) (ampm?.measuredWidth ?: 0) + gap else 0
+		ampmMargin = if (showsAmpm) ampm?.let(::ufgInkMargin) ?: 0 else 0
+
+		val ampmOwnW = if (showsAmpm) (ampm?.measuredWidth ?: 0) - ampmMargin else 0
+		val ampmW = if (showsAmpm) ampmOwnW + gap else 0
 
 		// A time wider than its place takes the largest size that fits; one
 		// that keeps AM beside it, the largest at which both fit
@@ -2048,7 +2061,7 @@ class UfgTimeRow @JvmOverloads constructor(
 		}
 		else if (stacked)
 		{
-			width = max(time.measuredWidth, ampm?.measuredWidth ?: 0)
+			width = max(time.measuredWidth, ampmOwnW)
 			height = timeH + (ampm?.measuredHeight ?: 0)
 		}
 		else
@@ -2080,15 +2093,17 @@ class UfgTimeRow @JvmOverloads constructor(
 		{
 			val below = top + time.measuredHeight - 2 * trim
 
+			val ampmLeft = left - ampmMargin
+
 			time.layout(left, top - trim, left + time.measuredWidth, top - trim + time.measuredHeight)
-			ampm.layout(left, below, left + ampm.measuredWidth, below + ampm.measuredHeight)
+			ampm.layout(ampmLeft, below, ampmLeft + ampm.measuredWidth, below + ampm.measuredHeight)
 		}
 		else
 		{
 			val above = max(time.baseline - trim, ampm.baseline)
 			val timeTop = top + above - time.baseline
 			val ampmTop = top + above - ampm.baseline
-			val ampmLeft = left + time.measuredWidth + gap
+			val ampmLeft = left + time.measuredWidth + gap - ampmMargin
 
 			time.layout(left, timeTop, left + time.measuredWidth, timeTop + time.measuredHeight)
 			ampm.layout(ampmLeft, ampmTop, ampmLeft + ampm.measuredWidth, ampmTop + ampm.measuredHeight)
@@ -2112,7 +2127,7 @@ class UfgTimeRow @JvmOverloads constructor(
 		val ampmView = getChildAt(1) as? TextView
 
 		timeView.text = time
-		ampmView?.text = ampm
+		ampmView?.text = ampmView?.let { ufgInkFromStart(it, ampm) }
 		ampmView?.visibility = if (ampm.isEmpty()) View.GONE else View.VISIBLE
 		contentDescription = ufgTime(context, millis)
 	}
@@ -2252,6 +2267,47 @@ fun ufgTimeParts(context: Context, hour: Int, minute: Int): Pair<String, String>
 	}.timeInMillis
 
 	return ufgTimeParts(context, millis)
+}
+
+/**
+ * AM or PM as a large time shows it (0.5.0, run 1a). Instrument Serif's "A"
+ * reaches 0.018 em left of where its text starts, and a TextView cuts what
+ * it draws at that start (its clip is its padding's edge, whatever the
+ * padding): the text is given a margin at its start as wide as the reach,
+ * in whole pixels, by `getTextBounds` with the view's own paint. The view
+ * is then that much wider, and whoever places it stands it as much further
+ * left ([ufgInkMargin]), so that its letters start where they did. A text
+ * whose ink starts at or after its start (the figures, "PM") is unchanged.
+ */
+fun ufgInkFromStart(view: TextView, text: String): CharSequence
+{
+	if (text.isEmpty())
+	{
+		return text
+	}
+
+	val bounds = Rect()
+
+	view.paint.getTextBounds(text, 0, text.length, bounds)
+
+	val reach = max(0, -bounds.left)
+
+	if (reach == 0)
+	{
+		return text
+	}
+
+	return SpannableString(text).apply {
+		setSpan(LeadingMarginSpan.Standard(reach), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+	}
+}
+
+/** The margin [ufgInkFromStart] gave the text a view shows: 0 if none. */
+fun ufgInkMargin(view: TextView): Int
+{
+	val text = view.text as? Spanned ?: return 0
+
+	return text.getSpans(0, text.length, LeadingMarginSpan.Standard::class.java).sumOf { it.getLeadingMargin(true) }
 }
 
 /* ------------------------------------------------------------------------ */
