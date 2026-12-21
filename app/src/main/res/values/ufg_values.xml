@@ -215,6 +215,11 @@
 		<item name="lineHeight">28sp</item>
 	</style>
 
+	<!-- 0.5.0: AM or PM beside a large time, tracked 0.06 em as drawn (screens.css, .ampm) -->
+	<style name="Ufg.T.Name.Ampm">
+		<item name="android:letterSpacing">0.06</item>
+	</style>
+
 	<!-- 24, serif: a sentence set in the serif is prose, so its lines stand 32 apart -->
 	<style name="Ufg.T.Name.Says">
 		<item name="android:lineHeight" tools:targetApi="28">32sp</item>
@@ -405,10 +410,16 @@
 
 	<!-- Main screen -->
 	<string name="ufg_next_alarm">Next alarm</string>
-	<string name="ufg_next_none">None set</string>
+	<string name="ufg_next_none">No alarm set</string>
 	<string name="ufg_next_in_minutes">in %1$d&#160;min</string>
 	<string name="ufg_next_in_hours">in %1$d&#160;h %2$d&#160;min</string>
-	<string name="ufg_next_in_days">in %1$d&#160;d %2$d&#160;h</string>
+	<!-- 0.5.0: an alarm a day or more away, by its day and time: "Sat, 6:30 AM" -->
+	<string name="ufg_next_on_day">%1$s, %2$s</string>
+	<!-- 0.5.0: the time now under the floor while this morning's list is open; the door's
+	     time and its two lines read as one sentence -->
+	<string name="ufg_now">Now</string>
+	<string name="ufg_now_next_in">%1$s. Next alarm %2$s</string>
+	<string name="ufg_now_none">%1$s. No alarm set</string>
 	<string name="ufg_alarms">Alarms</string>
 	<string name="ufg_alarms_none">None yet.</string>
 	<string name="ufg_alarm_add">+ Alarm</string>
@@ -422,6 +433,7 @@
 	<string name="ufg_pair">Pair</string>
 	<string name="ufg_diary">Diary</string>
 	<string name="ufg_plan">Morning plan</string>
+	<string name="ufg_settings">Settings</string>
 	<string name="ufg_about">About</string>
 		<string name="ufg_notice_notifications">Notifications are off, so an alarm cannot show.</string>
 	<string name="ufg_notice_channel">One kind of notification is off, so an alarm or its window may not show.</string>
@@ -444,8 +456,6 @@
 	<string name="ufg_notice_no_page">This can be allowed in the phone\'s settings, under Apps, Up for Good.</string>
 	<string name="ufg_notice_pair_again">Pair again</string>
 	<string name="ufg_main_empty_what">An alarm that stops for one code inside the home, and asks for a second code outside it.</string>
-	<string name="ufg_next_door">%1$s, %2$s</string>
-	<string name="ufg_next_line">%1$s %2$s, %3$s</string>
 	<string name="ufg_alarm_days_range">%1$s to %2$s</string>
 	<string name="ufg_alarm_days_pair">%1$s and %2$s</string>
 	<string name="ufg_alarm_once_word">Once</string>

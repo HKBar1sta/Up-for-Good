@@ -88,7 +88,7 @@
 									android:layout_marginStart="-4dp"
 									app:ufgLineHeight="56sp">
 									<TextView style="@style/Ufg.T.Door" android:id="@+id/ufg_alarm_time_text" tools:text="6:30" />
-									<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_alarm_ampm" tools:text="AM" />
+									<TextView style="@style/Ufg.T.Name.Ampm" android:id="@+id/ufg_alarm_ampm" tools:text="AM" />
 								</com.nfcalarmclock.stayup.UfgTimeRow>
 								<ImageView android:id="@+id/ufg_alarm_time_mark" android:layout_width="wrap_content"
 									android:layout_height="wrap_content" android:layout_marginStart="@dimen/ufg_s8"

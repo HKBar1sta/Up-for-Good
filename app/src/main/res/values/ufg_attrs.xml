@@ -15,6 +15,14 @@
 		</attr>
 		<!-- The row stands on a door level with its pull: it keeps 8 dp clear of it -->
 		<attr name="ufgClearOfPull" format="boolean" />
+		<!-- 0.5.0, the main door's time now: the figures keep the width of the widest
+		     minute of the hour shown, so that AM or PM beside them does not move as the
+		     minutes change -->
+		<attr name="ufgHourSlot" format="boolean" />
+		<!-- 0.5.0, the ringing and window doors (the owner's "Shrink to fit"): a time whose
+		     ink would reach past the leaf's face, or within 8 dp of a pull beside its line,
+		     is set as much smaller as keeps it clear, under 96 if need be -->
+		<attr name="ufgShrinkToFit" format="boolean" />
 	</declare-styleable>
 	<declare-styleable name="UfgDoorView">
 		<!-- Where the pull's top stands below the leaf's top, as drawn (below the status
@@ -22,6 +30,10 @@
 		<attr name="ufgPullTop" format="dimension" />
 		<!-- The same at the largest text, where the door is drawn otherwise -->
 		<attr name="ufgPullTopLarge" format="dimension" />
+		<!-- 0.5.0: the same while the door is ajar, where it is drawn otherwise than shut
+		     (the main door: the pull under the time now when shut, under the deadline ajar) -->
+		<attr name="ufgPullTopAjar" format="dimension" />
+		<attr name="ufgPullTopAjarLarge" format="dimension" />
 	</declare-styleable>
 	<declare-styleable name="UfgRoomLayout">
 		<!-- The kind of room (DESIGN.md, section 2): with a door, with none (lit from a

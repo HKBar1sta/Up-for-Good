@@ -3,7 +3,8 @@
      top: the next alarm on it, or the window's deadline while one is open, or this
      morning's list in the open doorway. The house's own pages stand beside it; under
      the floor, the notices, the alarms, the codes and the habits; one key pinned at the
-     foot. GPL-3.0-or-later. -->
+     foot. 0.5.0: the shut door says the time now, with the next alarm at the leaf's foot;
+     the pull stands under the time's line; a fourth key, "Settings". GPL-3.0-or-later. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
 	xmlns:app="http://schemas.android.com/apk/res-auto"
 	xmlns:tools="http://schemas.android.com/tools"
@@ -43,17 +44,22 @@
 						android:id="@id/ufg_door"
 						android:layout_width="@dimen/ufg_door_main_w"
 						android:layout_height="@dimen/ufg_door_main_h"
-						app:ufgPullTop="64dp"
-						app:ufgPullTopLarge="68dp">
+						app:ufgPullTop="96dp"
+						app:ufgPullTopLarge="136dp"
+						app:ufgPullTopAjar="116dp"
+						app:ufgPullTopAjarLarge="204dp">
 
 						<LinearLayout
 							android:id="@id/ufg_door_leaf"
 							android:layout_width="match_parent"
 							android:layout_height="match_parent"
 							android:orientation="vertical">
+							<!-- Shown while ajar only, over the deadline; the door speaks for all of
+							     it (UfgMainActivity.showDoorWords) -->
 							<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_main_door_label"
 								android:layout_width="match_parent" android:textColor="@color/ufg_ink"
-								android:breakStrategy="balanced" android:text="@string/ufg_next_alarm"
+								android:breakStrategy="balanced" android:text="@string/ufg_window_by"
+								android:importantForAccessibility="no"
 								tools:ignore="UnusedAttribute" />
 							<com.nfcalarmclock.stayup.UfgTimeRow
 								android:id="@+id/ufg_main_time_row"
@@ -63,16 +69,20 @@
 								android:layout_marginTop="@dimen/ufg_s4"
 								app:ufgLineHeight="56sp"
 								app:ufgAmpm="beside"
-								app:ufgClearOfPull="true">
-								<TextView style="@style/Ufg.T.Door" android:id="@+id/ufg_main_time" tools:text="6:30" />
-								<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_main_ampm" tools:text="AM" />
+								app:ufgClearOfPull="true"
+								app:ufgHourSlot="true">
+								<TextView style="@style/Ufg.T.Door" android:id="@+id/ufg_main_time" tools:text="10:48" />
+								<TextView style="@style/Ufg.T.Name.Ampm" android:id="@+id/ufg_main_ampm" tools:text="AM" />
 							</com.nfcalarmclock.stayup.UfgTimeRow>
-							<TextView style="@style/Ufg.T.Title" android:id="@+id/ufg_main_none_set"
-								android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_next_none"
-								android:visibility="gone" />
 							<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+							<!-- At the leaf's foot, left of the pull: "Next alarm" over when, or "No
+							     alarm set" over an empty line, so that the leaf keeps its shape -->
+							<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_main_next_label"
+								android:layout_width="match_parent" android:layout_marginEnd="@dimen/ufg_s12"
+								android:importantForAccessibility="no" android:text="@string/ufg_next_alarm" />
 							<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_main_next_in"
-								android:layout_width="match_parent" tools:text="Thu, in 7 h 42 min" />
+								android:layout_width="match_parent" android:layout_marginEnd="@dimen/ufg_s12"
+								android:importantForAccessibility="no" tools:text="in 7 h 42 min" />
 						</LinearLayout>
 
 						<LinearLayout
@@ -107,6 +117,10 @@
 							android:layout_width="wrap_content" android:layout_height="wrap_content"
 							android:gravity="start|center_vertical" android:paddingStart="0dp" android:paddingEnd="0dp"
 							android:minWidth="@dimen/ufg_tap" android:text="@string/ufg_plan" />
+						<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_main_settings"
+							android:layout_width="wrap_content" android:layout_height="wrap_content"
+							android:gravity="start|center_vertical" android:paddingStart="0dp" android:paddingEnd="0dp"
+							android:minWidth="@dimen/ufg_tap" android:text="@string/ufg_settings" />
 						<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_main_about"
 							android:layout_width="wrap_content" android:layout_height="wrap_content"
 							android:gravity="start|center_vertical" android:paddingStart="0dp" android:paddingEnd="0dp"
@@ -114,7 +128,7 @@
 					</LinearLayout>
 				</LinearLayout>
 
-				<!-- While the doorway is open, the next alarm is one line under the floor -->
+				<!-- While the doorway is open, the time now and the next alarm are one line under the floor -->
 				<LinearLayout
 					android:id="@+id/ufg_main_next_line"
 					android:layout_width="match_parent"
@@ -122,9 +136,9 @@
 					android:layout_marginTop="@dimen/ufg_s20"
 					android:orientation="vertical"
 					android:visibility="gone">
-					<TextView style="@style/Ufg.T.Label" android:text="@string/ufg_next_alarm" />
+					<TextView style="@style/Ufg.T.Label" android:text="@string/ufg_now" />
 					<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_main_next_text"
-						android:layout_width="match_parent" tools:text="Fri 6:30 AM, in 23 h 25 min" />
+						android:layout_width="match_parent" tools:text="7:05 AM. Next alarm in 23 h 25 min" />
 				</LinearLayout>
 
 				<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_main_empty_what"

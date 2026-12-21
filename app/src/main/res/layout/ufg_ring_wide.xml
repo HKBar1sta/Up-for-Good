@@ -60,12 +60,13 @@
 							android:screenReaderFocusable="true"
 							tools:ignore="UnusedAttribute"
 							app:ufgLineHeight="88sp"
+							app:ufgShrinkToFit="true"
 							app:ufgClearOfPull="true"
 							android:layout_width="match_parent"
 							android:layout_height="wrap_content"
 							android:layout_marginStart="-4dp">
 							<TextView style="@style/Ufg.T.Time" android:id="@+id/ufg_ring_time" tools:text="6:30" />
-							<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_ring_ampm" tools:text="AM" />
+							<TextView style="@style/Ufg.T.Name.Ampm" android:id="@+id/ufg_ring_ampm" tools:text="AM" />
 						</com.nfcalarmclock.stayup.UfgTimeRow>
 					</LinearLayout>
 				</com.nfcalarmclock.stayup.UfgDoorView>

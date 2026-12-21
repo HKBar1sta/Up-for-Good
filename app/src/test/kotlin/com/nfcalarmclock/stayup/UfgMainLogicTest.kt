@@ -5,6 +5,11 @@
  */
 package com.nfcalarmclock.stayup
 
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -481,6 +486,149 @@ class UfgMainLogicTest
 	fun aLeafThatNeedsMoreThanTheDrawnHeightKeepsTheDrawnHeight()
 	{
 		assertEquals(drawn, ufgDoorHeightToFit(current = drawn, drawn = drawn, least = 900, over = 96, slack = slack, step = step))
+	}
+
+
+	/* -------------------------------------------------------------------- */
+	/* 0.5.0, 4D: the time now on the main door                              */
+	/* -------------------------------------------------------------------- */
+
+	private val utc: TimeZone = TimeZone.getTimeZone("UTC")
+
+	/** A moment in [zone]: the date, the hour, the minute, the second and the millisecond. */
+	private fun at(zone: TimeZone, y: Int, mo: Int, d: Int, h: Int, mi: Int, sec: Int = 0, ms: Int = 0): Long =
+		Calendar.getInstance(zone).apply {
+			clear()
+			set(y, mo - 1, d, h, mi, sec)
+			set(Calendar.MILLISECOND, ms)
+		}.timeInMillis
+
+	/** The door's words, in English, with the day form in [zone] as "Sat, 6:30". */
+	private fun inWords(next: Long, now: Long, zone: TimeZone = utc): String =
+		UfgMainLogic.nextIn(next, now, zone, UfgNextWords(
+			minutes = { "in $it min" },
+			hours = { h, m -> "in $h h $m min" },
+			day = { SimpleDateFormat("EEE, H:mm", Locale.ENGLISH).apply { timeZone = zone }.format(Date(it)) }))
+
+	@Test
+	fun theDoorSaysTheTimeNowUnlessAjarOrOpen()
+	{
+		assertEquals(UfgDoorWords.DEADLINE, UfgMainLogic.doorWords(UfgMainDoor.AJAR, hasNext = true))
+		assertEquals(UfgDoorWords.DEADLINE, UfgMainLogic.doorWords(UfgMainDoor.AJAR, hasNext = false))
+		assertEquals(UfgDoorWords.NOW_AND_NEXT, UfgMainLogic.doorWords(UfgMainDoor.SHUT, hasNext = true))
+		assertEquals(UfgDoorWords.NOW_AND_NONE, UfgMainLogic.doorWords(UfgMainDoor.SHUT, hasNext = false))
+		assertEquals(UfgDoorWords.NOW_UNDER_FLOOR, UfgMainLogic.doorWords(UfgMainDoor.OPEN, hasNext = true))
+		assertEquals(UfgDoorWords.NOW_UNDER_FLOOR, UfgMainLogic.doorWords(UfgMainDoor.OPEN, hasNext = false))
+	}
+
+	@Test
+	fun theInLineCountsFromTheMinuteShown()
+	{
+		val alarm = at(utc, 2026, 12, 9, 18, 30)
+
+		// "10:48" with an alarm at 18:30, whatever the seconds (plan 9.8, L1)
+		assertEquals("in 7 h 42 min", inWords(alarm, at(utc, 2026, 12, 9, 10, 48)))
+		assertEquals("in 7 h 42 min", inWords(alarm, at(utc, 2026, 12, 9, 10, 48, 59, 999)))
+		assertEquals("in 7 h 41 min", inWords(alarm, at(utc, 2026, 12, 9, 10, 49)))
+	}
+
+	@Test
+	fun theInLineEdgesFallOnWholeMinutes()
+	{
+		val alarm = at(utc, 2026, 12, 9, 11, 48)
+
+		// 59 s and 60 s before: the minute before the alarm's
+		assertEquals("in 1 min", inWords(alarm, at(utc, 2026, 12, 9, 11, 47, 1)))
+		assertEquals("in 1 min", inWords(alarm, at(utc, 2026, 12, 9, 11, 47, 0)))
+		assertEquals("in 1 min", inWords(alarm, at(utc, 2026, 12, 9, 11, 47, 59, 999)))
+		assertEquals("in 2 min", inWords(alarm, at(utc, 2026, 12, 9, 11, 46, 59, 999)))
+
+		// 59 min and 60 min
+		assertEquals("in 59 min", inWords(alarm, at(utc, 2026, 12, 9, 10, 49, 0)))
+		assertEquals("in 1 h 0 min", inWords(alarm, at(utc, 2026, 12, 9, 10, 48, 59, 999)))
+		assertEquals("in 1 h 0 min", inWords(alarm, at(utc, 2026, 12, 9, 10, 48, 0)))
+
+		// 23 h 59 min and 24 h: a day or more away, its day and time
+		val tomorrow = at(utc, 2026, 12, 10, 11, 48)
+
+		assertEquals("in 23 h 59 min", inWords(tomorrow, at(utc, 2026, 12, 9, 11, 49, 0)))
+		assertEquals("Thu, 11:48", inWords(tomorrow, at(utc, 2026, 12, 9, 11, 48, 59, 999)))
+		assertEquals("Thu, 11:48", inWords(tomorrow, at(utc, 2026, 12, 9, 11, 48, 0)))
+		assertEquals("Sat, 6:30", inWords(at(utc, 2026, 12, 12, 6, 30), at(utc, 2026, 12, 9, 22, 48)))
+	}
+
+	@Test
+	fun theInLineCrossesMidnightAndNoon()
+	{
+		assertEquals("in 1 min", inWords(at(utc, 2026, 12, 10, 0, 0), at(utc, 2026, 12, 9, 23, 59, 30)))
+		assertEquals("in 45 min", inWords(at(utc, 2026, 12, 10, 0, 15), at(utc, 2026, 12, 9, 23, 30)))
+		assertEquals("in 6 h 30 min", inWords(at(utc, 2026, 12, 10, 6, 30), at(utc, 2026, 12, 10, 0, 0)))
+		assertEquals("in 1 min", inWords(at(utc, 2026, 12, 9, 12, 0), at(utc, 2026, 12, 9, 11, 59, 59, 999)))
+		assertEquals("in 1 h 30 min", inWords(at(utc, 2026, 12, 9, 12, 30), at(utc, 2026, 12, 9, 11, 0)))
+		assertEquals("in 59 min", inWords(at(utc, 2026, 12, 9, 13, 0), at(utc, 2026, 12, 9, 12, 1)))
+	}
+
+	@Test
+	fun theInLineFollowsTheZoneShown()
+	{
+		val kolkata = TimeZone.getTimeZone("Asia/Kolkata")
+		val tokyo = TimeZone.getTimeZone("Asia/Tokyo")
+		val next = at(utc, 2026, 12, 11, 21, 30)
+		val now = at(utc, 2026, 12, 9, 22, 0)
+
+		// The same two moments, told in another zone: the minutes are the
+		// same, the day and the time are the zone's own
+		assertEquals("Fri, 21:30", inWords(next, now, utc))
+		assertEquals("Sat, 6:30", inWords(next, now, tokyo))
+		assertEquals("Sat, 3:00", inWords(next, now, kolkata))
+		assertEquals(UfgMainLogic.minutesTo(next, now, utc), UfgMainLogic.minutesTo(next, now, kolkata))
+	}
+
+	@Test
+	fun theInLineCountsRealMinutesAcrossSummerTime()
+	{
+		val london = TimeZone.getTimeZone("Europe/London")
+
+		// The last Sunday of March 2027: at 01:00 GMT the clocks go to 02:00
+		// BST. 22:00 on the Saturday to 06:30 on the Sunday is 7 h 30 min, not
+		// the 8 h 30 min the clock faces differ by
+		val now = at(london, 2027, 3, 27, 22, 0)
+		val alarm = at(london, 2027, 3, 28, 6, 30)
+
+		assertEquals("in 7 h 30 min", inWords(alarm, now, london))
+		// 02:00 BST, the first minute after the change, is 01:00 UTC: from
+		// 00:59 GMT it is a minute away, though the faces differ by 61
+		val change = at(utc, 2027, 3, 28, 1, 0)
+
+		assertEquals("in 1 min", inWords(change, at(utc, 2027, 3, 28, 0, 59, 30), london))
+		assertEquals("in 1 h 1 min", inWords(change, at(utc, 2027, 3, 27, 23, 59), london))
+	}
+
+	@Test
+	fun theHourSlotHoldsTheWidestMinuteOfTheHourShown()
+	{
+		// Widths as if each figure had its own: "1" narrow, "0" wide
+		val widths = mapOf('0' to 46f, '1' to 25f, '2' to 40f, '3' to 37f, '4' to 39f, '5' to 38f, '6' to 40f,
+			'7' to 36f, '8' to 43f, '9' to 40f, ':' to 21f)
+		val width = { text: String -> text.sumOf { (widths[it] ?: 0f).toDouble() }.toFloat() }
+		val format = { millis: Long -> SimpleDateFormat("h:mm", Locale.ENGLISH).apply { timeZone = utc }.format(Date(millis)) }
+		val ten = UfgMainLogic.minutesOfHour(at(utc, 2026, 12, 9, 22, 48), utc, format)
+		val tenLater = UfgMainLogic.minutesOfHour(at(utc, 2026, 12, 9, 22, 0), utc, format)
+		val eleven = UfgMainLogic.minutesOfHour(at(utc, 2026, 12, 9, 23, 5), utc, format)
+
+		assertEquals(60, ten.size)
+		assertEquals("10:00", ten.first())
+		assertEquals("10:59", ten.last())
+		assertEquals(ten, tenLater)
+
+		val slot = UfgMainLogic.hourSlot(ten, width)
+
+		// The same through the hour, and no minute wider: AM or PM stands still
+		assertEquals(width("10:00"), slot)
+		assertTrue(ten.all { width(it) <= slot })
+		assertEquals(width("11:00"), UfgMainLogic.hourSlot(eleven, width))
+		assertTrue(UfgMainLogic.hourSlot(eleven, width) < slot)
+		assertEquals(0f, UfgMainLogic.hourSlot(emptyList(), width))
 	}
 
 }

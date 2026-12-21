@@ -5,6 +5,9 @@
  */
 package com.nfcalarmclock.stayup
 
+import java.util.Calendar
+import java.util.TimeZone
+
 /**
  * The door on the main screen (DESIGN.md, section 2).
  */
@@ -192,8 +195,116 @@ class UfgDayWords(
 	val range: (first: String, last: String) -> String,
 	val pair: (first: String, second: String) -> String)
 
+/**
+ * The words the next alarm is told in on the main door (0.5.0, 4D), in the
+ * phone's language: "in 42 min", "in 7 h 42 min", or its day and time,
+ * "Sat, 6:30 AM", a day or more away.
+ */
+class UfgNextWords(
+	val minutes: (minutes: Long) -> String,
+	val hours: (hours: Long, minutes: Long) -> String,
+	val day: (millis: Long) -> String)
+
+/**
+ * What the main door says (0.5.0, 4D), by its state ([UfgMainDoor]) and
+ * whether an alarm is next.
+ */
+enum class UfgDoorWords
+{
+
+	/** Ajar: the window's deadline, as in 0.4.0. */
+	DEADLINE,
+
+	/** Shut: the time now, with "Next alarm" over when, at the leaf's foot. */
+	NOW_AND_NEXT,
+
+	/** Shut, with no alarm on: the time now, and "No alarm set" at the foot. */
+	NOW_AND_NONE,
+
+	/** Open: the doorway; the time now and the next alarm in one line under the floor. */
+	NOW_UNDER_FLOOR
+
+}
+
 object UfgMainLogic
 {
+
+	/** What the main door says, in its state, with an alarm next or none (0.5.0). */
+	fun doorWords(state: UfgMainDoor, hasNext: Boolean): UfgDoorWords = when
+	{
+		state == UfgMainDoor.AJAR -> UfgDoorWords.DEADLINE
+		state == UfgMainDoor.OPEN -> UfgDoorWords.NOW_UNDER_FLOOR
+		hasNext -> UfgDoorWords.NOW_AND_NEXT
+		else -> UfgDoorWords.NOW_AND_NONE
+	}
+
+	/**
+	 * The start of the minute a moment falls in, in [zone] (0.5.0): the
+	 * minute a clock in that zone shows.
+	 */
+	fun minuteOf(millis: Long, zone: TimeZone): Long
+	{
+		return Calendar.getInstance(zone).run {
+			timeInMillis = millis
+			set(Calendar.SECOND, 0)
+			set(Calendar.MILLISECOND, 0)
+			timeInMillis
+		}
+	}
+
+	/**
+	 * The last moment of the minute shown (0.5.0): the next alarm is chosen
+	 * against it, so that an alarm due in the minute shown, or before it, has
+	 * moved on to its next time.
+	 */
+	fun endOfMinute(millis: Long, zone: TimeZone): Long = minuteOf(millis, zone) + 59_999L
+
+	/**
+	 * Whole minutes from the minute shown to the alarm's (0.5.0): the
+	 * difference between the two, each rounded down to its minute. "10:48"
+	 * with an alarm at 18:30 is 462, whatever the seconds.
+	 */
+	fun minutesTo(next: Long, now: Long, zone: TimeZone): Long =
+		(minuteOf(next, zone) - minuteOf(now, zone)) / 60_000L
+
+	/**
+	 * When the next alarm is, as the main door says it (0.5.0): "in N min"
+	 * under an hour (never under 1, as the alarm is after the minute shown),
+	 * "in H h M min" under a day, and its day and time a day or more away.
+	 */
+	fun nextIn(next: Long, now: Long, zone: TimeZone, words: UfgNextWords): String
+	{
+		val minutes = minutesTo(next, now, zone).coerceAtLeast(1L)
+
+		return when
+		{
+			minutes < 60L -> words.minutes(minutes)
+			minutes < 24L * 60L -> words.hours(minutes / 60L, minutes % 60L)
+			else -> words.day(next)
+		}
+	}
+
+	/**
+	 * Every minute of the hour [millis] falls in, in [zone], for the hour's
+	 * slot (0.5.0): what the time shows at each, by [format].
+	 */
+	fun minutesOfHour(millis: Long, zone: TimeZone, format: (Long) -> String): List<String>
+	{
+		val hour = Calendar.getInstance(zone).apply {
+			timeInMillis = millis
+			set(Calendar.MINUTE, 0)
+			set(Calendar.SECOND, 0)
+			set(Calendar.MILLISECOND, 0)
+		}.timeInMillis
+
+		return (0 until 60).map { format(hour + it * 60_000L) }
+	}
+
+	/**
+	 * The width the main door's figures keep through an hour (0.5.0): its
+	 * widest minute, by [width], so that AM or PM after it stands still.
+	 */
+	fun hourSlot(minutes: List<String>, width: (String) -> Float): Float = minutes.maxOfOrNull(width) ?: 0f
 
 	/**
 	 * Which door the main screen shows. A window that is open comes first,

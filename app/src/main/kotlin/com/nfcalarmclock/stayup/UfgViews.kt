@@ -183,9 +183,12 @@ class UfgRulerView @JvmOverloads constructor(
 /**
  * A time of day as the phone writes it (12 or 24 hours).
  */
-fun ufgTime(context: Context, millis: Long): String
+fun ufgTime(context: Context, millis: Long, zone: java.util.TimeZone? = null): String
 {
-	return android.text.format.DateFormat.getTimeFormat(context).format(Date(millis))
+	// 0.5.0: in the zone given, where one is (the main door's one clock)
+	return android.text.format.DateFormat.getTimeFormat(context)
+		.apply { zone?.let { timeZone = it } }
+		.format(Date(millis))
 }
 
 /**

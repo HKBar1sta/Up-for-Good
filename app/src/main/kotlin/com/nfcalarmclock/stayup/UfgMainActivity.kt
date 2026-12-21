@@ -9,6 +9,7 @@ import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -32,6 +33,7 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
@@ -42,7 +44,6 @@ import com.nfcalarmclock.alarm.activealarm.NacDismissErroneousActiveAlarmService
 import com.nfcalarmclock.alarm.db.NacAlarm
 import com.nfcalarmclock.log.NacLog
 import com.nfcalarmclock.shared.NacSharedPreferences
-import com.nfcalarmclock.system.NacCalendar
 import com.nfcalarmclock.system.broadcasts.shutdown.NacShutdownBroadcastReceiver
 import com.nfcalarmclock.system.registerMyReceiver
 import com.nfcalarmclock.system.registerMyShutdownBroadcastReceiver
@@ -56,6 +57,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * The main screen: the alarms, then the two codes. Nothing else.
@@ -64,6 +66,10 @@ import java.util.Locale
  * alarm on the door, or the window's deadline while one is open (the door
  * ajar), or this morning's list in the open doorway; one key pinned at the
  * foot, which changes with the door (UfgMainLogic.door).
+ *
+ * 0.5.0: the shut door says the time now, with the next alarm at its foot,
+ * redrawn each minute by the phone's time tick while the screen is started
+ * ([timeReceiver]); the house's pages gain "Settings".
  *
  * It also does what the main screen of NFC Alarm Clock did for the alarm
  * engine: it keeps the shutdown receiver registered, asks for what an alarm
@@ -211,8 +217,49 @@ class UfgMainActivity
 		unregisterMyReceiver(this, shutdownReceiver)
 	}
 
+	/**
+	 * The time now on the door (0.5.0): the phone's tick each minute, and a
+	 * change of the time or the zone, redraw the door's words and nothing
+	 * else ([refreshClock]). Registered while the screen is started only, so
+	 * nothing polls and nothing is delivered while it is out of sight; the
+	 * manifest's own receiver still does any rescheduling.
+	 */
+	internal val timeReceiver = object : BroadcastReceiver()
+	{
+		override fun onReceive(context: Context, intent: Intent)
+		{
+			refreshClock()
+		}
+	}
+
+	/** Whether [timeReceiver] is registered (read by the screens test). */
+	internal var timeReceiverOn = false
+		private set
+
+	override fun onStart()
+	{
+		super.onStart()
+
+		val filter = IntentFilter().apply {
+			addAction(Intent.ACTION_TIME_TICK)
+			addAction(Intent.ACTION_TIME_CHANGED)
+			addAction(Intent.ACTION_TIMEZONE_CHANGED)
+		}
+
+		// The system's broadcasts still arrive at a receiver not exported
+		ContextCompat.registerReceiver(this, timeReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+		timeReceiverOn = true
+		refreshClock()
+	}
+
 	override fun onStop()
 	{
+		if (timeReceiverOn)
+		{
+			unregisterReceiver(timeReceiver)
+			timeReceiverOn = false
+		}
+
 		super.onStop()
 
 		// The screen stopping ends an offer and deletes its alarm; a turn of
@@ -439,6 +486,8 @@ class UfgMainActivity
 		val pages = listOf(
 			Triple(R.id.ufg_main_diary, R.string.ufg_diary, Intent(this, StayUpDiaryActivity::class.java)),
 			Triple(R.id.ufg_main_plan, R.string.ufg_plan, Intent(this, UfgPlanActivity::class.java)),
+			// 0.5.0: a bare page until run 2 fills it
+			Triple(R.id.ufg_main_settings, R.string.ufg_settings, Intent(this, UfgSettingsActivity::class.java)),
 			Triple(R.id.ufg_main_about, R.string.ufg_about, Intent(this, UfgAboutActivity::class.java)))
 		val end = findViewById<LinearLayout>(R.id.ufg_main_links_end)
 		val ink = ufgColor(this, R.color.ufg_ink)
@@ -529,7 +578,8 @@ class UfgMainActivity
 			large ->
 			{
 				params.width = LinearLayout.LayoutParams.MATCH_PARENT
-				params.height = res.getDimensionPixelSize(R.dimen.ufg_door_main_h_large)
+				params.height = res.getDimensionPixelSize(if (state == UfgMainDoor.AJAR)
+					R.dimen.ufg_door_main_h_ajar_large else R.dimen.ufg_door_main_h_large)
 			}
 			else ->
 			{
@@ -546,10 +596,7 @@ class UfgMainActivity
 			UfgMainDoor.SHUT -> 0f
 		}
 		door.isClickable = (state == UfgMainDoor.AJAR)
-		door.importantForAccessibility = if (state == UfgMainDoor.AJAR) View.IMPORTANT_FOR_ACCESSIBILITY_YES
-			else View.IMPORTANT_FOR_ACCESSIBILITY_NO
-		door.contentDescription = if (state == UfgMainDoor.AJAR)
-			getString(R.string.ufg_window_open_spoken, ufgTime(this, window.deadline)) else null
+		doorState = state
 
 		val beside = (state != UfgMainDoor.OPEN) && !large
 
@@ -724,8 +771,14 @@ class UfgMainActivity
 		}
 	}
 
-	/** The next alarm, worked out with the list: shown on the door, or under the floor. */
-	private var next: Calendar? = null
+	/**
+	 * The alarms as the list shows them (0.5.0): the next alarm is chosen
+	 * among these, again each minute, by [showDoorWords].
+	 */
+	private var shownRows: List<NacAlarm> = emptyList()
+
+	/** The door's state as last drawn ([showMorning]): the tick redraws its words, not the door. */
+	private var doorState = UfgMainDoor.SHUT
 
 	/**
 	 * One row an alarm: its time, its days in words, its name and window (or
@@ -736,19 +789,12 @@ class UfgMainActivity
 		val list = findViewById<LinearLayout>(R.id.ufg_main_alarms)
 
 		// An alarm waiting to be deleted, or being deleted, is left out
-		val shown = UfgMainLogic.alarmsShown(alarms, leaving + listOfNotNull(waiting?.alarmId), { it.id }) { rows ->
-			try
-			{
-				NacCalendar.getNextAlarm(rows)
-			}
-			catch (e: Exception)
-			{
-				NacLog.w("Up for Good: could not work out the next alarm: $e")
-				null
-			}
-		}
+		// The next alarm is chosen among these rows with the door's words
+		// (0.5.0), against the one clock read there
+		val shown = UfgMainLogic.alarmsShown<NacAlarm, Unit>(alarms, leaving + listOfNotNull(waiting?.alarmId),
+			{ it.id }) { null }
 
-		next = shown.next?.calendar
+		shownRows = shown.rows
 		anyAlarmOn = shown.rows.any { it.isEnabled }
 		list.removeAllViews()
 		findViewById<View>(R.id.ufg_main_none).visibility = if (shown.empty) View.VISIBLE else View.GONE
@@ -816,7 +862,7 @@ class UfgMainActivity
 		}
 
 		alignTimes(list)
-		showDoorWords(UfgMainLogic.door(store.window.isOpen, StayUp.isRinging, store.openMorning() != null))
+		showDoorWords(doorState)
 
 		// Which notices show depends on whether an alarm is on
 		refreshNotices()
@@ -851,51 +897,107 @@ class UfgMainActivity
 
 	/**
 	 * What the door says: the window's deadline, labelled, while one is open;
-	 * otherwise the next alarm's time and when it is, or "None set". While
-	 * the doorway is open the next alarm is one line under the floor.
+	 * otherwise the time now, with "Next alarm" and when at the leaf's foot,
+	 * or "No alarm set". While the doorway is open, the time now and the next
+	 * alarm are one line under the floor (0.5.0, 4D).
+	 *
+	 * The next alarm is chosen among the rows shown, and its words written,
+	 * against one moment and one zone read here ([UfgMainClock]). Read-only:
+	 * it redraws these words and nothing else, so the tick may call it.
+	 *
+	 * The door speaks for all of it as one sentence (its time row, label and
+	 * lines are not read apart), and is not a live region, so that a new
+	 * minute is not read out.
 	 */
 	private fun showDoorWords(state: UfgMainDoor)
 	{
+		val now = UfgMainClock.now()
+		val zone = TimeZone.getDefault()
+		val next = try
+		{
+			UfgMainClock.next(shownRows, now, zone)
+		}
+		catch (e: Exception)
+		{
+			NacLog.w("Up for Good: could not work out the next alarm: $e")
+			null
+		}
+		val door = findViewById<UfgDoorView>(R.id.ufg_door)
 		val label = findViewById<TextView>(R.id.ufg_main_door_label)
 		val timeRow = findViewById<UfgTimeRow>(R.id.ufg_main_time_row)
-		val noneSet = findViewById<View>(R.id.ufg_main_none_set)
+		val nextLabel = findViewById<TextView>(R.id.ufg_main_next_label)
 		val foot = findViewById<TextView>(R.id.ufg_main_next_in)
-		val calendar = next
+		val words = UfgMainLogic.doorWords(state, next != null)
+		val nowText = ufgTime(this, now, zone)
+		val inText = next?.let {
+			UfgMainLogic.nextIn(it.timeInMillis, now, zone, UfgNextWords(
+				minutes = { m -> getString(R.string.ufg_next_in_minutes, m) },
+				hours = { h, m -> getString(R.string.ufg_next_in_hours, h, m) },
+				day = { at -> getString(R.string.ufg_next_on_day, dayName(at, zone), ufgTime(this, at, zone)) }))
+		}
+		val sentence = if (inText != null) getString(R.string.ufg_now_next_in, nowText, inText)
+			else getString(R.string.ufg_now_none, nowText)
 
-		if (state == UfgMainDoor.AJAR)
-		{
-			label.setText(R.string.ufg_window_by)
-			timeRow.visibility = View.VISIBLE
-			timeRow.show(this, store.window.deadline)
-			noneSet.visibility = View.GONE
-			foot.visibility = View.GONE
-			return
+		// Main's time row is read by the door, not as a heading of its own
+		timeRow.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+		ViewCompat.setAccessibilityHeading(timeRow, false)
+
+		label.visibility = if (words == UfgDoorWords.DEADLINE) View.VISIBLE else View.GONE
+		nextLabel.visibility = if (words == UfgDoorWords.DEADLINE) View.GONE else View.VISIBLE
+		foot.visibility = if (words == UfgDoorWords.DEADLINE) View.GONE else View.VISIBLE
+		(timeRow.layoutParams as LinearLayout.LayoutParams).let {
+			val top = if (words == UfgDoorWords.DEADLINE) resources.getDimensionPixelSize(R.dimen.ufg_s4) else 0
+
+			if (it.topMargin != top)
+			{
+				it.topMargin = top
+				timeRow.layoutParams = it
+			}
 		}
 
-		label.setText(R.string.ufg_next_alarm)
-		timeRow.visibility = if (calendar == null) View.GONE else View.VISIBLE
-		noneSet.visibility = if (calendar == null) View.VISIBLE else View.GONE
-		foot.visibility = if (calendar == null) View.GONE else View.VISIBLE
+		door.importantForAccessibility = if (state == UfgMainDoor.OPEN) View.IMPORTANT_FOR_ACCESSIBILITY_NO
+			else View.IMPORTANT_FOR_ACCESSIBILITY_YES
 
-		if (calendar == null)
+		when (words)
 		{
-			findViewById<TextView>(R.id.ufg_main_next_text).setText(R.string.ufg_next_none)
-			return
+			UfgDoorWords.DEADLINE ->
+			{
+				val deadline = store.window.deadline
+
+				timeRow.show(this, deadline)
+				door.contentDescription = getString(R.string.ufg_window_open_spoken, ufgTime(this, deadline))
+			}
+			UfgDoorWords.NOW_AND_NEXT, UfgDoorWords.NOW_AND_NONE ->
+			{
+				timeRow.show(this, now, zone)
+				nextLabel.setText(if (inText != null) R.string.ufg_next_alarm else R.string.ufg_next_none)
+
+				// "No alarm set" over an empty line: the leaf keeps its shape
+				foot.text = inText ?: ""
+				foot.visibility = if (inText != null) View.VISIBLE else View.INVISIBLE
+				door.contentDescription = sentence
+			}
+			UfgDoorWords.NOW_UNDER_FLOOR ->
+			{
+				door.contentDescription = null
+			}
 		}
 
-		val minutes = ((calendar.timeInMillis - System.currentTimeMillis()) / 60_000L).coerceAtLeast(0)
-		val day = SimpleDateFormat("EEE", Locale.getDefault()).format(calendar.time).trimEnd('.')
-		val inTime = when
-		{
-			minutes < 60 -> getString(R.string.ufg_next_in_minutes, minutes)
-			minutes < 24 * 60 -> getString(R.string.ufg_next_in_hours, minutes / 60, minutes % 60)
-			else -> getString(R.string.ufg_next_in_days, minutes / (24 * 60), (minutes / 60) % 24)
-		}
+		findViewById<TextView>(R.id.ufg_main_next_text).text = sentence
+	}
 
-		timeRow.show(this, calendar.timeInMillis)
-		foot.text = getString(R.string.ufg_next_door, day, inTime)
-		findViewById<TextView>(R.id.ufg_main_next_text).text =
-			getString(R.string.ufg_next_line, day, ufgTime(this, calendar.timeInMillis), inTime)
+	/** The short name of the day [millis] falls on, in [zone], as the phone writes it ("Sat"). */
+	private fun dayName(millis: Long, zone: TimeZone): String =
+		SimpleDateFormat("EEE", Locale.getDefault()).apply { timeZone = zone }.format(java.util.Date(millis)).trimEnd('.')
+
+	/**
+	 * The door's words drawn again for the time now (0.5.0): on the tick, a
+	 * change of the time or the zone, and when the screen starts. The alarm
+	 * rows are not drawn again and nothing is scheduled.
+	 */
+	private fun refreshClock()
+	{
+		showDoorWords(doorState)
 	}
 
 	/**

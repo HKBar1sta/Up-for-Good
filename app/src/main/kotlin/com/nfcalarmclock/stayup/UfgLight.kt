@@ -1371,13 +1371,34 @@ class UfgDoorView @JvmOverloads constructor(
 	 * (the alarm's page, the plan, the guide and the doors at the largest text
 	 * do not keep the share below), or -1 to stand at that share.
 	 */
-	private val pullTopSet: Float = context.obtainStyledAttributes(attrs, R.styleable.UfgDoorView).let { a ->
-		val large = ufgLargeText(context) && a.hasValue(R.styleable.UfgDoorView_ufgPullTopLarge)
-		val top = a.getDimension(if (large) R.styleable.UfgDoorView_ufgPullTopLarge else R.styleable.UfgDoorView_ufgPullTop, -1f)
+	private val pullTopShut: Float
 
+	/**
+	 * The same while the door is ajar, where it is drawn otherwise (0.5.0,
+	 * the main door: the pull under the time now when shut, under the
+	 * deadline ajar); where it is not, the same as shut.
+	 */
+	private val pullTopAjar: Float
+
+	init
+	{
+		val a = context.obtainStyledAttributes(attrs, R.styleable.UfgDoorView)
+		val large = ufgLargeText(context)
+
+		fun read(normal: Int, atLarge: Int, otherwise: Float): Float =
+			a.getDimension(if (large && a.hasValue(atLarge)) atLarge else normal, otherwise)
+
+		pullTopShut = read(R.styleable.UfgDoorView_ufgPullTop, R.styleable.UfgDoorView_ufgPullTopLarge, -1f)
+		pullTopAjar = if (a.hasValue(R.styleable.UfgDoorView_ufgPullTopAjar))
+			read(R.styleable.UfgDoorView_ufgPullTopAjar, R.styleable.UfgDoorView_ufgPullTopAjarLarge, -1f)
+		else
+			pullTopShut
 		a.recycle()
-		top
 	}
+
+	/** Where the pull's top stands as drawn in this state, or -1 to stand at the share. */
+	private val pullTopSet: Float
+		get() = if (isAjar) pullTopAjar else pullTopShut
 
 	/**
 	 * 0 shut, 1 ajar, 2 open. Between 1 and 2 (the door opening, 0.4.0) it
@@ -1716,6 +1737,23 @@ class UfgDoorView @JvmOverloads constructor(
 		get() = pullLeft(leafRight((width - crackWidth).toFloat()))
 
 	/**
+	 * How far past the end of the leaf's words the leaf's face ends, in whole
+	 * pixels, rounded down (0.5.0, plan section 14): a large time's ink may
+	 * reach that far, and no further. Taken from the door's right padding, so
+	 * that it holds before the door is laid out.
+	 */
+	val faceReach: Int
+		get() = (paddingRight - crackWidth - gapMost * opening.coerceIn(0f, 1f) - thickness).toInt().coerceAtLeast(0)
+
+	/** Where the leaf's face ends, across the door, as laid out (0.5.0, read by the screens test). */
+	internal val faceEdge: Float
+		get() = leafRight((width - crackWidth).toFloat())
+
+	/** The pull's top and foot below the door's top, as laid out (0.5.0, read by the screens test). */
+	internal val pullSpan: ClosedFloatingPointRange<Float>
+		get() = pullTop(height - strip).let { it..(it + pullH) }
+
+	/**
 	 * Where the pull stands as drawn, or a little under half way down the leaf, on the 4 dp grid. A
 	 * door whose height is what the room leaves (the ringing door turned, A2) may be too short for
 	 * the place drawn: the pull then stands as low as the leaf allows, 8 dp above its foot.
@@ -1931,6 +1969,17 @@ class UfgSweepDrawable(context: Context, private val from: Float) : Drawable()
  * smaller instead, until both fit on one line; a row on a door at the pull's
  * level (`ufgClearOfPull`) keeps 8 dp clear of the pull.
  *
+ * 0.5.0: the main door's row (`ufgHourSlot`) keeps the figures as wide as
+ * the widest minute of the hour shown, so that AM or PM beside them stands
+ * still as the minutes change. A row on the ringing or window door
+ * (`ufgShrinkToFit`, the owner's "Shrink to fit", 21 December 2026) sets a
+ * time whose ink would reach past the leaf's face, or, where the pull stands
+ * beside its line, within 8 dp of the pull, as much smaller as keeps it
+ * clear, under 96 if need be. The fit is made here, where the 96 floor and
+ * the pull's clearance are already measured, because only the row knows its
+ * text and size as it is measured; the door gives the face's and the pull's
+ * reach from its padding, before it is laid out (`faceReach`, `pullReach`).
+ *
  * Its two children are the time and the AM or PM, in that order.
  */
 class UfgTimeRow @JvmOverloads constructor(
@@ -1966,6 +2015,20 @@ class UfgTimeRow @JvmOverloads constructor(
 	 */
 	private var ampmMargin = 0
 
+	/** The figures keep the width of the hour's widest minute (0.5.0, the main door). */
+	private val hourSlot: Boolean
+
+	/** A time too wide for the leaf's face or the pull is set smaller to clear them (0.5.0). */
+	private val shrinkToFit: Boolean
+
+	/** What the time shows at each minute of the hour shown, for [hourSlot]; empty until shown. */
+	private var hourMinutes: List<String> = emptyList()
+
+	/** What [hourMinutes] was worked out for: the hour, the clock's format, the language and the zone. */
+	private var hourMinutesFor = ""
+
+	private val inkBounds = Rect()
+
 	init
 	{
 		val a = context.obtainStyledAttributes(attrs, R.styleable.UfgTimeRow)
@@ -1978,18 +2041,58 @@ class UfgTimeRow @JvmOverloads constructor(
 			else -> false
 		}
 		clearOfPull = a.getBoolean(R.styleable.UfgTimeRow_ufgClearOfPull, false)
+		hourSlot = a.getBoolean(R.styleable.UfgTimeRow_ufgHourSlot, false)
+		shrinkToFit = a.getBoolean(R.styleable.UfgTimeRow_ufgShrinkToFit, false)
 		a.recycle()
+	}
+
+	/** The time's widest width at [size]: its text's, or the hour's widest minute's ([hourSlot]). */
+	private fun widthAt(time: TextView, size: Float): Float = time.paint.let {
+		val keep = it.textSize
+		it.textSize = size
+		val w = max(it.measureText(time.text.toString()), UfgMainLogic.hourSlot(hourMinutes, it::measureText))
+		it.textSize = keep
+		w
+	}
+
+	/** Where the time's ink ends, from where its text starts, at [size], in px (`getTextBounds`). */
+	private fun inkEndAt(time: TextView, size: Float): Float = time.paint.let {
+		val keep = it.textSize
+		val text = time.text.toString()
+		it.textSize = size
+		it.getTextBounds(text, 0, text.length, inkBounds)
+		it.textSize = keep
+		inkBounds.right.toFloat()
+	}
+
+	/** Measure the time as it is set: as wide as its slot where it keeps one ([hourSlot]). */
+	private fun measureTime(time: TextView, free: Int)
+	{
+		time.measure(free, free)
+
+		if (hourSlot && hourMinutes.isNotEmpty())
+		{
+			val slot = ceil(UfgMainLogic.hourSlot(hourMinutes, time.paint::measureText)).toInt() +
+				time.compoundPaddingLeft + time.compoundPaddingRight
+
+			if (time.measuredWidth < slot)
+			{
+				time.measure(MeasureSpec.makeMeasureSpec(slot, MeasureSpec.EXACTLY), free)
+			}
+		}
 	}
 
 	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
 	{
 		val time = getChildAt(0) as TextView
 		val ampm = getChildAt(1) as? TextView
-		val door = if (clearOfPull) doorAbove() else null
-		val pull = door?.pullReach ?: 0
-		val pullBeside = (door != null) && pullBesideLine(door)
-		val room = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE
-			else MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - max(pull, 0)
+		val door = if (clearOfPull || shrinkToFit) doorAbove() else null
+		val pull = if (clearOfPull) door?.pullReach ?: 0 else 0
+		val pullAtLine = (door != null) && pullBesideLine(door)
+		val pullBeside = clearOfPull && pullAtLine
+		val unbounded = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
+		val full = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+		val room = if (unbounded) Int.MAX_VALUE else full - max(pull, 0)
 		val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
 		val showsAmpm = (ampm != null) && (ampm.visibility != View.GONE)
 
@@ -2010,15 +2113,9 @@ class UfgTimeRow @JvmOverloads constructor(
 
 		// A time wider than its place takes the largest size that fits; one
 		// that keeps AM beside it, the largest at which both fit
-		val natural = time.paint.let {
-			val keep = it.textSize
-			it.textSize = ownSize
-			val w = it.measureText(time.text.toString())
-			it.textSize = keep
-			w
-		}
+		val natural = widthAt(time, ownSize)
 		val place = if (ampmBeside) room - ampmW else room
-		val size = when
+		var size = when
 		{
 			natural <= place -> ownSize
 			ampmBeside -> max(1f, ownSize * place / natural)
@@ -2031,14 +2128,50 @@ class UfgTimeRow @JvmOverloads constructor(
 			time.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
 		}
 
-		time.measure(free, free)
+		measureTime(time, free)
 
 		// The width measured is rounded up from the text's: step down a pixel
 		// at a time until it fits
 		while ((ampmBeside || pullBeside) && (time.measuredWidth > place) && (time.textSize > 1f))
 		{
 			time.setTextSize(TypedValue.COMPLEX_UNIT_PX, time.textSize - 1f)
-			time.measure(free, free)
+			measureTime(time, free)
+		}
+
+		// Shrink to fit (0.5.0): the ink ends at the leaf's face, and 8 dp
+		// short of a pull beside the line; a time already clear keeps its size
+		val limit = if (shrinkToFit && (door != null) && !unbounded)
+		{
+			val face = full + door.faceReach
+
+			if (pullAtLine) min(face, full - door.pullReach) else face
+		}
+		else
+		{
+			Int.MAX_VALUE
+		}
+
+		if (limit != Int.MAX_VALUE)
+		{
+			val start = time.compoundPaddingLeft
+
+			if (start + inkEndAt(time, time.textSize) > limit)
+			{
+				val fitted = UfgMainLogic.fitSize(time.textSize, limit - start) { inkEndAt(time, it) }
+
+				time.setTextSize(TypedValue.COMPLEX_UNIT_PX, fitted)
+				measureTime(time, free)
+				size = fitted
+			}
+
+			// Where AM is kept beside the time (the window upright at normal
+			// text), the time is set smaller instead, so that both keep clear
+			while (showsAmpm && ampmBeside && (time.measuredWidth + ampmW > limit) && (time.textSize > 1f))
+			{
+				time.setTextSize(TypedValue.COMPLEX_UNIT_PX, time.textSize - 1f)
+				measureTime(time, free)
+				size = time.textSize
+			}
 		}
 
 		// The figures stand in the design's line as on the page: the font's
@@ -2049,7 +2182,10 @@ class UfgTimeRow @JvmOverloads constructor(
 
 		val timeH = time.measuredHeight - 2 * trim
 
-		stacked = showsAmpm && !ampmBeside && (time.measuredWidth + ampmW > room)
+		// AM or PM beside the time keeps the same limit as the time's ink (the
+		// lead's mend of run 1b-i): where both do not stand clear of the face
+		// and the pull, AM goes on a line of its own under the time
+		stacked = showsAmpm && !ampmBeside && (time.measuredWidth + ampmW > min(room, limit))
 
 		val width: Int
 		val height: Int
@@ -2120,16 +2256,41 @@ class UfgTimeRow @JvmOverloads constructor(
 	 * Show a time of day, split as the phone writes it. Read out whole, as one
 	 * heading, not as a figure and two letters.
 	 */
-	fun show(context: Context, millis: Long)
+	fun show(context: Context, millis: Long, zone: java.util.TimeZone? = null)
 	{
-		val (time, ampm) = ufgTimeParts(context, millis)
+		val (time, ampm) = ufgTimeParts(context, millis, zone)
 		val timeView = getChildAt(0) as TextView
 		val ampmView = getChildAt(1) as? TextView
+
+		if (hourSlot)
+		{
+			showHour(context, millis, zone ?: java.util.TimeZone.getDefault())
+		}
 
 		timeView.text = time
 		ampmView?.text = ampmView?.let { ufgInkFromStart(it, ampm) }
 		ampmView?.visibility = if (ampm.isEmpty()) View.GONE else View.VISIBLE
 		contentDescription = ufgTime(context, millis)
+	}
+
+	/**
+	 * The minutes of the hour [millis] falls in, as the time shows them, for
+	 * [hourSlot]: worked out again on a new hour, or a change of the clock's
+	 * format, the language or the zone; measured again at each layout.
+	 */
+	private fun showHour(context: Context, millis: Long, zone: java.util.TimeZone)
+	{
+		val hour = UfgMainLogic.minuteOf(millis, zone) - java.util.Calendar.getInstance(zone)
+			.apply { timeInMillis = millis }.get(java.util.Calendar.MINUTE) * 60_000L
+		val key = "$hour:${android.text.format.DateFormat.is24HourFormat(context)}:" +
+			"${java.util.Locale.getDefault()}:${zone.id}"
+
+		if (key != hourMinutesFor)
+		{
+			hourMinutesFor = key
+			hourMinutes = UfgMainLogic.minutesOfHour(millis, zone) { ufgTimeParts(context, it, zone).first }
+			requestLayout()
+		}
 	}
 
 	override fun onFinishInflate()
@@ -2241,21 +2402,25 @@ class UfgTimeRow @JvmOverloads constructor(
  * A time of day as the phone writes it, in two parts: the time ("6:30") and
  * its AM or PM, which is "" on a 24-hour clock.
  */
-fun ufgTimeParts(context: Context, millis: Long): Pair<String, String>
+fun ufgTimeParts(context: Context, millis: Long, zone: java.util.TimeZone? = null): Pair<String, String>
 {
 	val locale = java.util.Locale.getDefault()
 
 	if (android.text.format.DateFormat.is24HourFormat(context))
 	{
-		return ufgTime(context, millis) to ""
+		return ufgTime(context, millis, zone) to ""
 	}
 
 	val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "hmm")
 	val timeOnly = pattern.replace("a", "").trim()
 	val date = java.util.Date(millis)
 
-	return java.text.SimpleDateFormat(timeOnly, locale).format(date) to
-		java.text.SimpleDateFormat("a", locale).format(date)
+	// 0.5.0: in the zone given, where one is (the main door's one clock)
+	fun format(pattern: String) = java.text.SimpleDateFormat(pattern, locale)
+		.apply { zone?.let { timeZone = it } }
+		.format(date)
+
+	return format(timeOnly) to format("a")
 }
 
 /** The same, for an hour and minute of today. */
@@ -2290,7 +2455,18 @@ fun ufgInkFromStart(view: TextView, text: String): CharSequence
 
 	view.paint.getTextBounds(text, 0, text.length, bounds)
 
-	val reach = max(0, -bounds.left)
+	var reach = max(0, -bounds.left)
+
+	// 0.5.0, run 1b: with AM tracked 0.06 em, the bounds are shifted right by
+	// half the spacing, where the glyph is drawn without that shift (seen in
+	// the screens test at 2.625 and 200%: two columns of the "A" cut). The
+	// reach without the spacing is taken where it is the larger; a margin a
+	// little too wide moves nothing, as AM is placed back by it
+	if (view.paint.letterSpacing != 0f)
+	{
+		android.text.TextPaint(view.paint).apply { letterSpacing = 0f }.getTextBounds(text, 0, text.length, bounds)
+		reach = max(reach, -bounds.left)
+	}
 
 	if (reach == 0)
 	{

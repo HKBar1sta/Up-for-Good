@@ -64,10 +64,13 @@
 	     4 + 64) with the leaf's 16 and the strip's 8 is 108, so the foot's first line starts
 	     where the pull ends: 228 + 108 -->
 	<dimen name="ufg_door_ring_h_least">336dp</dimen>
-	<!-- The main screen's door runs off the top: this tall below the status bar -->
+	<!-- The main screen's door runs off the top: this tall below the status bar (0.5.0: 240
+	     as drawn, with the bar; was 212, before the fourth key and the time now). At 200%,
+	     280 as drawn when shut (main-200) and 320 ajar (main-notices-200) -->
 	<dimen name="ufg_door_main_w">202dp</dimen>
-	<dimen name="ufg_door_main_h">188dp</dimen>
+	<dimen name="ufg_door_main_h">216dp</dimen>
 	<dimen name="ufg_door_main_h_large">256dp</dimen>
+	<dimen name="ufg_door_main_h_ajar_large">296dp</dimen>
 	<!-- One alarm's page: the door at the right, running off the top (204 dp under the status bar, 228 with it,
 	     as drawn); at 200% text, the
 	     whole column wide with its head, under the back key -->

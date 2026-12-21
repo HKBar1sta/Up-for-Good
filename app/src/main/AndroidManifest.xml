@@ -91,6 +91,12 @@
 			android:theme="@style/Theme.UpForGood"
 			android:exported="false"
 			/>
+		<!-- Up for Good 0.5.0: Settings, from the main screen's fourth key -->
+		<activity
+			android:name=".stayup.UfgSettingsActivity"
+			android:theme="@style/Theme.UpForGood"
+			android:exported="false"
+			/>
 		<!-- Up for Good 0.4.0: the first-run guide -->
 		<activity
 			android:name=".stayup.UfgGuideActivity"

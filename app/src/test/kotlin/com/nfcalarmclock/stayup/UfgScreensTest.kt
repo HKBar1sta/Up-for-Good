@@ -39,6 +39,8 @@ import java.io.File
 import java.util.Calendar
 import java.util.Date
 import java.util.EnumSet
+import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -47,6 +49,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -204,7 +207,12 @@ class UfgScreensTest
 		RuntimeEnvironment.setFontScale(1f)
 		ShadowSettings.set24HourTimeFormat(false)
 		viewport = Viewport.STANDARD
+		UfgMainClock.now = System::currentTimeMillis
+		TimeZone.setDefault(zoneKept)
 	}
+
+	/** The zone the tests started in: one test moves it, and puts it back. */
+	private val zoneKept: TimeZone = TimeZone.getDefault()
 
 	@Test
 	fun drawEveryLayout()
@@ -476,6 +484,74 @@ class UfgScreensTest
 		scroll.scrollTo(0, (was + top - shownTop - max(0, (shownBottom - shownTop - view.height) / 2)).coerceAtLeast(0))
 
 		return { scroll.scrollTo(0, was) }
+	}
+
+	/**
+	 * A wide time on the ringing or window door keeps clear (0.5.0, plan
+	 * section 14, the owner's "Shrink to fit"): tried with "00:00" and
+	 * "08:45" on a 24-hour clock, and with "12:24 PM", "10:48 PM" and
+	 * "3:14 PM" on a 12-hour one (the lead's mend: AM or PM beside the time
+	 * keeps clear too), its drawn ink, the time's and AM's each (measured as
+	 * in run 1a's section 8: the screen drawn with the text and with it
+	 * transparent), ends at or before the leaf's face edge, and, where the
+	 * pull's box overlaps the ink's rows, 8 dp short of the pull. Each is
+	 * printed as a line of the table in the run's report. The screen is left
+	 * showing what it showed.
+	 */
+	private val notClear = mutableListOf<String>()
+
+	private fun assertTimeClear(screen: Activity, name: String, timeId: Int, ampmId: Int)
+	{
+		val root = screen.window.decorView
+		val density = screen.resources.displayMetrics.density
+		val door = screen.findViewById<UfgDoorView>(R.id.ufg_door)
+		val time = screen.findViewById<TextView>(timeId)
+		val ampm = screen.findViewById<TextView>(ampmId)
+		val kept = Triple(time.text, ampm.text, ampm.visibility)
+		val dp = { px: Float -> "%.1f".format(Locale.ROOT, px / density) }
+
+		for ((text, suffix) in listOf("00:00" to "", "08:45" to "", "12:24" to "PM", "10:48" to "PM", "3:14" to "PM"))
+		{
+			time.text = text
+			ampm.text = ufgInkFromStart(ampm, suffix)
+			ampm.visibility = if (suffix.isEmpty()) View.GONE else View.VISIBLE
+			measure(screen)
+
+			for (view in if (suffix.isEmpty()) listOf(time) else listOf(time, ampm))
+			{
+				val scrolled = intoView(view, root)
+				val ink = UfgInk.measure(view, root)
+				val doorLeft = leftIn(door, root)
+				val doorTop = topIn(door, root)
+
+				scrolled()
+
+				val face = doorLeft + door.faceEdge
+				val pullTop = doorTop + door.pullSpan.start
+				val pullFoot = doorTop + door.pullSpan.endInclusive
+				val pullLeft = doorLeft + door.pullStart
+				val inkEnd = (ink.drawnEnd + 1).toFloat()
+				val overlaps = (ink.drawnTop < pullFoot) && (ink.drawnBottom + 1 > pullTop)
+				val what = if (view === time) "\"$text\"" else "\"$text $suffix\"'s $suffix" +
+					if (ampm.left < time.right) " (under)" else " (beside)"
+				val line = "Clearance: $name $what at ${"%.1f".format(Locale.ROOT, view.textSize /
+					screen.resources.displayMetrics.scaledDensity)} sp; the ink against the face edge ${dp(inkEnd - face)} dp; " +
+					"the ink's foot to the pull's top ${dp(pullTop - (ink.drawnBottom + 1))} dp; " +
+					"against the pull's left ${dp(inkEnd - pullLeft)} dp${if (overlaps) " (the pull beside it)" else ""}"
+
+				println(line)
+				assertTrue(line, ink.drawnEnd >= 0)
+
+				// Kept, and asserted at the test's end, so that every case is seen
+				if (inkEnd > face + 0.5f) notClear.add("$line: past the face edge")
+				if (overlaps && (inkEnd > pullLeft - 8 * density + 0.5f)) notClear.add("$line: within 8 dp of the pull")
+			}
+		}
+
+		time.text = kept.first
+		ampm.text = kept.second
+		ampm.visibility = kept.third
+		measure(screen)
 	}
 
 	/** Nothing a large time drew was lost over the test ([checkInk]). */
@@ -1548,8 +1624,30 @@ class UfgScreensTest
 			// The main screen, with nothing in the way
 			store.window = StayUpWindow()
 			allow(true)
-			snap(main(), "main-$mode")
+			snap(main(), "main-$mode", end = "main-end-$mode")
 			assertMainTimeFits(main())
+
+			// 0.5.0: one notice with the door shut (notifications off, nothing
+			// else to allow); the time now at a two-figure hour, and on a
+			// 24-hour clock, at the drawings' moments (Wed 9 Dec 2026) by the
+			// main screen's clock seam
+			shadowOf(app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+				.setNotificationsEnabled(false)
+			snap(main(), "main-notice-$mode")
+			allow(true)
+
+			fun wednesday(hour: Int, minute: Int) = Calendar.getInstance().apply {
+				clear()
+				set(2026, Calendar.DECEMBER, 9, hour, minute)
+			}.timeInMillis
+
+			UfgMainClock.now = { wednesday(12, 24) }
+			snap(main(), "main-noon-$mode")
+			ShadowSettings.set24HourTimeFormat(true)
+			UfgMainClock.now = { wednesday(8, 45) }
+			snap(main(), "main-24h-$mode")
+			ShadowSettings.set24HourTimeFormat(false)
+			UfgMainClock.now = System::currentTimeMillis
 
 			// An alarm deleted on its page (the 10:15, which is off): the main
 			// screen leaves it out and offers "Undo" at its foot. Undone, it is
@@ -1754,6 +1852,7 @@ class UfgScreensTest
 			settle()
 			store.config = paired
 			snap(open(UfgAboutActivity::class.java), "about-top-$mode", end = "about-end-$mode")
+			snap(open(UfgSettingsActivity::class.java), "settings-top-$mode")
 
 			// A page with a field, over the keyboard; a page with a pinned bar,
 			// over three buttons
@@ -2292,6 +2391,15 @@ class UfgScreensTest
 			StayUp.ringingSince = 0
 			snap(main(), "main-200-top-$mode", end = "main-200-end-$mode")
 			assertMainTimeFits(main())
+
+			// 0.5.0, run 1b: the window at 200%, where a wide time now shrinks
+			// to keep clear of the pull beside its line (plan section 14)
+			val ringKept = StayUp.secondRing
+
+			openWindow(late = false)
+			snap(open(StayUpWindowActivity::class.java), "window-200-top-$mode", end = "window-200-end-$mode")
+			store.window = StayUpWindow()
+			StayUp.secondRing = ringKept
 			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-200-top-$mode",
 				end = "alarm-200-end-$mode")
 			snap(open(StayUpDiaryActivity::class.java), "diary-200-top-$mode", end = "diary-200-end-$mode")
@@ -2377,15 +2485,15 @@ class UfgScreensTest
 			assertTrue("$name: no large time shown", checkInk(screen, name) > 0)
 		}
 
-		/** The ringing screen, as the app fills it. */
-		fun ring(): UfgBareActivity
+		/** The ringing screen, as the app fills it (for the outside code: the second ring, its door ajar). */
+		fun ring(gate: StayUpGate = StayUpGate.INSIDE): UfgBareActivity
 		{
 			val activity = open(UfgBareActivity::class.java)
 
 			StayUp.ringingSince = SystemClock.elapsedRealtime()
 			ufgEdgeToEdge(activity)
 			activity.setContentView(ufgRingLayout(activity))
-			StayUpRingLayoutHandler(activity, alarms[0], listener, StayUpGate.INSIDE, {}, {}, {}, { _, _ -> })
+			StayUpRingLayoutHandler(activity, alarms[0], listener, gate, {}, {}, {}, { _, _ -> })
 				.setup(activity)
 			settle()
 
@@ -2446,8 +2554,330 @@ class UfgScreensTest
 			}
 		}
 
+		// 0.5.0, run 1b: a wide time shrinks to fit on the ringing and window
+		// doors (plan section 14), in each case of run 1a's section 8: ringing
+		// shut and ajar, upright and turned, and the window turned, at 2.0;
+		// the window at 200%, at 2.0 and 2.625. Geometry only: in light
+		RuntimeEnvironment.setFontScale(1f)
+
+		/** The second ring: the window's time ran out a minute ago, the door ajar. */
+		fun ringAjar(): UfgBareActivity
+		{
+			val opened = Date().time - 21 * 60_000L
+
+			store.window = StayUpWindow(openedAt = opened, deadline = opened + 20 * 60_000L, alarmId = alarms[0].id)
+			StayUp.secondRing = StayUpSecondRing(opened, opened + 22 * 60_000L)
+
+			return ring(StayUpGate.OUTSIDE)
+		}
+
+		fun clear(screen: Activity, name: String, window: Boolean) = assertTimeClear(screen, name,
+			if (window) R.id.ufg_window_time else R.id.ufg_ring_time,
+			if (window) R.id.ufg_window_ampm else R.id.ufg_ring_ampm)
+
+		for ((turned, size) in listOf(Viewport.STANDARD to "", Viewport.WIDE to "-wide"))
+		{
+			viewport = turned
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+			clear(ring(), "ring$size-shut-2.0", window = false)
+			clear(ringAjar(), "ring$size-ajar-2.0", window = false)
+			StayUp.ringingSince = 0
+			store.window = StayUpWindow()
+			StayUp.secondRing = null
+		}
+
+		viewport = Viewport.WIDE
+		RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+		clear(window(), "window-wide-2.0", window = true)
+		RuntimeEnvironment.setFontScale(2f)
+
+		for ((upright, density) in listOf(Viewport.STANDARD to "2.0", Viewport.OWNER to "2.625"))
+		{
+			viewport = upright
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+			clear(window(), "window-200-$density", window = true)
+		}
+
+		RuntimeEnvironment.setFontScale(1f)
+		store.window = StayUpWindow()
+		StayUp.secondRing = null
 		viewport = Viewport.STANDARD
+		assertTrue("Wide times not clear, ${notClear.size} times:\n${notClear.joinToString("\n")}", notClear.isEmpty())
 		assertNoInkLost()
+	}
+
+	/** Store these alarms, as the screens test does, with the phone set up to allow them. */
+	private fun storeAlarms(vararg alarms: NacAlarm): Application
+	{
+		val app = RuntimeEnvironment.getApplication() as Application
+		val notifications = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+		SystemClock.setCurrentTimeMillis(Date().time)
+		shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.CAMERA)
+		ShadowSettings.setCanDrawOverlays(true)
+		ShadowAlarmManager.setCanScheduleExactAlarms(true)
+		shadowOf(notifications).setNotificationsEnabled(true)
+		UfgNotificationShadow.allowed = true
+
+		val dao = NacAlarmDatabase.getInstance(app).alarmDao()
+
+		runBlocking {
+			for (alarm in alarms)
+			{
+				alarm.id = dao.insert(alarm)
+			}
+		}
+
+		return app
+	}
+
+	/** A moment on Wed 9 Dec 2026, in the zone the tests started in. */
+	private fun onWednesday(hour: Int, minute: Int, second: Int = 0): Long = Calendar.getInstance(zoneKept).apply {
+		clear()
+		set(2026, Calendar.DECEMBER, 9, hour, minute, second)
+	}.timeInMillis
+
+	/** The time receivers the main screen left registered, as the phone keeps them. */
+	private fun timeReceivers(app: Application): Int =
+		listOf(Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)
+			.sumOf { shadowOf(app).getReceiversForIntent(Intent(it)).size }
+
+	/**
+	 * The main door keeps the time (0.5.0, 4D; plan 9.8): started, the main
+	 * screen registers its time receiver and shows the time now with the next
+	 * alarm; the tick, a change of the time and of the zone each redraw the
+	 * door's words and nothing else (the alarm rows are the same views); AM
+	 * stays where it stood within the hour; the door speaks one sentence, not
+	 * as a live region; stopped, no receiver is left; started again, the time
+	 * is the time now.
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun theMainDoorKeepsTheTime()
+	{
+		val app = storeAlarms(alarm(18, 30, EnumSet.allOf(Day::class.java), "Evening", true))
+		var clock = onWednesday(10, 48, 30)
+
+		UfgMainClock.now = { clock }
+		viewport = Viewport.STANDARD
+		RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+
+		val others = timeReceivers(app)
+		val controller = Robolectric.buildActivity(UfgMainActivity::class.java).setup()
+		val main = controller.get()
+		val list = main.findViewById<LinearLayout>(R.id.ufg_main_alarms)
+
+		settle { list.childCount == 1 }
+		insets(main)
+		measure(main)
+
+		val door = main.findViewById<UfgDoorView>(R.id.ufg_door)
+		val row = main.findViewById<UfgTimeRow>(R.id.ufg_main_time_row)
+		val time = main.findViewById<TextView>(R.id.ufg_main_time)
+		val ampm = main.findViewById<TextView>(R.id.ufg_main_ampm)
+		val label = main.findViewById<TextView>(R.id.ufg_main_next_label)
+		val foot = main.findViewById<TextView>(R.id.ufg_main_next_in)
+		val alarmRow = list.getChildAt(0)
+		val nbsp = "\u00a0"
+
+		fun shown() = "${time.text} ${ampm.text}"
+		fun tick(action: String)
+		{
+			main.timeReceiver.onReceive(main, Intent(action))
+			settle()
+			measure(main)
+		}
+
+		assertEquals("10:48 AM", shown())
+		assertEquals(app.getString(R.string.ufg_next_alarm), label.text.toString())
+		assertEquals("in 7${nbsp}h 42${nbsp}min", foot.text.toString())
+		assertEquals(app.getString(R.string.ufg_now_next_in, ufgTime(main, clock), "in 7${nbsp}h 42${nbsp}min"),
+			door.contentDescription)
+
+		// One sentence, from the door: the time and the lines are not read apart,
+		// nor as a heading, and a new minute is not read out
+		assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, door.importantForAccessibility)
+		assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, row.importantForAccessibility)
+		assertFalse(ViewCompat.isAccessibilityHeading(row))
+		assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, label.importantForAccessibility)
+		assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, foot.importantForAccessibility)
+		assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, door.accessibilityLiveRegion)
+		assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, row.accessibilityLiveRegion)
+
+		// Registered while started
+		assertTrue(main.timeReceiverOn)
+		assertEquals(others + 3, timeReceivers(app))
+
+		// A minute later, by the tick: the time and the line, not the rows; AM
+		// where it stood
+		val ampmAt = ampm.left
+
+		clock = onWednesday(10, 49, 0)
+		tick(Intent.ACTION_TIME_TICK)
+		assertEquals("10:49 AM", shown())
+		assertEquals("in 7${nbsp}h 41${nbsp}min", foot.text.toString())
+		assertTrue("the alarm rows were drawn again", list.getChildAt(0) === alarmRow)
+		assertEquals(ampmAt, ampm.left)
+
+		// The time set, and the zone changed
+		clock = onWednesday(11, 5, 0)
+		tick(Intent.ACTION_TIME_CHANGED)
+		assertEquals("11:05 AM", shown())
+		assertEquals("in 7${nbsp}h 25${nbsp}min", foot.text.toString())
+
+		val other = TimeZone.getTimeZone(if (zoneKept.rawOffset == 9 * 3_600_000) "UTC" else "Asia/Tokyo")
+
+		TimeZone.setDefault(other)
+		tick(Intent.ACTION_TIMEZONE_CHANGED)
+		assertEquals(ufgTimeParts(main, clock, other).first, time.text.toString())
+		assertTrue(time.text.toString() != "11:05")
+		TimeZone.setDefault(zoneKept)
+		tick(Intent.ACTION_TIMEZONE_CHANGED)
+		assertEquals("11:05 AM", shown())
+
+		// Stopped: no receiver is left. Started again: the time now
+		controller.pause().stop()
+		assertFalse(main.timeReceiverOn)
+		assertEquals(others, timeReceivers(app))
+		clock = onWednesday(12, 24, 0)
+		controller.restart().resume()
+		settle()
+		measure(main)
+		assertEquals("12:24 PM", shown())
+		assertEquals("in 6${nbsp}h 6${nbsp}min", foot.text.toString())
+		assertEquals(others + 3, timeReceivers(app))
+		controller.pause().stop().destroy()
+		assertEquals(others, timeReceivers(app))
+	}
+
+	/**
+	 * Every minute of the hours 10 and 12 on a 12-hour clock (0.5.0, plan
+	 * 10.8), at normal text and at 200%: the main door's time and its AM or PM
+	 * stand on one line, whole, AM or PM where it stood all hour, and their
+	 * ink keeps clear of the pull: above its top, or 8 dp short of it.
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun theMainDoorsTimeKeepsClearOfThePullAllHour()
+	{
+		storeAlarms(alarm(6, 30, EnumSet.allOf(Day::class.java), "Work", true))
+
+		var clock = onWednesday(10, 0)
+
+		UfgMainClock.now = { clock }
+
+		for (scale in listOf(1f, 2f))
+		{
+			viewport = Viewport.STANDARD
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+			RuntimeEnvironment.setFontScale(scale)
+
+			val main = open(UfgMainActivity::class.java) {
+				it.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == 1
+			}
+			val root = main.window.decorView
+			val density = main.resources.displayMetrics.density
+			val door = main.findViewById<UfgDoorView>(R.id.ufg_door)
+			val time = main.findViewById<TextView>(R.id.ufg_main_time)
+			val ampm = main.findViewById<TextView>(R.id.ufg_main_ampm)
+
+			insets(main)
+
+			/** Where [view]'s ink ends across the screen, and where its foot is, in px. */
+			fun ink(view: TextView): Pair<Int, Int>
+			{
+				val bounds = android.graphics.Rect()
+				val text = view.text.toString()
+
+				view.paint.getTextBounds(text, 0, text.length, bounds)
+
+				val x = leftIn(view, root) + view.compoundPaddingLeft + view.layout.getPrimaryHorizontal(0)
+
+				return (x + bounds.right).toInt() to (topIn(view, root) + view.baseline + bounds.bottom)
+			}
+
+			for (hour in listOf(10, 12))
+			{
+				var ampmAt: Int? = null
+
+				for (minute in 0 until 60)
+				{
+					clock = onWednesday(hour, minute)
+					main.timeReceiver.onReceive(main, Intent(Intent.ACTION_TIME_TICK))
+					measure(main)
+
+					val name = "${time.text} ${ampm.text} at ${scale * 100}%"
+					val pullTop = topIn(door, root) + door.pullSpan.start
+					val pullLeft = leftIn(door, root) + door.pullStart
+
+					assertEquals(String.format(Locale.ROOT, "%d:%02d", hour, minute), time.text.toString())
+					assertTrue("$name: the time is cut", time.paint.measureText(time.text.toString()) <= time.width)
+					assertTrue("$name: not on one line", ampm.left >= time.right)
+					assertEquals("$name: AM or PM moved within the hour", ampmAt ?: ampm.left, ampm.left)
+					ampmAt = ampm.left
+
+					for (view in listOf(time, ampm))
+					{
+						val (end, foot) = ink(view)
+
+						assertTrue("$name: \"${view.text}\" ends at $end px, its foot at $foot px, against the pull at " +
+							"$pullLeft px from $pullTop px", (foot <= pullTop) || (end <= pullLeft - 8 * density))
+					}
+				}
+
+				println("theMainDoorsTimeKeepsClearOfThePullAllHour: hour $hour at ${scale * 100}%, AM or PM at " +
+					"${ampmAt!! / density} dp, the time at ${time.textSize / main.resources.displayMetrics.scaledDensity} sp")
+			}
+		}
+	}
+
+	/**
+	 * The main screen's fourth key opens Settings (0.5.0), and its back key, or
+	 * the phone's own back, returns to the main screen.
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun theFourthKeyOpensSettings()
+	{
+		storeAlarms(alarm(6, 30, EnumSet.allOf(Day::class.java), "Work", true))
+		viewport = Viewport.STANDARD
+		RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+
+		val main = open(UfgMainActivity::class.java)
+		val keys = main.findViewById<LinearLayout>(R.id.ufg_main_links)
+
+		assertEquals(listOf("Diary", "Morning plan", "Settings", "About"),
+			(0 until keys.childCount).map { (keys.getChildAt(it) as TextView).text.toString() })
+
+		main.findViewById<View>(R.id.ufg_main_settings).performClick()
+
+		val opened = shadowOf(main).nextStartedActivity
+
+		assertEquals(UfgSettingsActivity::class.java.name, opened.component?.className)
+
+		val settings = open(UfgSettingsActivity::class.java, opened)
+
+		assertEquals("Up for Good", settings.findViewById<TextView>(R.id.ufg_settings_back).text.toString())
+		assertEquals("Settings", settings.findViewById<TextView>(R.id.ufg_settings_title).text.toString())
+		settings.findViewById<View>(R.id.ufg_settings_back).performClick()
+		assertTrue("the back key did not return", settings.isFinishing)
+
+		val again = open(UfgSettingsActivity::class.java, opened)
+
+		(again as AppCompatActivity).onBackPressedDispatcher.onBackPressed()
+		assertTrue("the phone's back did not return", again.isFinishing)
+		assertFalse("the main screen is gone", main.isFinishing)
+
+		// The house's pages at the end of the scroll at 200%: four rows, the same four
+		RuntimeEnvironment.setFontScale(2f)
+
+		val large = open(UfgMainActivity::class.java)
+		val end = large.findViewById<LinearLayout>(R.id.ufg_main_links_end)
+
+		assertEquals(View.VISIBLE, end.visibility)
+		assertEquals(View.GONE, large.findViewById<View>(R.id.ufg_main_links).visibility)
+		assertEquals(listOf("Diary", "Morning plan", "Settings", "About"),
+			(0 until end.childCount).map { (end.getChildAt(it) as TextView).text.toString() })
 	}
 
 }
@@ -2494,7 +2924,8 @@ internal object UfgInk
 	 * column is -1 where there is none.
 	 */
 	data class Result(val solid: Int, val lost: Int, val lostFrom: Int, val lostTo: Int, val shouldStart: Int,
-		val drawnStart: Int, val boundsLeft: Int)
+		val drawnStart: Int, val boundsLeft: Int, val drawnEnd: Int = -1, val drawnTop: Int = -1,
+		val drawnBottom: Int = -1)
 	{
 		val whole: Boolean
 			get() = lost == 0
@@ -2563,6 +2994,12 @@ internal object UfgInk
 		var shouldStart = Int.MAX_VALUE
 		var drawnStart = Int.MAX_VALUE
 
+		// 0.5.0, run 1b: the drawn ink's last column, and its first and last
+		// rows, as run 1a measured the overflow (section 8 of its report)
+		var drawnEnd = -1
+		var drawnTop = Int.MAX_VALUE
+		var drawnBottom = -1
+
 		for (i in 0 until w * h)
 		{
 			val column = region.left + i % w
@@ -2572,6 +3009,15 @@ internal object UfgInk
 
 			if (ink > 0) shouldStart = min(shouldStart, column)
 			if (difference >= DRAWN) drawnStart = min(drawnStart, column)
+
+			if (difference >= DRAWN)
+			{
+				val row = region.top + i / w
+
+				drawnEnd = max(drawnEnd, column)
+				drawnTop = min(drawnTop, row)
+				drawnBottom = max(drawnBottom, row)
+			}
 
 			if (ink >= SOLID)
 			{
@@ -2589,7 +3035,7 @@ internal object UfgInk
 		val none = { c: Int -> if (c == Int.MAX_VALUE) -1 else c }
 
 		return Result(solid, lost, none(lostFrom), lostTo, none(shouldStart), none(drawnStart),
-			(x + bounds.left).toInt())
+			(x + bounds.left).toInt(), drawnEnd, none(drawnTop), drawnBottom)
 	}
 
 	/** [root] drawn over [region] alone, as the pictures are drawn. */

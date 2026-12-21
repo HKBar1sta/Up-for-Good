@@ -629,14 +629,13 @@ object NacCalendar
 	 *
 	 * @return A Calendar.
 	 */
-	private fun alarmDayToCalendar(alarm: NacAlarm, day: Day): Calendar
+	// Up for Good 0.5.0: [now] may be given, so that the main door's words and
+	// the choice of the next alarm read one clock (the default keeps upstream's)
+	private fun alarmDayToCalendar(alarm: NacAlarm, day: Day, now: Calendar = Calendar.getInstance()): Calendar
 	{
-		// Get the current calendar instance
-		val now = Calendar.getInstance()
-
 		// Build the alarm calendar instance. Setting the day of week could set the
 		// calendar time to be in the past
-		val alarmCalendar = alarmToCalendar(alarm)
+		val alarmCalendar = alarmToCalendar(alarm, now)
 		alarmCalendar[Calendar.DAY_OF_WEEK] = day.toCalendarDay()
 
 		// Repeat alarm every X weeks (whatever the repeat frequency is) but
@@ -667,10 +666,11 @@ object NacCalendar
 	 *
 	 * @return A calendar with the alarm hour, minute, and date, if present.
 	 */
-	fun alarmToCalendar(alarm: NacAlarm): Calendar
+	// Up for Good 0.5.0: [now] may be given (see alarmDayToCalendar)
+	fun alarmToCalendar(alarm: NacAlarm, now: Calendar = Calendar.getInstance()): Calendar
 	{
 		// Get a calendar instance with the time from the alarm
-		val cal = getSimpleInstance(alarm.hour, alarm.minute)
+		val cal = getSimpleInstance(alarm.hour, alarm.minute, now)
 
 		// Alarm date was set
 		if (alarm.date.isNotEmpty())
@@ -702,10 +702,12 @@ object NacCalendar
 	 *
 	 * @return A list of Calendars.
 	 */
+	// Up for Good 0.5.0: [now] may be given (see alarmDayToCalendar)
 	private fun alarmToCalendars(
 		alarm: NacAlarm,
 		shouldAdjust: Boolean = true,
 		shouldLog: Boolean = false,
+		now: Calendar = Calendar.getInstance(),
 	): List<Calendar>
 	{
 		val calendars: MutableList<Calendar> = ArrayList()
@@ -714,7 +716,7 @@ object NacCalendar
 		if (alarm.nextAlarmTimeMillis > 0)
 		{
 			// Create the snoozed calendar
-			val snoozedCal = Calendar.getInstance()
+			val snoozedCal = (now.clone() as Calendar)
 				.apply {
 					timeInMillis = alarm.nextAlarmTimeMillis
 				}
@@ -726,7 +728,7 @@ object NacCalendar
 		// Date is set
 		else if (alarm.date.isNotEmpty())
 		{
-			val c = alarmToCalendar(alarm)
+			val c = alarmToCalendar(alarm, now)
 
 			// Alarm was dismissed early at the same time matching this calendar. Add the repeat
 			// frequency to this calendar
@@ -749,7 +751,7 @@ object NacCalendar
 			for (d in alarm.days)
 			{
 				// Get calendar and time of calendar
-				val c = alarmDayToCalendar(alarm, d)
+				val c = alarmDayToCalendar(alarm, d, now)
 
 				// Alarm was dismissed early at the same time matching this calendar. Add the
 				// repeat frequency to this calendar
@@ -771,7 +773,7 @@ object NacCalendar
 		// is a one-time alarm
 		else
 		{
-			val c = alarmToNextOneTimeCalendar(alarm)
+			val c = alarmToNextOneTimeCalendar(alarm, now)
 			calendars.add(c)
 		}
 
@@ -799,13 +801,11 @@ object NacCalendar
 	/**
 	 * Convert the one time alarm to the next calendar.
 	 */
-	fun alarmToNextOneTimeCalendar(alarm: NacAlarm): Calendar
+	// Up for Good 0.5.0: [now] may be given (see alarmDayToCalendar)
+	fun alarmToNextOneTimeCalendar(alarm: NacAlarm, now: Calendar = Calendar.getInstance()): Calendar
 	{
-		// Get the current calendar instance
-		val now = Calendar.getInstance()
-
 		// Build the alarm calendar instance
-		val alarmCalendar = alarmToCalendar(alarm)
+		val alarmCalendar = alarmToCalendar(alarm, now)
 
 		// Alarm calendar occurs in the past or was dismissed early at the same time
 		// matching this calendar
@@ -1093,7 +1093,8 @@ object NacCalendar
 	 *
 	 * @return The alarm that will run next.
 	 */
-	fun getNextAlarm(alarms: List<NacAlarm>): NacNextAlarm?
+	// Up for Good 0.5.0: [now] may be given (see alarmDayToCalendar)
+	fun getNextAlarm(alarms: List<NacAlarm>, now: Calendar = Calendar.getInstance()): NacNextAlarm?
 	{
 		var nextCalendar: Calendar? = null
 		var nextAlarm: NacAlarm? = null
@@ -1113,7 +1114,7 @@ object NacCalendar
 			}
 
 			// Get the calendar instance for the next time the alarm will run
-			val calendar = getNextAlarmDay(a)
+			val calendar = getNextAlarmDay(a, now = now)
 
 			// Note: This should never happen, but a crash occurred where this calendar was null. Log it and hopefully someone tells me about it so I can update this logic
 			if (calendar == null)
@@ -1160,10 +1161,12 @@ object NacCalendar
 		ignoreSkip: Boolean = false,
 		shouldAdjust: Boolean = true,
 		shouldLog: Boolean = false,
+		// Up for Good 0.5.0: [now] may be given (see alarmDayToCalendar)
+		now: Calendar = Calendar.getInstance(),
 	): Calendar?
 	{
 		// Convert the alarm to a list of calendar instances
-		val calendars = alarmToCalendars(alarm, shouldAdjust = shouldAdjust, shouldLog = shouldLog)
+		val calendars = alarmToCalendars(alarm, shouldAdjust = shouldAdjust, shouldLog = shouldLog, now = now)
 
 		// Get the calendar day that is the soonest
 		val nextDay = getNextDay(calendars)!!
@@ -1230,9 +1233,10 @@ object NacCalendar
 	 *
 	 * @return A simple Calendar instance for the current day with the given time.
 	 */
-	fun getSimpleInstance(hour: Int, minute: Int): Calendar
+	// Up for Good 0.5.0: [now] may be given (see alarmDayToCalendar)
+	fun getSimpleInstance(hour: Int, minute: Int, now: Calendar = Calendar.getInstance()): Calendar
 	{
-		return Calendar.getInstance()
+		return (now.clone() as Calendar)
 			.apply {
 				set(Calendar.HOUR_OF_DAY, hour)
 				set(Calendar.MINUTE, minute)
