@@ -620,6 +620,38 @@ class UfgLookStartTest
 		assertTrue(UfgLook.watchingUnlock)
 	}
 
+	/**
+	 * Gate 3's check of finding 14: from a start where Dark is nowhere in
+	 * force (the platform light, the phone light), a stored "Dark" is handed
+	 * on to the platform at the first unlock, and AppCompat goes back to
+	 * following it. A hand-on that does not happen leaves the platform light
+	 * and fails here.
+	 */
+	@Test
+	@Config(sdk = [36])
+	fun theFirstUnlockHandsAStoredDarkOnFromALightStart()
+	{
+		app.getSystemService(UiModeManager::class.java).setApplicationNightMode(UiModeManager.MODE_NIGHT_NO)
+		prefs().edit().putString(UfgLook.KEY, UfgLook.Choice.DARK.stored).commit()
+
+		val users = shadowOf(app.getSystemService(UserManager::class.java))
+
+		users.setUserUnlocked(false)
+		start()
+		assertEquals(UiModeManager.MODE_NIGHT_NO, platformNow())
+
+		users.setUserUnlocked(true)
+		app.sendBroadcast(Intent(Intent.ACTION_USER_UNLOCKED))
+		idle()
+
+		assertEquals(listOf("appCompat ${AppCompatDelegate.MODE_NIGHT_YES}",
+			"platform ${UiModeManager.MODE_NIGHT_YES}", "appCompat ${AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}"),
+			recorder.calls)
+		assertEquals(UiModeManager.MODE_NIGHT_YES, platformNow())
+		assertEquals(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, AppCompatDelegate.getDefaultNightMode())
+		assertFalse(UfgLook.watchingUnlock)
+	}
+
 	@Test
 	@Config(sdk = [36])
 	fun theFirstUnlockHandsOnOnceAndThenThePhoneIsFollowed()
@@ -871,10 +903,20 @@ class UfgLookStartTest
 		assertFalse(UfgLookFade.awaitingCopy)
 		assertNull(UfgLookFade.heldToken)
 
+		// Gate 3's check, point 1: the copy given up still holds its picture,
+		// so a tap after the deadline asks for no second copy (the page is
+		// still light, so "Dark" would change its tone and fade)
+		assertTrue(UfgLookFade.copyOut)
+		pill(settings, UfgLook.Choice.DARK).performClick()
+		idle()
+		assertEquals(1, UfgHeldCopyShadow.waiting.size)
+		assertEquals("dark", prefs().getString(UfgLook.KEY, null))
+
 		val late = answerCopy()
 
 		assertTrue(late.isRecycled)
 		assertNull(UfgLookFade.heldToken)
+		assertFalse(UfgLookFade.copyOut)
 		assertEquals(asked(UfgLook.Choice.DARK), recorder.calls)
 	}
 

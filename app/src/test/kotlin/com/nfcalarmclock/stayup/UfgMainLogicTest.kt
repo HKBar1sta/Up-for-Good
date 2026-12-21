@@ -688,7 +688,7 @@ class UfgMainLogicTest
 	fun eachOfTheTwoHalfPastOnesWhenSummerTimeEndsCountsFromItself()
 	{
 		val london = TimeZone.getTimeZone("Europe/London")
-		val start = { millis: Long -> UfgMainLogic.minutesOfHour(millis, london) { it.toString() }.first().toLong() }
+		val start = { millis: Long -> UfgMainLogic.minutesOfHour(millis, london) { at, _ -> at.toString() }.first().toLong() }
 
 		// The last Sunday of October 2027: at 01:00 UTC the clocks go back from
 		// 02:00 BST to 01:00 GMT, so 01:30 comes twice: at 00:30 UTC, then at
@@ -712,7 +712,7 @@ class UfgMainLogicTest
 	fun theMinuteAndTheHourFollowAZoneThreeQuartersOfAnHourOff()
 	{
 		val kathmandu = TimeZone.getTimeZone("Asia/Kathmandu")
-		val format = { millis: Long -> SimpleDateFormat("H:mm", Locale.ENGLISH).apply { timeZone = kathmandu }.format(Date(millis)) }
+		val format = { millis: Long, zone: TimeZone -> SimpleDateFormat("H:mm", Locale.ENGLISH).apply { timeZone = zone }.format(Date(millis)) }
 
 		// 04:20:30.5 UTC is 10:05:30.5 there (UTC+05:45)
 		val now = at(utc, 2026, 12, 9, 4, 20, 30, 500)
@@ -723,10 +723,25 @@ class UfgMainLogicTest
 		assertEquals("10:00", hour.first())
 		assertEquals("10:59", hour.last())
 		assertEquals(at(utc, 2026, 12, 9, 4, 15),
-			UfgMainLogic.minutesOfHour(now, kathmandu) { it.toString() }.first().toLong())
+			UfgMainLogic.minutesOfHour(now, kathmandu) { at, _ -> at.toString() }.first().toLong())
 
 		// 11:00 there is 05:15 UTC
 		assertEquals("in 55 min", inWords(at(utc, 2026, 12, 9, 5, 15), now, kathmandu))
+	}
+
+	@Test
+	fun theHourShowsEveryMinuteWhereTheClockGoesBackHalfAnHour()
+	{
+		// Lord Howe Island, 4 April 2027: at 15:00 UTC the clocks go back from
+		// 02:00 (UTC+11) to 01:30 (UTC+10:30), so 01:30 to 01:59 come twice.
+		// At each 01:45 the hour's slot holds all 60 minutes, 1:00 to 1:59
+		// (gate 3's check, point 5)
+		val lordHowe = TimeZone.getTimeZone("Australia/Lord_Howe")
+		val format = { millis: Long, zone: TimeZone -> SimpleDateFormat("H:mm", Locale.ENGLISH).apply { timeZone = zone }.format(Date(millis)) }
+		val everyMinute = (0 until 60).map { "1:%02d".format(it) }
+
+		assertEquals(everyMinute, UfgMainLogic.minutesOfHour(at(utc, 2027, 4, 3, 14, 45), lordHowe, format))
+		assertEquals(everyMinute, UfgMainLogic.minutesOfHour(at(utc, 2027, 4, 3, 15, 15), lordHowe, format))
 	}
 
 	@Test
@@ -736,7 +751,7 @@ class UfgMainLogicTest
 		val widths = mapOf('0' to 46f, '1' to 25f, '2' to 40f, '3' to 37f, '4' to 39f, '5' to 38f, '6' to 40f,
 			'7' to 36f, '8' to 43f, '9' to 40f, ':' to 21f)
 		val width = { text: String -> text.sumOf { (widths[it] ?: 0f).toDouble() }.toFloat() }
-		val format = { millis: Long -> SimpleDateFormat("h:mm", Locale.ENGLISH).apply { timeZone = utc }.format(Date(millis)) }
+		val format = { millis: Long, zone: TimeZone -> SimpleDateFormat("h:mm", Locale.ENGLISH).apply { timeZone = zone }.format(Date(millis)) }
 		val ten = UfgMainLogic.minutesOfHour(at(utc, 2026, 12, 9, 22, 48), utc, format)
 		val tenLater = UfgMainLogic.minutesOfHour(at(utc, 2026, 12, 9, 22, 0), utc, format)
 		val eleven = UfgMainLogic.minutesOfHour(at(utc, 2026, 12, 9, 23, 5), utc, format)

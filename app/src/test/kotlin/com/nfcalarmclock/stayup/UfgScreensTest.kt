@@ -3145,13 +3145,18 @@ class UfgScreensTest
 		viewport = Viewport.STANDARD
 		RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
 
+		// Gate 3's check, point 4: the tap waits for the refusal itself, the
+		// lock's word to the person, which comes only once the page has read
+		// the alarm and the lock again; not for a fixed time
 		fun tapDelete(page: Activity)
 		{
 			val key = page.findViewById<View>(R.id.ufg_alarm_delete)
 
 			assertTrue("Delete unavailable before the lock", key.isEnabled)
-			key.performClick()
-			settle()
+			ShadowToast.reset()
+			assertTrue("Delete's tap not handled", key.performClick())
+			settle { ShadowToast.shownToastCount() > 0 }
+			assertEquals(app.getString(R.string.ufg_alarm_ringing), ShadowToast.getTextOfLatestToast())
 		}
 
 		val beforeRing = open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, id))
@@ -3163,7 +3168,6 @@ class UfgScreensTest
 			StayUp.ringingAlarmId = id
 			tapDelete(beforeRing)
 			assertFalse("Delete went through while the alarm rang", beforeRing.isFinishing)
-			assertEquals(app.getString(R.string.ufg_alarm_ringing), ShadowToast.getTextOfLatestToast())
 		}
 		finally
 		{

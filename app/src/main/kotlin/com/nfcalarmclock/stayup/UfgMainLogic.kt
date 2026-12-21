@@ -5,6 +5,7 @@
  */
 package com.nfcalarmclock.stayup
 
+import java.util.SimpleTimeZone
 import java.util.TimeZone
 
 /**
@@ -318,13 +319,18 @@ object UfgMainLogic
 
 	/**
 	 * Every minute of the hour [millis] falls in, in [zone], for the hour's
-	 * slot (0.5.0): what the time shows at each, by [format].
+	 * slot (0.5.0): what the time shows at each, by [format], given the
+	 * moment and the zone to show it in. That zone is [zone] held at its
+	 * offset at [millis] (gate 3's check, point 5), so that all 60 minutes of
+	 * the clock's face are shown even where the clock goes back by half an
+	 * hour within the hour (Lord Howe Island).
 	 */
-	fun minutesOfHour(millis: Long, zone: TimeZone, format: (Long) -> String): List<String>
+	fun minutesOfHour(millis: Long, zone: TimeZone, format: (Long, TimeZone) -> String): List<String>
 	{
 		val hour = startOf(millis, zone, HOUR_MS)
+		val fixed = SimpleTimeZone(zone.getOffset(millis), zone.id)
 
-		return (0 until 60).map { format(hour + it * MINUTE_MS) }
+		return (0 until 60).map { format(hour + it * MINUTE_MS, fixed) }
 	}
 
 	/**

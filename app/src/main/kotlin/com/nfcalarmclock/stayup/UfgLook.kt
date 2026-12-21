@@ -474,8 +474,15 @@ object UfgLookFade
 	var lastToken = 0L
 		private set
 
-	/** The tap whose copy of the page is awaited, or 0: one copy at a time. */
+	/**
+	 * The tap whose copy of the page is still out, or 0: one copy at a time.
+	 * A copy given up at its deadline keeps its place until it answers, as
+	 * its picture is still in use (0.5.0, gate 3's check, point 1).
+	 */
 	private var copying = 0L
+
+	/** Whether the copy still out was given up at its deadline: its answer is then only let go. */
+	private var givenUp = false
 
 	private val handler = Handler(Looper.getMainLooper())
 
@@ -488,9 +495,11 @@ object UfgLookFade
 
 	/**
 	 * A copy of the page asked for the tap [token]: false if another is still
-	 * awaited (the caller then puts the choice in force at once). If no answer
-	 * has come by [COPY_DEADLINE_MS], it is given up and [onDeadline] runs;
-	 * an answer after that is let go ([endCopy]).
+	 * out, awaited or given up (the caller then puts the choice in force at
+	 * once). If no answer has come by [COPY_DEADLINE_MS], it is given up and
+	 * [onDeadline] runs; it keeps its place until it answers, and its answer
+	 * is then let go ([endCopy]). A copy that never answers leaves every later
+	 * change of look in this process without the fade, never unapplied.
 	 */
 	fun beginCopy(token: Long, onDeadline: () -> Unit): Boolean
 	{
@@ -500,10 +509,11 @@ object UfgLookFade
 		}
 
 		copying = token
+		givenUp = false
 		handler.postDelayed({
-			if (copying == token)
+			if ((copying == token) && !givenUp)
 			{
-				copying = 0L
+				givenUp = true
 				NacLog.w("Up for Good: no copy of the page came in time. The look changes without the fade")
 				onDeadline()
 			}
@@ -513,9 +523,9 @@ object UfgLookFade
 	}
 
 	/**
-	 * The copy for [token] has answered, or could not be asked for. True if it
-	 * was still awaited; false if it was given up at its deadline, or is not
-	 * the one awaited.
+	 * The copy for [token] has answered, or could not be asked for: its place
+	 * is freed. True if it was still awaited; false if it was given up at its
+	 * deadline, or is not the one out.
 	 */
 	fun endCopy(token: Long): Boolean
 	{
@@ -524,8 +534,11 @@ object UfgLookFade
 			return false
 		}
 
+		val awaited = !givenUp
+
 		copying = 0L
-		return true
+		givenUp = false
+		return awaited
 	}
 
 	/** Keep [picture], taken for the tap [token] choosing [choice], dropping any other; for [KEEP_MS] at most. */
@@ -567,9 +580,14 @@ object UfgLookFade
 	internal val heldToken: Long?
 		get() = held?.token
 
-	/** Whether a copy of the page is awaited (for the tests). */
+	/** Whether a copy of the page is awaited, not yet given up (for the tests). */
 	@VisibleForTesting
 	internal val awaitingCopy: Boolean
+		get() = (copying != 0L) && !givenUp
+
+	/** Whether a copy of the page is still out, awaited or given up (for the tests). */
+	@VisibleForTesting
+	internal val copyOut: Boolean
 		get() = copying != 0L
 
 	/** Forget what is kept and awaited, as a new process would (for the tests). */
@@ -578,6 +596,7 @@ object UfgLookFade
 	{
 		drop()
 		copying = 0L
+		givenUp = false
 	}
 
 }

@@ -2450,7 +2450,7 @@ class UfgTimeRow @JvmOverloads constructor(
 		if (key != hourMinutesFor)
 		{
 			hourMinutesFor = key
-			hourMinutes = UfgMainLogic.minutesOfHour(millis, zone) { ufgTimeParts(context, it, zone).first }
+			hourMinutes = UfgMainLogic.minutesOfHour(millis, zone) { at, shown -> ufgTimeParts(context, at, shown).first }
 			requestLayout()
 		}
 	}

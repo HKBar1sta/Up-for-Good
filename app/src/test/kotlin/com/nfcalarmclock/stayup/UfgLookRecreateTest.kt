@@ -286,10 +286,15 @@ class UfgLookRecreateTest
 			}
 		}
 
-		assertEquals("the seed just before the screens are made again", if (scheduled)
-			listOf("nudge at t${window.deadline - window.openedAt} for window t0",
-				"second ring at t${window.deadline + StayUpLogic.NUDGE_LEAD_MS - window.openedAt} for window t0, " +
-				"the run's alarm") else emptyList(),
+		// The window's own triggers, worked out from the seed alone (gate 3's
+		// check, point 3): what every run must end with, made again or not
+		val windowTriggers = listOf("nudge at t${window.deadline - window.openedAt} for window t0",
+			"second ring at t${window.deadline + StayUpLogic.NUDGE_LEAD_MS - window.openedAt} for window t0, " +
+			"the run's alarm")
+
+		assertEquals("the window just before the screens are made again", window, store.window)
+		assertEquals("the seed just before the screens are made again",
+			if (scheduled) windowTriggers else emptyList(),
 			triggers(window, alarm).filter { !it.startsWith("ring") })
 		assertEquals("the second ring's record just before", scheduled,
 			StayUpLogic.secondRingFor(store.window, StayUp.secondRing) != null)
@@ -313,6 +318,10 @@ class UfgLookRecreateTest
 		handOns(seen, window.openedAt)
 
 		val triggers = triggers(window, alarm)
+
+		assertEquals("the window's triggers after the run", windowTriggers, triggers.filter { !it.startsWith("ring") })
+		assertEquals("the window after the run", window, store.window)
+
 		val prefs = app.createDeviceProtectedStorageContext().getSharedPreferences("up_for_good", Context.MODE_PRIVATE)
 		// The alarm's row is new in each run, and so is its id
 		val kept = prefs.all.toSortedMap().mapValues { (key, value) ->
@@ -578,8 +587,18 @@ class UfgLookRecreateTest
 		settle("the ring stops") { !StayUp.isRinging }
 		settle("the service stops") { shadowOf(service.get()).isStoppedBySelf }
 
+		// Gate 3's check, point 2: the stop, and the end of the foreground
+		// state, asserted here, before the command after the finish
+		assertTrue(shadowOf(service.get()).isForegroundStopped)
+		assertFalse(StayUp.isRinging)
+
 		val window = store.window
 
+		// A command after the finish: here it reaches the same service object,
+		// where on a phone a new one would take it. What the service then does
+		// with its notification is finding 2's path (an idle service), put in
+		// 0.5.1 by the owner, and is not asserted: only that it counts no
+		// second dismissal and leaves the window and its triggers as they were
 		service.get().onStartCommand(sent.single(), 0, 4)
 		drain()
 
@@ -597,7 +616,6 @@ class UfgLookRecreateTest
 		assertEquals(listOf(alarm.id), secondRings.map { it.getAlarm()?.id })
 		assertEquals(listOf(alarm.id), ordinary.map { it.getAlarm()?.id })
 		assertFalse(StayUp.isRinging)
-		assertTrue(shadowOf(service.get()).isStoppedBySelf)
 
 		// The same result again at the screen stops nothing more
 		after.activityResultRegistry.dispatchResult(request.requestCode, Activity.RESULT_OK, inside)
