@@ -5,6 +5,7 @@ import android.os.Build
 import com.nfcalarmclock.log.NacLog
 import com.nfcalarmclock.shared.NacSharedPreferences
 import com.nfcalarmclock.stayup.StayUp
+import com.nfcalarmclock.stayup.UfgLook
 import dagger.hilt.android.HiltAndroidApp
 
 /**
@@ -34,6 +35,11 @@ class NacNfcAlarmClockApplication : Application()
 
 		// Up for Good 0.4.0: the app sends three kinds of notification and no other
 		StayUp.deleteUnusedChannels(this)
+
+		// Up for Good 0.5.0: the look chosen on Settings, in force before any
+		// screen is made, also in a process an alarm starts before the first
+		// unlock. It never stops the start
+		UfgLook.atStart(this)
 	}
 
 }

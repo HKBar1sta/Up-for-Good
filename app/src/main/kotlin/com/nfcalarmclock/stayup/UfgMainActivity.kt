@@ -648,7 +648,9 @@ class UfgMainActivity
 	private fun mainKey(key: TextView, filled: Boolean)
 	{
 		key.setBackgroundResource(if (filled) R.drawable.ufg_main_key else R.drawable.ufg_pill_key)
-		key.setTextColor(if (filled) filledKeyText else ContextCompat.getColorStateList(this, R.color.ufg_ink))
+		// The platform's own call, as for the alarm rows: ContextCompat's cache
+		// can give a list made for the other look after a change of look
+		key.setTextColor(if (filled) filledKeyText else getColorStateList(R.color.ufg_ink))
 	}
 
 	private fun addAlarm()

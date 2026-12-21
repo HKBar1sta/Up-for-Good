@@ -1869,6 +1869,16 @@ class UfgScreensTest
 			snap(open(UfgAboutActivity::class.java), "about-top-$mode", end = "about-end-$mode")
 			snap(open(UfgSettingsActivity::class.java), "settings-top-$mode")
 
+			// 0.5.0, run 2a: "Dark" chosen, in the dark it puts in force (the
+			// simulated phone draws the tone from the qualifiers, not the choice)
+			if (night.first == "night")
+			{
+				assertTrue(UfgLook.write(app, UfgLook.Choice.DARK))
+				snap(open(UfgSettingsActivity::class.java), "settings-chosen-dark-top-$mode")
+				app.createDeviceProtectedStorageContext().getSharedPreferences("up_for_good", Context.MODE_PRIVATE)
+					.edit().remove(UfgLook.KEY).commit()
+			}
+
 			// A page with a field, over the keyboard; a page with a pinned bar,
 			// over three buttons
 			viewport = Viewport.STANDARD.copy(keyboard = 264)
@@ -2414,6 +2424,7 @@ class UfgScreensTest
 
 			openWindow(late = false)
 			snap(open(StayUpWindowActivity::class.java), "window-200-top-$mode", end = "window-200-end-$mode")
+			snap(open(UfgSettingsActivity::class.java), "settings-200-top-$mode", end = "settings-200-end-$mode")
 			store.window = StayUpWindow()
 			StayUp.secondRing = ringKept
 			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-200-top-$mode",
