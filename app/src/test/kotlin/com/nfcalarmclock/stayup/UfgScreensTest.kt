@@ -1748,6 +1748,21 @@ class UfgScreensTest
 			ShadowSettings.set24HourTimeFormat(false)
 			UfgMainClock.now = System::currentTimeMillis
 
+			// 0.5.0, part B: every alarm switched off ("No alarm set"), and a
+			// window open with nothing to allow, as drawn (`main-no-alarm`,
+			// `main-window`); each put back after
+			runBlocking {
+				for (alarm in alarms) dao.update(dao.findAlarm(alarm.id)!!.apply { isEnabled = false })
+			}
+			snap(main(), "main-no-alarm-$mode")
+			runBlocking {
+				for (alarm in alarms) dao.update(dao.findAlarm(alarm.id)!!.apply { isEnabled = alarm.isEnabled })
+			}
+			openWindow(late = false)
+			snap(main(), "main-window-$mode")
+			store.window = StayUpWindow()
+			StayUp.secondRing = null
+
 			// An alarm deleted on its page (the 10:15, which is off): the main
 			// screen leaves it out and offers "Undo" at its foot. Undone, it is
 			// there as it was: nothing was deleted
