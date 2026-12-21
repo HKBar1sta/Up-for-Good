@@ -393,6 +393,13 @@ class NacActiveAlarmActivity
 	 */
 	override fun onDestroy()
 	{
+		// Up for Good 0.5.0 (gate 3, finding 18): a typing prompt is not left
+		// open over a screen that is gone, as on the window's screen. Its state
+		// was saved already, and a screen made again opens it again. Closing it
+		// sends nothing to the service: only its key does
+		stayUpPromptDialog?.dismiss()
+		stayUpPromptDialog = null
+
 		// Super
 		super.onDestroy()
 
@@ -605,8 +612,11 @@ class NacActiveAlarmActivity
 
 		NacLog.i("Stopping active alarm activity")
 
-		// Remove the back press callback
-		onBackPressedCallback.remove()
+		// Up for Good 0.5.0 (gate 3, finding 11): the Back callback is no longer
+		// removed here. Registered with this screen's lifecycle in onCreate, it
+		// is let go on a stop and taken up again on the next start; removing it
+		// by hand ended that registration for good, so that after the scanner
+		// was cancelled Back could close the screen while the alarm rang on
 
 		// Unbind from the active alarm service
 		unbindService(serviceConnection)

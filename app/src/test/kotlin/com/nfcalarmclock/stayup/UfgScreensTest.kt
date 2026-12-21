@@ -250,7 +250,9 @@ class UfgScreensTest
 	}
 
 	/**
-	 * Wait for what a screen reads in the background, then lay it out.
+	 * Wait for what a screen reads in the background, then lay it out. A wait
+	 * that runs out fails the test (0.5.0, gate 3): what was waited for never
+	 * came.
 	 */
 	private fun settle(until: () -> Boolean = { true })
 	{
@@ -265,6 +267,8 @@ class UfgScreensTest
 
 			Thread.sleep(50)
 		}
+
+		throw AssertionError("what the test waited for did not come within 5 s")
 	}
 
 	private fun save(view: View, name: String, wide: Int, high: Int)
@@ -545,8 +549,11 @@ class UfgScreensTest
 
 				println(line)
 				assertTrue(line, ink.drawnEnd >= 0)
+				assertTrue("$line: nothing to measure the ink against", ink.solid > 0)
 
-				// Kept, and asserted at the test's end, so that every case is seen
+				// Kept, and asserted at the test's end, so that every case is seen.
+				// 0.5.0, gate 3, finding 16: ink cut off would only seem clearer
+				if (!ink.whole) notClear.add("$line: its ink cut, ${ink.lost} of ${ink.solid} pixels lost")
 				if (inkEnd > face + 0.5f) notClear.add("$line: past the face edge")
 				if (overlaps && (inkEnd > pullLeft - 8 * density + 0.5f)) notClear.add("$line: within 8 dp of the pull")
 			}
@@ -3117,6 +3124,138 @@ class UfgScreensTest
 
 			// The deleted alarm stored again, for the next size
 			ids[1] = runBlocking { dao.insert(alarm(7, 15, EnumSet.of(Day.WEDNESDAY), "Wed", false)) }
+		}
+	}
+
+	/**
+	 * "Delete" on a page drawn while nothing was locked, tapped after the
+	 * alarm began to ring, or after its window opened (0.5.0, gate 3): the
+	 * tap is refused by the page's own check, read again; the page stays,
+	 * says why, and nothing is deleted.
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun deleteOnAPageDrawnBeforeTheAlarmRangIsRefused()
+	{
+		val app = storeAlarms(alarm(6, 30, EnumSet.allOf(Day::class.java), "Work", true))
+		val dao = NacAlarmDatabase.getInstance(app).alarmDao()
+		val store = StayUpStore(app)
+		val id = runBlocking { dao.getAllAlarms().single().id }
+
+		viewport = Viewport.STANDARD
+		RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+
+		fun tapDelete(page: Activity)
+		{
+			val key = page.findViewById<View>(R.id.ufg_alarm_delete)
+
+			assertTrue("Delete unavailable before the lock", key.isEnabled)
+			key.performClick()
+			settle()
+		}
+
+		val beforeRing = open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, id))
+		val beforeWindow = open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, id))
+
+		try
+		{
+			StayUp.isRinging = true
+			StayUp.ringingAlarmId = id
+			tapDelete(beforeRing)
+			assertFalse("Delete went through while the alarm rang", beforeRing.isFinishing)
+			assertEquals(app.getString(R.string.ufg_alarm_ringing), ShadowToast.getTextOfLatestToast())
+		}
+		finally
+		{
+			StayUp.isRinging = false
+			StayUp.ringingAlarmId = 0
+		}
+
+		val opened = Date().time - 60_000L
+
+		try
+		{
+			store.window = StayUpWindow(openedAt = opened, deadline = opened + 20 * 60_000L, alarmId = id)
+			tapDelete(beforeWindow)
+			assertFalse("Delete went through while its window was open", beforeWindow.isFinishing)
+		}
+		finally
+		{
+			store.window = StayUpWindow()
+		}
+
+		assertEquals(listOf(id), runBlocking { dao.getAllAlarms().map { it.id } })
+	}
+
+	/**
+	 * The guide opened by "Show the guide again" on Settings, Settings having
+	 * been opened from the main screen, the inside code's page or the habits
+	 * page (0.5.0, gate 3, finding 15): Settings and the guide end, the guide
+	 * starts nothing, so no main screen is started, and the page under
+	 * Settings, the same one, not made again, is what returns. The simulated
+	 * phone keeps no back stack: which screen Android then brings to the
+	 * front is not seen here, only that nothing is started over the one under.
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun theGuideFromSettingsReturnsToThePageUnderSettingsAndStartsNoMain()
+	{
+		val app = storeAlarms(alarm(6, 30, EnumSet.allOf(Day::class.java), "Work", true))
+		val inside = madeCode(StayUpSlot.INSIDE, "Bathroom mirror")
+
+		assertEquals(null, UfgCodes.pair(app, StayUpSlot.INSIDE, StayUpLogic.hash(inside), inside))
+		viewport = Viewport.STANDARD
+		RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+
+		val routes = listOf(
+			Triple(Robolectric.buildActivity(UfgMainActivity::class.java), R.id.ufg_main_settings, "the main screen"),
+			Triple(Robolectric.buildActivity(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)),
+				R.id.ufg_code_wait_row, "the inside code's page"),
+			Triple(Robolectric.buildActivity(UfgHabitsActivity::class.java), R.id.ufg_habits_stays_row, "the habits page"))
+
+		for ((under, row, what) in routes)
+		{
+			val page = under.setup().get()
+
+			settle()
+
+			while (shadowOf(app).nextStartedActivity != null)
+			{
+				// What the page started as it opened is not this test's
+			}
+
+			page.findViewById<View>(row).performClick()
+
+			val toSettings = shadowOf(app).nextStartedActivity
+
+			assertEquals(what, UfgSettingsActivity::class.java.name, toSettings?.component?.className)
+			under.pause().stop()
+
+			val settings = Robolectric.buildActivity(UfgSettingsActivity::class.java, toSettings).setup()
+
+			settings.get().findViewById<View>(R.id.ufg_settings_guide).performClick()
+
+			val toGuide = shadowOf(app).nextStartedActivity
+
+			assertEquals(what, UfgGuideActivity::class.java.name, toGuide?.component?.className)
+			assertTrue("$what: Settings stayed", settings.get().isFinishing)
+			settings.pause().stop().destroy()
+
+			val guide = Robolectric.buildActivity(UfgGuideActivity::class.java, toGuide).setup()
+
+			guide.get().findViewById<View>(R.id.ufg_guide_skip).performClick()
+			settle()
+			assertTrue("$what: the guide did not end", guide.get().isFinishing)
+			assertEquals("$what: the guide started a screen", null, shadowOf(app).nextStartedActivity)
+			guide.pause().stop().destroy()
+
+			// What Android brings back: the page under Settings, as it was
+			under.restart().start().resume()
+			settle()
+			assertTrue("$what: made again", under.get() === page)
+			assertFalse("$what: the page under Settings went", page.isFinishing)
+			assertEquals("$what: a screen was started on the return", null, shadowOf(app).nextStartedActivity)
+			under.pause().stop().destroy()
 		}
 	}
 

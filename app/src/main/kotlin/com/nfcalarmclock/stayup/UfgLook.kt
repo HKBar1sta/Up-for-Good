@@ -197,8 +197,24 @@ object UfgLook
 	private fun prefs(context: Context): SharedPreferences =
 		context.applicationContext.createDeviceProtectedStorageContext().getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-	/** The stored choice. Throws if the key holds something other than text. */
-	fun stored(context: Context): Choice = choiceOf(prefs(context).getString(KEY, null))
+	/** The stored choice. A value that is not text counts as "Follow the phone", as an unknown one does. */
+	fun stored(context: Context): Choice = choiceOf(storedText(prefs(context)))
+
+	/**
+	 * The text stored under the key, or null if there is none, or if what is
+	 * there is not text (0.5.0, gate 3, finding 8: nothing in the app writes
+	 * one, but it must not keep Settings from opening; it is left in place
+	 * until a pill writes over it, as start-up never writes the key).
+	 */
+	private fun storedText(prefs: SharedPreferences): String? = try
+	{
+		prefs.getString(KEY, null)
+	}
+	catch (e: ClassCastException)
+	{
+		NacLog.w("Up for Good: the stored look is not text. Read as \"Follow the phone\"", e)
+		null
+	}
 
 	/**
 	 * Store a choice (a pill only). Answers whether it was written. A write
@@ -207,7 +223,7 @@ object UfgLook
 	fun write(context: Context, choice: Choice): Boolean
 	{
 		val prefs = prefs(context)
-		val before = prefs.getString(KEY, null)
+		val before = storedText(prefs)
 
 		if (prefs.edit().putString(KEY, choice.stored).commit())
 		{
@@ -322,20 +338,29 @@ object UfgLook
 		{
 			override fun onReceive(context: Context, intent: Intent)
 			{
-				// Only the system sends it; and nothing is written while still locked
-				if (isUnlocked(context))
+				// 0.5.0, gate 3, finding 6: on the main thread, maybe while an
+				// alarm rings, outside start-up's guard. Nothing here may throw
+				try
 				{
-					handOn(app)
+					// Only the system sends it; and nothing is written while still locked
+					if (isUnlocked(context))
+					{
+						handOn(app)
+					}
+				}
+				catch (e: Exception)
+				{
+					NacLog.w("Up for Good: the first unlock could not be looked at. The look stands", e)
 				}
 			}
 		}
 
-		unlockWatch = watch
-
 		// A protected broadcast, which only the system can send: exported, as
-		// the ringing screen registers it too
+		// the ringing screen registers it too. Kept only once registered, so
+		// that unlockWatch says what is registered
 		ContextCompat.registerReceiver(app, watch, IntentFilter(Intent.ACTION_USER_UNLOCKED),
 			ContextCompat.RECEIVER_EXPORTED)
+		unlockWatch = watch
 
 		if (isUnlocked(app))
 		{
@@ -353,21 +378,46 @@ object UfgLook
 	{
 		val watch = unlockWatch ?: return
 
-		unlockWatch = null
-
 		try
 		{
-			send(app, handOnRequest(stored(app)))
+			val choice = stored(app)
+
+			send(app, handOnRequest(choice))
 			lockedStart = false
+
+			// 0.5.0, gate 3, finding 20: AppCompat follows the platform now, as
+			// in a process started unlocked; a later tap on the same choice asks
+			// for nothing
+			lastRequest = request(choice, Build.VERSION.SDK_INT, Lock.UNLOCKED)
 		}
 		// As at the start: logged, and a later pill sets both
 		catch (e: Exception)
 		{
 			NacLog.w("Up for Good: the look could not be handed on at the first unlock", e)
 		}
-		finally
+
+		stopWatching(app, watch)
+	}
+
+	/** Let the watch for the first unlock go. Never throws; [unlockWatch] stays true to what is registered. */
+	private fun stopWatching(app: Context, watch: BroadcastReceiver)
+	{
+		try
 		{
 			app.unregisterReceiver(watch)
+			unlockWatch = null
+		}
+		// Not registered (any more): nothing to let go
+		catch (e: IllegalArgumentException)
+		{
+			NacLog.w("Up for Good: the watch for the first unlock was not registered", e)
+			unlockWatch = null
+		}
+		// It may still be registered: kept, and a later unlock hands on again,
+		// from the same stored choice
+		catch (e: RuntimeException)
+		{
+			NacLog.w("Up for Good: the watch for the first unlock could not be let go", e)
 		}
 	}
 
@@ -404,19 +454,78 @@ object UfgLookFade
 	/** How long the fade takes (DESIGN.md, section 6). */
 	const val FADE_MS = 200L
 
+	/**
+	 * How long a copy of the page is waited for before the choice is put in
+	 * force without it (0.5.0, gate 3, finding 5). A copy is of the next frame
+	 * drawn, which comes within a few frames; 400 ms is many frames even on a
+	 * slow phone, and short enough that a copy which never answers holds the
+	 * change back by less than half a second.
+	 */
+	const val COPY_DEADLINE_MS = 400L
+
 	private class Held(val token: Long, val choice: UfgLook.Choice, val picture: Bitmap)
 
 	private var held: Held? = null
 
-	private var lastToken = 0L
+	/**
+	 * The last tap in the process whose choice was stored, or 0 (0.5.0, gate 3,
+	 * finding 4): only its copy may put the look in force.
+	 */
+	var lastToken = 0L
+		private set
+
+	/** The tap whose copy of the page is awaited, or 0: one copy at a time. */
+	private var copying = 0L
 
 	private val handler = Handler(Looper.getMainLooper())
 
-	/** A token for a new tap. Never 0. */
+	/** A token for a tap whose choice was stored. Never 0. */
 	fun newToken(): Long
 	{
 		lastToken++
 		return lastToken
+	}
+
+	/**
+	 * A copy of the page asked for the tap [token]: false if another is still
+	 * awaited (the caller then puts the choice in force at once). If no answer
+	 * has come by [COPY_DEADLINE_MS], it is given up and [onDeadline] runs;
+	 * an answer after that is let go ([endCopy]).
+	 */
+	fun beginCopy(token: Long, onDeadline: () -> Unit): Boolean
+	{
+		if (copying != 0L)
+		{
+			return false
+		}
+
+		copying = token
+		handler.postDelayed({
+			if (copying == token)
+			{
+				copying = 0L
+				NacLog.w("Up for Good: no copy of the page came in time. The look changes without the fade")
+				onDeadline()
+			}
+		}, COPY_DEADLINE_MS)
+
+		return true
+	}
+
+	/**
+	 * The copy for [token] has answered, or could not be asked for. True if it
+	 * was still awaited; false if it was given up at its deadline, or is not
+	 * the one awaited.
+	 */
+	fun endCopy(token: Long): Boolean
+	{
+		if ((token == 0L) || (copying != token))
+		{
+			return false
+		}
+
+		copying = 0L
+		return true
 	}
 
 	/** Keep [picture], taken for the tap [token] choosing [choice], dropping any other; for [KEEP_MS] at most. */
@@ -457,5 +566,18 @@ object UfgLookFade
 	@VisibleForTesting
 	internal val heldToken: Long?
 		get() = held?.token
+
+	/** Whether a copy of the page is awaited (for the tests). */
+	@VisibleForTesting
+	internal val awaitingCopy: Boolean
+		get() = copying != 0L
+
+	/** Forget what is kept and awaited, as a new process would (for the tests). */
+	@VisibleForTesting
+	internal fun forget()
+	{
+		drop()
+		copying = 0L
+	}
 
 }

@@ -10,15 +10,19 @@ package com.nfcalarmclock.stayup
 
 import android.app.UiModeManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Build
+import android.os.Handler
 import android.os.Looper
 import android.os.UserManager
+import android.view.PixelCopy
 import android.view.View
+import android.view.Window
 import android.view.accessibility.AccessibilityManager
 import android.widget.ScrollView
 import android.widget.TextView
@@ -82,6 +86,39 @@ class UfgUnlockAsWatchedShadow : ShadowUserManager()
 
 	@Implementation
 	public override fun isUserUnlocked(): Boolean = UfgLookTesting.watchRegistered()
+
+}
+
+/**
+ * A copy of the page that waits to be answered by the test, as a phone may
+ * keep it waiting, or that is refused (0.5.0, gate 3, findings 4 and 5).
+ */
+@Implements(PixelCopy::class)
+class UfgHeldCopyShadow
+{
+
+	companion object
+	{
+		/** The copies asked for and not yet answered: the picture each fills, and whom to tell. */
+		val waiting = mutableListOf<Pair<Bitmap, PixelCopy.OnPixelCopyFinishedListener>>()
+
+		/** Refuse each copy, as for a window with no surface. */
+		var refuse = false
+
+		@JvmStatic
+		@Implementation
+		fun request(source: Window, dest: Bitmap, listener: PixelCopy.OnPixelCopyFinishedListener, listenerThread: Handler)
+		{
+			require(!refuse) { "no surface to copy" }
+			waiting.add(dest to listener)
+		}
+
+		fun forget()
+		{
+			waiting.clear()
+			refuse = false
+		}
+	}
 
 }
 
@@ -150,7 +187,8 @@ class UfgLookStartTest
 
 		// These outlive a test: the process is the same
 		UfgLook.forgetProcess(app)
-		UfgLookFade.drop()
+		UfgLookFade.forget()
+		UfgHeldCopyShadow.forget()
 		AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
 		setDurationScale(1f)
 	}
@@ -259,17 +297,20 @@ class UfgLookStartTest
 	}
 
 	@Test
-	fun aFailureAtTheReadOrAtASetterLetsTheStartGoOn()
+	fun aValueNotTextOrAFailureAtASetterLetsTheStartGoOn()
 	{
-		// The read: the key holds something other than text
+		// The key holds something other than text: read as "Follow the phone"
+		// (0.5.0, gate 3, finding 8), and left in place
 		prefs().edit().putInt(UfgLook.KEY, 2).commit()
 		start()
-		assertTrue(recorder.calls.isEmpty())
+		assertEquals(asked(UfgLook.Choice.FOLLOW), recorder.calls)
+		assertEquals(2, prefs().all[UfgLook.KEY])
 
 		// Each setter of this branch
 		prefs().edit().putString(UfgLook.KEY, UfgLook.Choice.DARK.stored).commit()
 		recorder.failPlatform = platformBranch
 		recorder.failAppCompat = !platformBranch
+		recorder.calls.clear()
 		UfgLook.forgetProcess(app)
 		UfgLook.setters = recorder
 		app.onCreate()
@@ -608,6 +649,12 @@ class UfgLookStartTest
 			it.intentFilter.hasAction(Intent.ACTION_USER_UNLOCKED) && (it.context === app)
 		})
 
+		// On the light phone the app is light: nothing dark is in force
+		// (0.5.0, gate 3, finding 14: a look stuck on "Dark" fails here). The
+		// simulated phone at 36 does not draw the platform's mode, so this
+		// sees AppCompat's; the platform's is asserted above
+		assertFalse(ufgIsNight(open(UfgSettingsActivity::class.java).get()))
+
 		// The phone turns dark: the app follows, and nothing is handed on again
 		RuntimeEnvironment.setQualifiers("+night")
 		app.sendBroadcast(Intent(Intent.ACTION_USER_UNLOCKED))
@@ -717,6 +764,257 @@ class UfgLookStartTest
 		UfgLook.apply(app, UfgLook.Choice.DARK)
 		assertEquals(listOf("platform ${UiModeManager.MODE_NIGHT_YES}", "appCompat ${AppCompatDelegate.MODE_NIGHT_YES}"),
 			recorder.calls)
+	}
+
+	// ------------------------------------------------------------ 0.5.0, gate 3
+
+	private fun pill(settings: UfgSettingsActivity, choice: UfgLook.Choice): View = settings.findViewById(when (choice)
+	{
+		UfgLook.Choice.FOLLOW -> R.id.ufg_settings_follow
+		UfgLook.Choice.LIGHT -> R.id.ufg_settings_light
+		UfgLook.Choice.DARK -> R.id.ufg_settings_dark
+	})
+
+	/** Answer the copy asked for first and not yet answered. */
+	private fun answerCopy(result: Int = PixelCopy.SUCCESS): Bitmap
+	{
+		val (picture, listener) = UfgHeldCopyShadow.waiting.removeAt(0)
+
+		listener.onPixelCopyFinished(result)
+		idle()
+		return picture
+	}
+
+	/** Finding 4: a page gone, its copy late; another page stored another choice meanwhile. */
+	@Test
+	@Config(sdk = [36], shadows = [UfgHeldCopyShadow::class])
+	fun aLateCopyFromAPageGoneDoesNotOverrideALaterChoice()
+	{
+		start()
+		recorder.calls.clear()
+
+		val first = Robolectric.buildActivity(UfgSettingsActivity::class.java).setup()
+
+		pill(first.get(), UfgLook.Choice.DARK).performClick()
+		assertEquals(1, UfgHeldCopyShadow.waiting.size)
+		assertTrue(recorder.calls.isEmpty())
+		first.pause().stop().destroy()
+
+		// Another Settings stores "Light", which on a light phone is at once
+		val second = open(UfgSettingsActivity::class.java).get()
+
+		pill(second, UfgLook.Choice.LIGHT).performClick()
+		idle()
+		assertEquals(asked(UfgLook.Choice.LIGHT), recorder.calls)
+
+		val late = answerCopy()
+
+		assertTrue(late.isRecycled)
+		assertNull(UfgLookFade.heldToken)
+		assertEquals(asked(UfgLook.Choice.LIGHT), recorder.calls)
+		assertEquals("light", prefs().getString(UfgLook.KEY, null))
+		assertEquals(UiModeManager.MODE_NIGHT_NO, platformNow())
+	}
+
+	/** Finding 4: a tap whose write fails leaves an earlier stored choice to its copy. */
+	@Test
+	@Config(sdk = [36], shadows = [UfgHeldCopyShadow::class])
+	fun aTapWhoseWriteFailsLeavesTheEarlierChoiceToBePutInForce()
+	{
+		start()
+		recorder.calls.clear()
+
+		val settings = open(UfgSettingsActivity::class.java).get()
+		val folder = File(app.createDeviceProtectedStorageContext().dataDir, "shared_prefs")
+
+		pill(settings, UfgLook.Choice.DARK).performClick()
+		assertTrue(folder.setWritable(false))
+
+		try
+		{
+			pill(settings, UfgLook.Choice.LIGHT).performClick()
+			idle()
+		}
+		finally
+		{
+			folder.setWritable(true)
+		}
+
+		assertEquals("dark", prefs().getString(UfgLook.KEY, null))
+		assertTrue(pill(settings, UfgLook.Choice.DARK).isSelected)
+		assertTrue(recorder.calls.isEmpty())
+
+		val picture = answerCopy()
+
+		assertEquals(asked(UfgLook.Choice.DARK), recorder.calls)
+		assertEquals(settings.lookToken, UfgLookFade.heldToken)
+		assertFalse(picture.isRecycled)
+	}
+
+	/** Finding 5: a copy that does not answer is given up at its deadline, and its late answer let go. */
+	@Test
+	@Config(sdk = [36], shadows = [UfgHeldCopyShadow::class])
+	fun aCopyThatDoesNotAnswerIsGivenUpAtItsDeadline()
+	{
+		start()
+		recorder.calls.clear()
+
+		val settings = open(UfgSettingsActivity::class.java).get()
+
+		pill(settings, UfgLook.Choice.DARK).performClick()
+		shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(UfgLookFade.COPY_DEADLINE_MS - 1))
+		assertTrue(recorder.calls.isEmpty())
+		assertTrue(UfgLookFade.awaitingCopy)
+
+		shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1))
+		assertEquals(asked(UfgLook.Choice.DARK), recorder.calls)
+		assertFalse(UfgLookFade.awaitingCopy)
+		assertNull(UfgLookFade.heldToken)
+
+		val late = answerCopy()
+
+		assertTrue(late.isRecycled)
+		assertNull(UfgLookFade.heldToken)
+		assertEquals(asked(UfgLook.Choice.DARK), recorder.calls)
+	}
+
+	/** Finding 5: one copy at a time; a tap while one is awaited is put in force at once. */
+	@Test
+	@Config(sdk = [36], shadows = [UfgHeldCopyShadow::class])
+	fun aSecondTapWhileACopyIsAwaitedAsksForNoOther()
+	{
+		start()
+		recorder.calls.clear()
+
+		val settings = open(UfgSettingsActivity::class.java).get()
+
+		// The page is still light: each "Dark" would change its tone
+		pill(settings, UfgLook.Choice.DARK).performClick()
+		pill(settings, UfgLook.Choice.DARK).performClick()
+		idle()
+
+		assertEquals(1, UfgHeldCopyShadow.waiting.size)
+		assertEquals(asked(UfgLook.Choice.DARK), recorder.calls)
+
+		val first = answerCopy()
+
+		assertTrue(first.isRecycled)
+		assertNull(UfgLookFade.heldToken)
+		assertFalse(UfgLookFade.awaitingCopy)
+		assertEquals(asked(UfgLook.Choice.DARK), recorder.calls)
+	}
+
+	/** Finding 5: a copy refused puts the choice in force at once, with no fade, and leaves none awaited. */
+	@Test
+	@Config(sdk = [36], shadows = [UfgHeldCopyShadow::class])
+	fun aRefusedCopyPutsTheChoiceInForceAtOnce()
+	{
+		start()
+		recorder.calls.clear()
+		UfgHeldCopyShadow.refuse = true
+
+		val settings = open(UfgSettingsActivity::class.java).get()
+
+		pill(settings, UfgLook.Choice.DARK).performClick()
+		idle()
+
+		assertEquals(asked(UfgLook.Choice.DARK), recorder.calls)
+		assertFalse(UfgLookFade.awaitingCopy)
+		assertNull(UfgLookFade.heldToken)
+		assertNull(settings.fading)
+	}
+
+	/** Finding 6: an unlock that cannot be looked at throws nothing, and the watch stays. */
+	@Test
+	@Config(sdk = [36])
+	fun anUnlockThatCannotBeLookedAtThrowsNothing()
+	{
+		shadowOf(app.getSystemService(UserManager::class.java)).setUserUnlocked(false)
+		start()
+
+		val watch = shadowOf(app).registeredReceivers.single {
+			it.intentFilter.hasAction(Intent.ACTION_USER_UNLOCKED) && it.broadcastReceiver.javaClass.name.startsWith(UfgLook::class.java.name)
+		}.broadcastReceiver
+		val noUsers = object : ContextWrapper(app)
+		{
+			override fun getSystemService(name: String): Any? =
+				if (name == Context.USER_SERVICE) null else super.getSystemService(name)
+		}
+
+		watch.onReceive(noUsers, Intent(Intent.ACTION_USER_UNLOCKED))
+
+		assertTrue(UfgLook.watchingUnlock)
+		assertEquals(listOf("appCompat ${AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}"), recorder.calls)
+	}
+
+	/** Finding 6: a watch let go already is not let go again with a throw; the hand-on still happens. */
+	@Test
+	@Config(sdk = [36])
+	fun aWatchNoLongerRegisteredIsHandedOnWithoutAThrow()
+	{
+		val users = shadowOf(app.getSystemService(UserManager::class.java))
+
+		users.setUserUnlocked(false)
+		start()
+
+		val watch = shadowOf(app).registeredReceivers.single {
+			it.intentFilter.hasAction(Intent.ACTION_USER_UNLOCKED) && it.broadcastReceiver.javaClass.name.startsWith(UfgLook::class.java.name)
+		}.broadcastReceiver
+
+		app.unregisterReceiver(watch)
+		users.setUserUnlocked(true)
+		watch.onReceive(app, Intent(Intent.ACTION_USER_UNLOCKED))
+
+		assertFalse(UfgLook.watchingUnlock)
+		assertEquals(listOf("appCompat ${AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}",
+			"platform ${UiModeManager.MODE_NIGHT_AUTO}", "appCompat ${AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}"),
+			recorder.calls)
+	}
+
+	/** Finding 8: a value under the key that is not text does not keep Settings from opening, and a pill writes over it. */
+	@Test
+	fun settingsOpensOverAStoredLookThatIsNotTextAndAPillWritesOverIt()
+	{
+		prefs().edit().putInt(UfgLook.KEY, 2).commit()
+		start()
+
+		val settings = open(UfgSettingsActivity::class.java).get()
+
+		assertTrue(pill(settings, UfgLook.Choice.FOLLOW).isSelected)
+		assertEquals(UfgLook.Choice.FOLLOW, UfgLook.stored(app))
+
+		// "Light" leaves a light phone's tone as it is
+		pill(settings, UfgLook.Choice.LIGHT).performClick()
+		idle()
+
+		assertEquals("light", prefs().getString(UfgLook.KEY, null))
+		assertTrue(pill(settings, UfgLook.Choice.LIGHT).isSelected)
+	}
+
+	/** Finding 20: after the hand-on, a tap on the choice in force asks for nothing; another asks the platform alone. */
+	@Test
+	@Config(sdk = [36])
+	fun afterTheHandOnTheSameChoiceAsksForNothing()
+	{
+		val users = shadowOf(app.getSystemService(UserManager::class.java))
+
+		prefs().edit().putString(UfgLook.KEY, UfgLook.Choice.FOLLOW.stored).commit()
+		users.setUserUnlocked(false)
+		start()
+		users.setUserUnlocked(true)
+		app.sendBroadcast(Intent(Intent.ACTION_USER_UNLOCKED))
+		idle()
+		assertFalse(UfgLook.watchingUnlock)
+		recorder.calls.clear()
+
+		val settings = open(UfgSettingsActivity::class.java).get()
+
+		pill(settings, UfgLook.Choice.FOLLOW).performClick()
+		idle()
+		assertTrue(recorder.calls.isEmpty())
+
+		UfgLook.apply(app, UfgLook.Choice.LIGHT)
+		assertEquals(listOf("platform ${UiModeManager.MODE_NIGHT_NO}"), recorder.calls)
 	}
 
 }

@@ -27,6 +27,7 @@ import com.nfcalarmclock.alarm.activealarm.NacActiveAlarmService
 import com.nfcalarmclock.alarm.db.NacAlarm
 import com.nfcalarmclock.db.NacAlarmDatabase
 import com.nfcalarmclock.system.NacCalendar.Day
+import com.nfcalarmclock.system.getAlarm
 import java.io.File
 import java.util.EnumSet
 import kotlin.math.abs
@@ -263,6 +264,36 @@ class UfgLookRecreateTest
 		windowScreen.pause().stop()
 		handOns(seen, window.openedAt)
 
+		// 0.5.0, gate 3, finding 12: each seed as it is meant to be just before
+		// the screens are made again (or not). Main recovered the window's
+		// triggers when it opened, so in the seed to recover they are taken
+		// away again here, while both screens are stopped, with the record of
+		// the second ring set, as a force stop leaves them
+		if (!scheduled)
+		{
+			StayUp.secondRing = null
+
+			@Suppress("DEPRECATION")
+			for (set in shadowOf(alarmManager).scheduledAlarms)
+			{
+				val intent = set.operation?.let { shadowOf(it).savedIntent }
+
+				if ((intent?.component?.className == StayUpNudgeReceiver::class.java.name)
+					|| (intent?.getBooleanExtra(StayUp.EXTRA_RERING, false) == true))
+				{
+					set.operation?.let { alarmManager.cancel(it) }
+				}
+			}
+		}
+
+		assertEquals("the seed just before the screens are made again", if (scheduled)
+			listOf("nudge at t${window.deadline - window.openedAt} for window t0",
+				"second ring at t${window.deadline + StayUpLogic.NUDGE_LEAD_MS - window.openedAt} for window t0, " +
+				"the run's alarm") else emptyList(),
+			triggers(window, alarm).filter { !it.startsWith("ring") })
+		assertEquals("the second ring's record just before", scheduled,
+			StayUpLogic.secondRingFor(store.window, StayUp.secondRing) != null)
+
 		if (recreate)
 		{
 			RuntimeEnvironment.setQualifiers("+night")
@@ -281,19 +312,7 @@ class UfgLookRecreateTest
 		drain()
 		handOns(seen, window.openedAt)
 
-		@Suppress("DEPRECATION")
-		val triggers = shadowOf(alarmManager).scheduledAlarms.map { set ->
-			val intent = set.operation?.let { shadowOf(it).savedIntent }
-			val kind = when
-			{
-				intent?.component?.className == StayUpNudgeReceiver::class.java.name -> "nudge"
-				intent?.getBooleanExtra(StayUp.EXTRA_RERING, false) == true -> "second ring"
-				else -> "ring"
-			}
-
-			// An ordinary ring is at its alarm's own time, not the window's
-			if (kind == "ring") "$kind at ${set.triggerAtMs}" else "$kind at ${relative(set.triggerAtMs, window.openedAt)}"
-		}.sorted()
+		val triggers = triggers(window, alarm)
 		val prefs = app.createDeviceProtectedStorageContext().getSharedPreferences("up_for_good", Context.MODE_PRIVATE)
 		// The alarm's row is new in each run, and so is its id
 		val kept = prefs.all.toSortedMap().mapValues { (key, value) ->
@@ -309,6 +328,33 @@ class UfgLookRecreateTest
 		RuntimeEnvironment.setQualifiers("+notnight")
 
 		return Seen(seen, triggers, lines("up_for_good_diary.tsv"), lines("up_for_good_habits.tsv"), kept)
+	}
+
+	/**
+	 * What is set with the phone's alarm clock: each trigger's kind, its time
+	 * (a window's counted from its opening) and whom it is for (0.5.0, gate 3,
+	 * finding 12): the window it carries and the alarm, the run's or another.
+	 */
+	private fun triggers(window: StayUpWindow, alarm: NacAlarm): List<String>
+	{
+		@Suppress("DEPRECATION")
+		return shadowOf(alarmManager).scheduledAlarms.map { set ->
+			val intent = set.operation?.let { shadowOf(it).savedIntent }
+			val kind = when
+			{
+				intent?.component?.className == StayUpNudgeReceiver::class.java.name -> "nudge"
+				intent?.getBooleanExtra(StayUp.EXTRA_RERING, false) == true -> "second ring"
+				else -> "ring"
+			}
+			val forWindow = intent?.takeIf { it.hasExtra(StayUp.EXTRA_WINDOW) }
+				?.let { " for window ${relative(it.getLongExtra(StayUp.EXTRA_WINDOW, 0L), window.openedAt)}" } ?: ""
+			val forAlarm = intent?.getAlarm()?.id
+				?.let { if (it == alarm.id) ", the run's alarm" else ", alarm $it" } ?: ""
+
+			// An ordinary ring is at its alarm's own time, not the window's
+			if (kind == "ring") "$kind at ${set.triggerAtMs}$forWindow$forAlarm"
+			else "$kind at ${relative(set.triggerAtMs, window.openedAt)}$forWindow$forAlarm"
+		}.sorted()
 	}
 
 	private fun assertLikeAnOrdinaryReturn(scheduled: Boolean)
@@ -440,15 +486,58 @@ class UfgLookRecreateTest
 
 		changeLook(screen)
 
-		// The prompt is the screen's own: made again with it, not left over.
-		// (The old screen does not close its prompt when it goes; the
-		// simulated phone keeps the old one "showing", a phone removes it with
-		// its screen: not asserted here)
+		// The prompt is the screen's own: made again with it, and the old one
+		// closed with its screen (0.5.0, gate 3, finding 18), so one is shown
 		val again = ShadowDialog.getLatestDialog()
 
 		assertTrue(again !== before)
 		assertTrue(again.isShowing)
+		assertFalse("the old prompt is left open", before.isShowing)
+		assertEquals(1, ShadowDialog.getShownDialogs().count { it.isShowing })
 		assertEquals("Feet on the fl", again.findViewById<EditText>(R.id.ufg_typing_field).text.toString())
+
+		// Closing the old one sent nothing: the ring goes on
+		drain()
+		assertTrue(StayUp.isRinging)
+		assertTrue(dismissals().isEmpty())
+	}
+
+	/**
+	 * The scanner opened over the ringing screen and cancelled: the same
+	 * screen comes back to the front, not made again, and Back still does not
+	 * leave it while the alarm rings (0.5.0, gate 3, finding 11).
+	 */
+	@Test
+	@Config(sdk = [30, 36])
+	fun backAfterTheScannerIsCancelledDoesNotLeaveTheRingingScreen()
+	{
+		store.config = StayUpConfig(insideHash = StayUpLogic.hash("inside"), outsideHash = StayUpLogic.hash("outside"))
+
+		val alarm = save(6)
+
+		ringService(alarm)
+
+		val screen = ringScreen(alarm)
+		val ringing = screen.get()
+
+		ringing.findViewById<View>(R.id.ufg_ring_button).performClick()
+
+		val request = shadowOf(ringing).nextStartedActivityForResult
+
+		assertEquals(StayUpScanActivity::class.java.name, request.intent.component?.className)
+
+		// The scanner in front, then cancelled
+		screen.pause().stop()
+		screen.restart().start()
+		ringing.activityResultRegistry.dispatchResult(request.requestCode, Activity.RESULT_CANCELED, null)
+		screen.resume()
+		shadowOf(Looper.getMainLooper()).idle()
+
+		assertTrue("the screen was made again", screen.get() === ringing)
+		ringing.onBackPressedDispatcher.onBackPressed()
+		shadowOf(Looper.getMainLooper()).idle()
+
+		assertFalse("Back left the ringing screen", ringing.isFinishing)
 		assertTrue(StayUp.isRinging)
 		assertTrue(dismissals().isEmpty())
 	}
@@ -479,11 +568,38 @@ class UfgLookRecreateTest
 
 		assertEquals(1, sent.size)
 		assertEquals(0L, sent.single().getLongExtra(StayUp.EXTRA_WINDOW, -1L))
+
+		// 0.5.0, gate 3, finding 13: the command delivered to the service, then
+		// again while the first dismissal waits on the database, then once more
+		// after it has finished. One dismissal counts
 		service.get().onStartCommand(sent.single(), 0, 2)
+		service.get().onStartCommand(sent.single(), 0, 3)
 		settle("the window opens") { store.window.isOpen }
 		settle("the ring stops") { !StayUp.isRinging }
+		settle("the service stops") { shadowOf(service.get()).isStoppedBySelf }
 
-		// The same result again stops nothing more
+		val window = store.window
+
+		service.get().onStartCommand(sent.single(), 0, 4)
+		drain()
+
+		@Suppress("DEPRECATION")
+		val triggers = shadowOf(alarmManager).scheduledAlarms.mapNotNull { it.operation?.let { op -> shadowOf(op).savedIntent } }
+		val nudges = triggers.filter { it.component?.className == StayUpNudgeReceiver::class.java.name }
+		val secondRings = triggers.filter { it.getBooleanExtra(StayUp.EXTRA_RERING, false) }
+		val ordinary = triggers - nudges.toSet() - secondRings.toSet()
+
+		assertEquals(1L, runBlocking { NacAlarmDatabase.getInstance(app).alarmDismissedStatisticDao().count() })
+		assertEquals(window, store.window)
+		assertEquals(alarm.id, window.alarmId)
+		assertEquals(listOf(window.openedAt), nudges.map { it.getLongExtra(StayUp.EXTRA_WINDOW, 0L) })
+		assertEquals(listOf(window.openedAt), secondRings.map { it.getLongExtra(StayUp.EXTRA_WINDOW, 0L) })
+		assertEquals(listOf(alarm.id), secondRings.map { it.getAlarm()?.id })
+		assertEquals(listOf(alarm.id), ordinary.map { it.getAlarm()?.id })
+		assertFalse(StayUp.isRinging)
+		assertTrue(shadowOf(service.get()).isStoppedBySelf)
+
+		// The same result again at the screen stops nothing more
 		after.activityResultRegistry.dispatchResult(request.requestCode, Activity.RESULT_OK, inside)
 		shadowOf(Looper.getMainLooper()).idle()
 		assertTrue(dismissals().isEmpty())

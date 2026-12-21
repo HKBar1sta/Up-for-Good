@@ -395,6 +395,65 @@ object UfgAlarms
 		return true
 	}
 
+	/**
+	 * Give [into] the sound that [setSound] gave [from] (0.5.0, gate 3): the
+	 * same fields, so that the sound found off the main thread can be put on
+	 * the row as it is now.
+	 *
+	 * @return Whether anything changed.
+	 */
+	fun takeSound(from: NacAlarm, into: NacAlarm): Boolean
+	{
+		if ((into.mediaPath == from.mediaPath) && (into.mediaArtist == from.mediaArtist)
+			&& (into.mediaTitle == from.mediaTitle) && (into.mediaType == from.mediaType)
+			&& (into.localMediaPath == from.localMediaPath) && (into.shouldShuffleMedia == from.shouldShuffleMedia)
+			&& (into.shouldRecursivelyPlayMedia == from.shouldRecursivelyPlayMedia))
+		{
+			return false
+		}
+
+		into.mediaPath = from.mediaPath
+		into.mediaArtist = from.mediaArtist
+		into.mediaTitle = from.mediaTitle
+		into.mediaType = from.mediaType
+		into.localMediaPath = from.localMediaPath
+		into.shouldShuffleMedia = from.shouldShuffleMedia
+		into.shouldRecursivelyPlayMedia = from.shouldRecursivelyPlayMedia
+
+		return true
+	}
+
+	/**
+	 * The main screen's upkeep of one alarm, as read (0.5.0, gate 3, finding
+	 * 1): whether it needs the phone's tone is worked out off the main thread;
+	 * then the row as it is now is tidied in one transaction
+	 * ([UfgAlarmRows.upkeep]), and only a row written is scheduled, as written.
+	 *
+	 * @return The row as written and scheduled, or null if nothing was written.
+	 */
+	suspend fun upkeep(context: Context, read: NacAlarm, now: Long): NacAlarm?
+	{
+		if (read.isActive)
+		{
+			return null
+		}
+
+		val sound = if (withContext(Dispatchers.IO) { ensureSound(context, read) }) read else null
+
+		// The write and its schedule finish together, also once the screen goes
+		return withContext(NonCancellable) {
+			val written = UfgAlarmRows.upkeep(context, read.id, sound, now)
+
+			if (written != null)
+			{
+				NacLog.i("Up for Good: switched off hidden options of alarm ${written.id}")
+				NacScheduler.update(context, written)
+			}
+
+			written
+		}
+	}
+
 	private fun isReadable(path: String): Boolean
 	{
 		if (path.isEmpty())

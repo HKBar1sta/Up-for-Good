@@ -509,6 +509,76 @@ class UfgServiceTest
 		assertEquals(1, runBlocking { dao.getAllAlarms() }.size)
 	}
 
+	// ------------------------------------------------------------ 0.5.0, gate 3, finding 1
+
+	/** A row with what the main screen's upkeep puts right: a time rung left from a ring, and a hidden option. */
+	private fun saveUntidy(hour: Int): NacAlarm
+	{
+		val alarm = save(hour)
+
+		runBlocking { dao.update(requireNotNull(row(alarm.id)).apply { timeActive = 30_000L; shouldUseFlashlight = true }) }
+		return requireNotNull(row(alarm.id))
+	}
+
+	@Test
+	fun anAlarmSwitchedOffAfterTheUpkeepReadItStaysOffAndIsNotSet()
+	{
+		val read = saveUntidy(6)
+
+		// Switched off, and renamed, between the main screen's read and its write
+		runBlocking { dao.update(requireNotNull(row(read.id)).apply { isEnabled = false; name = "Weekend" }) }
+
+		val written = runBlocking { UfgAlarms.upkeep(app, read, System.currentTimeMillis()) }
+		val stored = requireNotNull(row(read.id))
+
+		assertFalse(stored.isEnabled)
+		assertEquals("Weekend", stored.name)
+		assertEquals(0L, stored.timeActive)
+		assertFalse(stored.shouldUseFlashlight)
+		assertEquals(stored, written)
+		assertEquals(0, ordinaryRings())
+	}
+
+	@Test
+	fun theUpkeepSetsTheRowAsWrittenAndOnlyARowItWrote()
+	{
+		// Moved between the read and the write: set at its new time
+		val read = saveUntidy(6)
+
+		runBlocking { dao.update(requireNotNull(row(read.id)).apply { hour = 9; minute = 30 }) }
+		assertEquals(9, runBlocking { UfgAlarms.upkeep(app, read, System.currentTimeMillis()) }?.hour)
+
+		val at = Calendar.getInstance().apply { timeInMillis = ordinaryRingsSet().single().triggerAtMs }
+
+		assertEquals(9, at.get(Calendar.HOUR_OF_DAY))
+		assertEquals(30, at.get(Calendar.MINUTE))
+
+		// Nothing to put right: nothing written, nothing set
+		val tidy = requireNotNull(row(save(7).id))
+
+		assertNull(runBlocking { UfgAlarms.upkeep(app, tidy, System.currentTimeMillis()) })
+		assertEquals(1, ordinaryRings())
+	}
+
+	@Test
+	fun theUpkeepLeavesARowAloneWhileAnAlarmRingsOrItIsMarkedRinging()
+	{
+		val read = saveUntidy(6)
+
+		StayUp.isRinging = true
+		assertNull(runBlocking { UfgAlarms.upkeep(app, read, System.currentTimeMillis()) })
+		StayUp.isRinging = false
+
+		// Marked ringing since it was read
+		runBlocking { dao.update(requireNotNull(row(read.id)).apply { isActive = true }) }
+
+		val before = requireNotNull(row(read.id))
+
+		assertNull(runBlocking { UfgAlarms.upkeep(app, read, System.currentTimeMillis()) })
+		assertEquals(before, row(read.id))
+		assertEquals(0, ordinaryRings())
+	}
+
 	private companion object
 	{
 		const val DAY_MS = 24 * 60 * 60_000L

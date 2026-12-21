@@ -51,7 +51,6 @@ import com.nfcalarmclock.system.scheduler.NacScheduler
 import com.nfcalarmclock.system.unregisterMyReceiver
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.ceil
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -735,7 +734,10 @@ class UfgMainActivity
 	}
 
 	/**
-	 * Switch off the options of NFC Alarm Clock that this app no longer shows.
+	 * Switch off the options of NFC Alarm Clock that this app no longer shows,
+	 * clear what an earlier ring or version left behind, and give an alarm
+	 * whose sound can no longer be read the phone's tone. Each on its row as
+	 * it is at the write (0.5.0, gate 3, finding 1: never the copy read here).
 	 */
 	private suspend fun normaliseAlarms()
 	{
@@ -743,37 +745,7 @@ class UfgMainActivity
 
 		for (alarm in alarmViewModel.getAllAlarms())
 		{
-			if (alarm.isActive)
-			{
-				continue
-			}
-
-			var changed = UfgAlarms.normalise(alarm)
-
-			// What an earlier ring, or an earlier version, left behind
-			if (UfgAlarms.reset(alarm, now))
-			{
-				changed = true
-			}
-
-			// An alarm whose sound can no longer be read gets the phone's tone
-			if (withContext(Dispatchers.IO) { UfgAlarms.ensureSound(this@UfgMainActivity, alarm) })
-			{
-				changed = true
-			}
-
-			// It may have started to ring in the meantime
-			if (changed && !StayUp.isRinging
-				&& (alarmViewModel.findAlarm(alarm.id)?.isActive == false))
-			{
-				NacLog.i("Up for Good: switching off hidden options of alarm ${alarm.id}")
-
-				withContext(NonCancellable) {
-					alarmViewModel.alarmRepository.update(alarm)
-				}
-
-				NacScheduler.update(this, alarm)
-			}
+			UfgAlarms.upkeep(this, alarm, now)
 		}
 	}
 

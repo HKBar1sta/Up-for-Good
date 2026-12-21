@@ -685,6 +685,51 @@ class UfgMainLogicTest
 	}
 
 	@Test
+	fun eachOfTheTwoHalfPastOnesWhenSummerTimeEndsCountsFromItself()
+	{
+		val london = TimeZone.getTimeZone("Europe/London")
+		val start = { millis: Long -> UfgMainLogic.minutesOfHour(millis, london) { it.toString() }.first().toLong() }
+
+		// The last Sunday of October 2027: at 01:00 UTC the clocks go back from
+		// 02:00 BST to 01:00 GMT, so 01:30 comes twice: at 00:30 UTC, then at
+		// 01:30 UTC. An alarm at 02:30 GMT (02:30 UTC) is two hours from the
+		// first and one from the second (gate 3, finding 10)
+		val alarm = at(utc, 2027, 10, 31, 2, 30)
+		val first = at(utc, 2027, 10, 31, 0, 30, 30)
+		val second = at(utc, 2027, 10, 31, 1, 30, 30)
+
+		assertEquals(at(utc, 2027, 10, 31, 0, 30), UfgMainLogic.minuteOf(first, london))
+		assertEquals(at(utc, 2027, 10, 31, 1, 30), UfgMainLogic.minuteOf(second, london))
+		assertEquals("in 2 h 0 min", inWords(alarm, first, london))
+		assertEquals("in 1 h 0 min", inWords(alarm, second, london))
+
+		// Each hour's slot starts at its own one o'clock
+		assertEquals(at(utc, 2027, 10, 31, 0, 0), start(first))
+		assertEquals(at(utc, 2027, 10, 31, 1, 0), start(second))
+	}
+
+	@Test
+	fun theMinuteAndTheHourFollowAZoneThreeQuartersOfAnHourOff()
+	{
+		val kathmandu = TimeZone.getTimeZone("Asia/Kathmandu")
+		val format = { millis: Long -> SimpleDateFormat("H:mm", Locale.ENGLISH).apply { timeZone = kathmandu }.format(Date(millis)) }
+
+		// 04:20:30.5 UTC is 10:05:30.5 there (UTC+05:45)
+		val now = at(utc, 2026, 12, 9, 4, 20, 30, 500)
+		val hour = UfgMainLogic.minutesOfHour(now, kathmandu, format)
+
+		assertEquals(at(utc, 2026, 12, 9, 4, 20), UfgMainLogic.minuteOf(now, kathmandu))
+		assertEquals(60, hour.size)
+		assertEquals("10:00", hour.first())
+		assertEquals("10:59", hour.last())
+		assertEquals(at(utc, 2026, 12, 9, 4, 15),
+			UfgMainLogic.minutesOfHour(now, kathmandu) { it.toString() }.first().toLong())
+
+		// 11:00 there is 05:15 UTC
+		assertEquals("in 55 min", inWords(at(utc, 2026, 12, 9, 5, 15), now, kathmandu))
+	}
+
+	@Test
 	fun theHourSlotHoldsTheWidestMinuteOfTheHourShown()
 	{
 		// Widths as if each figure had its own: "1" narrow, "0" wide

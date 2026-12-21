@@ -129,6 +129,44 @@ object UfgAlarmRows
 	}
 
 	/**
+	 * The main screen's upkeep of an alarm that is not ringing (0.5.0, gate 3,
+	 * finding 1): its hidden options switched off, what an earlier ring left
+	 * cleared ([UfgAlarms.normalise], [UfgAlarms.reset]), and, if [sound]
+	 * is given and the row still has no sound that plays, that sound. All on
+	 * the row as it is now, so that an edit or a switch-off made since the
+	 * list was read is kept. Nothing is done to a row marked as ringing, nor
+	 * while any alarm rings.
+	 *
+	 * @param sound The alarm as read, given the phone's tone off the main
+	 *              thread ([UfgAlarms.ensureSound]); null if it needed none.
+	 *
+	 * @return The row as written, or null if nothing was written.
+	 */
+	suspend fun upkeep(context: Context, id: Long, sound: NacAlarm?, now: Long): NacAlarm?
+	{
+		var written = false
+
+		val found = change(context, id, "tidy") { row ->
+			if (row.isActive || StayUp.isRinging)
+			{
+				false
+			}
+			else
+			{
+				// Each is applied: a change by one must not hide another's
+				val normalised = UfgAlarms.normalise(row)
+				val reset = UfgAlarms.reset(row, now)
+				val sounded = (sound != null) && !UfgAlarms.hasSound(row) && UfgAlarms.takeSound(sound, row)
+
+				written = normalised || reset || sounded
+				written
+			}
+		}
+
+		return if (written) (found as? UfgAlarmRow.Found)?.alarm else null
+	}
+
+	/**
 	 * Write a ring's own copy of an alarm where its row could not be read
 	 * ([UfgAlarmRow.Unread]), as was done before 0.4.0. That write can fail
 	 * too, and must not end the coroutine of a ring in hand (gate 3).

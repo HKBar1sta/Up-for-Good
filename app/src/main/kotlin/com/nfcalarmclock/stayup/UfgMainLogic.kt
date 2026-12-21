@@ -5,7 +5,6 @@
  */
 package com.nfcalarmclock.stayup
 
-import java.util.Calendar
 import java.util.TimeZone
 
 /**
@@ -269,14 +268,20 @@ object UfgMainLogic
 	 * The start of the minute a moment falls in, in [zone] (0.5.0): the
 	 * minute a clock in that zone shows.
 	 */
-	fun minuteOf(millis: Long, zone: TimeZone): Long
+	fun minuteOf(millis: Long, zone: TimeZone): Long = startOf(millis, zone, MINUTE_MS)
+
+	/**
+	 * The start of the stretch of [length] (a minute or an hour) that the
+	 * moment falls in, as a clock in [zone] shows it (0.5.0, gate 3, finding
+	 * 10): the moment itself rounded down, by the zone's offset at that moment.
+	 * Never rebuilt from the clock's fields, which in the hour repeated when
+	 * summer time ends could name the other of the two.
+	 */
+	private fun startOf(millis: Long, zone: TimeZone, length: Long): Long
 	{
-		return Calendar.getInstance(zone).run {
-			timeInMillis = millis
-			set(Calendar.SECOND, 0)
-			set(Calendar.MILLISECOND, 0)
-			timeInMillis
-		}
+		val offset = zone.getOffset(millis).toLong()
+
+		return (millis + offset).floorDiv(length) * length - offset
 	}
 
 	/**
@@ -317,14 +322,9 @@ object UfgMainLogic
 	 */
 	fun minutesOfHour(millis: Long, zone: TimeZone, format: (Long) -> String): List<String>
 	{
-		val hour = Calendar.getInstance(zone).apply {
-			timeInMillis = millis
-			set(Calendar.MINUTE, 0)
-			set(Calendar.SECOND, 0)
-			set(Calendar.MILLISECOND, 0)
-		}.timeInMillis
+		val hour = startOf(millis, zone, HOUR_MS)
 
-		return (0 until 60).map { format(hour + it * 60_000L) }
+		return (0 until 60).map { format(hour + it * MINUTE_MS) }
 	}
 
 	/**
@@ -636,6 +636,9 @@ object UfgMainLogic
 
 	/** Android 8: notifications have channels, and a settings page for an app's. */
 	private const val API_CHANNELS = 26
+
+	private const val MINUTE_MS = 60_000L
+	private const val HOUR_MS = 60 * MINUTE_MS
 
 	/**
 	 * An alarm's days in words, in the week's order here: three or more days

@@ -165,22 +165,24 @@ class UfgSettingsActivity
 	 */
 	private fun choose(choice: UfgLook.Choice)
 	{
-		val token = UfgLookFade.newToken()
 		val nightNow = ufgIsNight(this)
+
+		// 0.5.0, gate 3, finding 4: a tap whose write fails takes no token, so
+		// that an earlier choice, stored and still to be put in force by its
+		// copy, still is
+		if (!UfgLook.write(this, choice))
+		{
+			NacLog.w("Up for Good: the look could not be stored. Nothing changed")
+			showChosen(UfgLook.stored(this))
+			return
+		}
+
+		val token = UfgLookFade.newToken()
 
 		// A second tap drops a picture still kept from the first
 		UfgLookFade.drop()
 		lookToken = token
 		lookTappedAt = SystemClock.uptimeMillis()
-
-		if (!UfgLook.write(this, choice))
-		{
-			NacLog.w("Up for Good: the look could not be stored. Nothing changed")
-			lookToken = 0L
-			showChosen(UfgLook.stored(this))
-			return
-		}
-
 		showChosen(choice)
 
 		val toneChanges = UfgLook.nightWith(choice, UfgLook.phoneIsNight()) != nightNow
@@ -191,7 +193,7 @@ class UfgSettingsActivity
 		}
 		else
 		{
-			applyLook(choice)
+			applyLook()
 		}
 	}
 
@@ -201,43 +203,70 @@ class UfgSettingsActivity
 		animatorsEnabled = { (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) || ValueAnimator.areAnimatorsEnabled() },
 		durationScale = { Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) })
 
-	/** Take the page as it stands, then put the choice in force ([onCaptured]). */
+	/**
+	 * Take the page as it stands, then put the choice in force ([onCaptured]).
+	 * 0.5.0, gate 3, finding 5: one copy at a time; the picture is made inside
+	 * the guard; and a copy that does not answer in time is given up, the
+	 * choice put in force without it. In each case without the copy, the
+	 * change is at once, with no fade.
+	 */
 	@RequiresApi(Build.VERSION_CODES.O)
 	private fun capture(token: Long, choice: UfgLook.Choice)
 	{
 		val decor = window.decorView
 
-		if ((decor.width <= 0) || (decor.height <= 0))
+		if ((decor.width <= 0) || (decor.height <= 0)
+			|| !UfgLookFade.beginCopy(token, onDeadline = { applyLookFor(token) }))
 		{
-			applyLook(choice)
+			applyLook()
 			return
 		}
 
-		val picture = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
+		var picture: Bitmap? = null
 
 		try
 		{
-			PixelCopy.request(window, picture, { result -> onCaptured(token, choice, picture, result) },
+			val taken = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
+
+			picture = taken
+			PixelCopy.request(window, taken, { result -> onCaptured(token, choice, taken, result) },
 				Handler(Looper.getMainLooper()))
+		}
+		// No room for the picture: the change is at once
+		catch (e: OutOfMemoryError)
+		{
+			NacLog.w("Up for Good: no room for a picture of the page before a change of look", e)
+			gaveUpCopy(token, picture)
 		}
 		// The window has no surface to copy: the change is at once
 		catch (e: IllegalArgumentException)
 		{
 			NacLog.w("Up for Good: the page could not be taken before a change of look", e)
-			picture.recycle()
-			applyLook(choice)
+			gaveUpCopy(token, picture)
 		}
+	}
+
+	/** The copy for [token] could not be asked for: let the picture go, and put the stored choice in force. */
+	private fun gaveUpCopy(token: Long, picture: Bitmap?)
+	{
+		picture?.recycle()
+		UfgLookFade.endCopy(token)
+		applyLook()
 	}
 
 	/**
 	 * The page taken for the tap [token]: kept for the page made again, and
-	 * the choice put in force. A result for a tap that is no longer the last
-	 * one is let go, and puts nothing in force: the later tap does that.
+	 * the stored choice put in force. A copy given up at its deadline, or one
+	 * for a tap that is no longer the last in the process (on any Settings
+	 * page), is let go, and puts nothing in force: its deadline, or the later
+	 * tap, did that (0.5.0, gate 3, findings 4 and 5).
 	 */
 	@VisibleForTesting
 	internal fun onCaptured(token: Long, choice: UfgLook.Choice, picture: Bitmap, result: Int)
 	{
-		if (token != lookToken)
+		val awaited = UfgLookFade.endCopy(token)
+
+		if (!awaited || (token != UfgLookFade.lastToken))
 		{
 			picture.recycle()
 			return
@@ -252,15 +281,28 @@ class UfgSettingsActivity
 			picture.recycle()
 		}
 
-		applyLook(choice)
+		applyLook()
 	}
 
-	/** Put the stored choice in force. A failure is logged; the store keeps the choice, and a tap tries again. */
-	private fun applyLook(choice: UfgLook.Choice)
+	/** At a copy's deadline: the stored choice put in force, if [token] is still the last tap in the process. */
+	private fun applyLookFor(token: Long)
+	{
+		if (token == UfgLookFade.lastToken)
+		{
+			applyLook()
+		}
+	}
+
+	/**
+	 * Put the stored choice in force: what is stored when it is put in force,
+	 * not what a tap asked for (0.5.0, gate 3, finding 4). A failure is
+	 * logged; the store keeps the choice, and a tap tries again.
+	 */
+	private fun applyLook()
 	{
 		try
 		{
-			UfgLook.apply(this, choice)
+			UfgLook.apply(applicationContext, UfgLook.stored(applicationContext))
 		}
 		catch (e: Exception)
 		{
