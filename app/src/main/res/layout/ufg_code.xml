@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Up for Good 0.4.0: one code's page (design/mockups/codes.html): a room with no door, lit from
-     a doorway off screen. Its place mark by the title; on panes of glass, where the code is (its
-     printed sheet and the two ways to change it) and what happens if it cannot be scanned; for
-     the outside code, the backup's row. The keys stand in a bar pinned at the foot, on the wall's
-     own foot; while locked the bar is raised and carries the reason. GPL-3.0-or-later. -->
+     a doorway off screen. Its place mark by the title; on a pane of glass, where the code is (its
+     printed sheet and the two ways to change it); for the inside code, a row to where its typing
+     wait is set (0.5.0: Settings); for the outside code, the backup's row. The keys stand in a
+     bar pinned at the foot, on the wall's own foot; while locked the bar is raised and carries
+     the reason. GPL-3.0-or-later. -->
 <com.nfcalarmclock.stayup.UfgRoomLayout xmlns:android="http://schemas.android.com/apk/res/android"
 	xmlns:app="http://schemas.android.com/apk/res-auto"
 	xmlns:tools="http://schemas.android.com/tools"
@@ -85,31 +86,19 @@
 				android:layout_width="match_parent" android:layout_height="wrap_content"
 				android:layout_marginTop="@dimen/ufg_s24" android:visibility="gone" />
 
-			<!-- The inside code: the wait before typing -->
-			<com.nfcalarmclock.stayup.UfgPaneLayout android:id="@+id/ufg_code_wait_pane" style="@style/Ufg.Pane"
-				android:layout_marginTop="@dimen/ufg_s16" android:visibility="gone">
-				<TextView style="@style/Ufg.T.Label" android:text="@string/ufg_code_wait_label" />
-				<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
-					android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_code_wait_does" />
-				<LinearLayout android:id="@+id/ufg_code_wait_row" android:layout_width="match_parent"
-					android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
-					android:minHeight="@dimen/ufg_row" android:orientation="horizontal" android:gravity="center_vertical"
-					android:baselineAligned="false">
-					<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_code_wait_label"
-						android:layout_width="0dp" android:layout_weight="1" android:text="@string/ufg_code_wait_after" />
-					<LinearLayout android:id="@+id/ufg_code_stepper" android:layout_width="wrap_content"
-						android:layout_height="wrap_content" android:layout_gravity="end|center_vertical"
-						android:orientation="horizontal" android:gravity="center_vertical">
-						<TextView style="@style/Ufg.T.Round" android:id="@+id/ufg_code_wait_less" android:text="−"
-							android:contentDescription="@string/ufg_code_wait_less" />
-						<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_code_wait"
-							android:layout_marginStart="@dimen/ufg_s8" android:layout_marginEnd="@dimen/ufg_s8"
-							android:minWidth="72dp" android:gravity="center" android:maxLines="1" tools:text="3 min" />
-						<TextView style="@style/Ufg.T.Round" android:id="@+id/ufg_code_wait_more" android:text="+"
-							android:contentDescription="@string/ufg_code_wait_more" />
-					</LinearLayout>
-				</LinearLayout>
-			</com.nfcalarmclock.stayup.UfgPaneLayout>
+			<!-- The inside code: where its typing wait is set (0.5.0: moved to Settings), a row on the
+			     wall that opens Settings -->
+			<LinearLayout android:id="@+id/ufg_code_wait_row" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s16"
+				android:minHeight="@dimen/ufg_row" android:paddingTop="@dimen/ufg_s8" android:paddingBottom="@dimen/ufg_s8"
+				android:orientation="horizontal" android:gravity="center_vertical"
+				android:clickable="true" android:focusable="true" android:visibility="gone">
+				<TextView style="@style/Ufg.T.Body" android:layout_width="0dp" android:layout_height="wrap_content"
+					android:layout_weight="1" android:text="@string/ufg_code_wait_in_settings" />
+				<ImageView android:id="@+id/ufg_code_wait_mark" android:layout_width="wrap_content"
+					android:layout_height="wrap_content" android:layout_marginStart="@dimen/ufg_s16"
+					android:layout_marginEnd="@dimen/ufg_s4" android:importantForAccessibility="no" />
+			</LinearLayout>
 
 			<!-- The outside code: its backup, a page of its own -->
 			<LinearLayout android:id="@+id/ufg_code_backup_row" android:layout_width="match_parent"

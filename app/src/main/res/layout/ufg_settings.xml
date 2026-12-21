@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Up for Good 0.5.0: Settings (design/mockups/settings.html, "settings-top"): a room with no
-     door, lit from a doorway off screen, the back key to the main screen and the title (run 1b);
-     the pane "Look" (run 2a). "The morning" and "Show the guide again" come below it in run 2b.
-     GPL-3.0-or-later. -->
+<!-- Up for Good 0.5.0: Settings (design/mockups/settings.html): a room with no door, lit from a
+     doorway off screen, the back key to the main screen and the title (run 1b); the pane "Look"
+     (run 2a); the pane "The morning" and the row "Show the guide again" on the wall (run 2b).
+     While the typing wait is locked, a raised bar pinned at the foot says why. GPL-3.0-or-later. -->
 <com.nfcalarmclock.stayup.UfgRoomLayout xmlns:android="http://schemas.android.com/apk/res/android"
 	xmlns:app="http://schemas.android.com/apk/res-auto"
 	xmlns:tools="http://schemas.android.com/tools"
@@ -51,6 +51,104 @@
 				<TextView style="@style/Ufg.T.Note" android:id="@+id/ufg_settings_look_note" android:layout_width="match_parent"
 					android:layout_marginTop="@dimen/ufg_s8" android:text="@string/ufg_look_note" />
 			</com.nfcalarmclock.stayup.UfgPaneLayout>
+
+			<!-- The morning: the typing wait (locked while an alarm rings or its window is open;
+			     unavailable with no inside code paired) and how long this morning's list stays -->
+			<com.nfcalarmclock.stayup.UfgPaneLayout android:id="@+id/ufg_settings_morning_pane" style="@style/Ufg.Pane"
+				android:layout_marginTop="@dimen/ufg_s16">
+				<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_settings_morning" android:text="@string/ufg_morning"
+					android:accessibilityHeading="true" tools:ignore="UnusedAttribute" />
+				<TextView style="@style/Ufg.T.Label" android:layout_marginTop="@dimen/ufg_s8"
+					android:text="@string/ufg_code_wait_label" />
+				<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
+					android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_code_wait_does" />
+				<LinearLayout android:id="@+id/ufg_settings_wait_row" android:layout_width="match_parent"
+					android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
+					android:minHeight="@dimen/ufg_row" android:orientation="horizontal" android:gravity="center_vertical"
+					android:baselineAligned="false">
+					<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_settings_wait_label"
+						android:layout_width="0dp" android:layout_weight="1" android:text="@string/ufg_code_wait_after" />
+					<LinearLayout android:id="@+id/ufg_settings_wait_stepper" android:layout_width="wrap_content"
+						android:layout_height="wrap_content" android:layout_gravity="end|center_vertical"
+						android:orientation="horizontal" android:gravity="center_vertical">
+						<TextView style="@style/Ufg.T.Round" android:id="@+id/ufg_settings_wait_less" android:text="−"
+							android:contentDescription="@string/ufg_code_wait_less" />
+						<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_settings_wait"
+							android:layout_marginStart="@dimen/ufg_s8" android:layout_marginEnd="@dimen/ufg_s8"
+							android:minWidth="72dp" android:gravity="center" android:maxLines="1"
+							android:accessibilityLiveRegion="polite" tools:text="3 min" />
+						<TextView style="@style/Ufg.T.Round" android:id="@+id/ufg_settings_wait_more" android:text="+"
+							android:contentDescription="@string/ufg_code_wait_more" />
+					</LinearLayout>
+				</LinearLayout>
+				<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_settings_wait_no_inside"
+					android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s4"
+					android:text="@string/ufg_settings_wait_no_inside" android:visibility="gone" />
+
+				<TextView style="@style/Ufg.T.Label" android:layout_marginTop="@dimen/ufg_s24"
+					android:text="@string/ufg_habits_stays" />
+				<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
+					android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_habits_stays_does" />
+				<LinearLayout android:id="@+id/ufg_settings_list_row" android:layout_width="match_parent"
+					android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
+					android:minHeight="@dimen/ufg_row" android:orientation="horizontal" android:gravity="center_vertical"
+					android:baselineAligned="false">
+					<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_settings_list_label"
+						android:layout_width="0dp" android:layout_weight="1" android:text="@string/ufg_habits_stays_for" />
+					<LinearLayout android:id="@+id/ufg_settings_list_stepper" android:layout_width="wrap_content"
+						android:layout_height="wrap_content" android:layout_gravity="end|center_vertical"
+						android:orientation="horizontal" android:gravity="center_vertical">
+						<TextView style="@style/Ufg.T.Round" android:id="@+id/ufg_settings_list_less" android:text="−"
+							android:contentDescription="@string/ufg_habits_less" />
+						<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_settings_list"
+							android:layout_marginStart="@dimen/ufg_s8" android:layout_marginEnd="@dimen/ufg_s8"
+							android:minWidth="72dp" android:gravity="center" android:maxLines="1"
+							android:accessibilityLiveRegion="polite" tools:text="2 h" />
+						<TextView style="@style/Ufg.T.Round" android:id="@+id/ufg_settings_list_more" android:text="+"
+							android:contentDescription="@string/ufg_habits_more" />
+					</LinearLayout>
+				</LinearLayout>
+			</com.nfcalarmclock.stayup.UfgPaneLayout>
+
+			<!-- The first-run guide again (from About), a row on the wall with the row mark. While an
+			     alarm rings or a window is open it is quiet, without its mark, and 0.4.0's line says why -->
+			<LinearLayout android:id="@+id/ufg_settings_guide" android:layout_width="match_parent"
+				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s16"
+				android:minHeight="@dimen/ufg_row" android:paddingTop="@dimen/ufg_s8" android:paddingBottom="@dimen/ufg_s8"
+				android:orientation="horizontal" android:gravity="center_vertical"
+				android:clickable="true" android:focusable="true">
+				<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_settings_guide_text" android:layout_width="0dp"
+					android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/ufg_about_guide" />
+				<ImageView android:id="@+id/ufg_settings_guide_mark" android:layout_width="wrap_content"
+					android:layout_height="wrap_content" android:layout_marginStart="@dimen/ufg_s16"
+					android:layout_marginEnd="@dimen/ufg_s4" android:importantForAccessibility="no" />
+			</LinearLayout>
+			<TextView style="@style/Ufg.T.InFront" android:id="@+id/ufg_settings_guide_locked"
+				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s8"
+				android:text="@string/ufg_about_guide_locked" android:visibility="gone"
+				android:accessibilityLiveRegion="polite" />
 		</com.nfcalarmclock.stayup.UfgColumnLayout>
 	</ScrollView>
+
+	<!-- Pinned at the foot: on the wall's own foot, empty, until the typing wait is locked; then
+	     raised in front, saying why -->
+	<FrameLayout
+		android:id="@+id/ufg_settings_bar"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_gravity="bottom">
+		<com.nfcalarmclock.stayup.UfgColumnLayout
+			android:id="@+id/ufg_settings_bar_column"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_gravity="center_horizontal"
+			android:orientation="vertical"
+			android:paddingStart="@dimen/ufg_margin"
+			android:paddingEnd="@dimen/ufg_margin"
+			android:visibility="gone">
+			<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_settings_wait_locked"
+				android:layout_width="match_parent" android:textColor="@color/ufg_ink"
+				android:text="@string/ufg_settings_wait_locked" android:accessibilityLiveRegion="polite" />
+		</com.nfcalarmclock.stayup.UfgColumnLayout>
+	</FrameLayout>
 </com.nfcalarmclock.stayup.UfgRoomLayout>

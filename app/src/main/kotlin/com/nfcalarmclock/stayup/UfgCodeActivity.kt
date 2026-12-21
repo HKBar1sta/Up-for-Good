@@ -159,8 +159,13 @@ class UfgCodeActivity
 			visibility = View.VISIBLE
 		}
 
-		findViewById<View>(R.id.ufg_code_wait_less).setOnClickListener { changeWait(-1) }
-		findViewById<View>(R.id.ufg_code_wait_more).setOnClickListener { changeWait(1) }
+		// 0.5.0: the typing wait is set in Settings; its row here opens it (plan 4A)
+		findViewById<View>(R.id.ufg_code_wait_row).apply {
+			ufgPressRow(this)
+			setOnClickListener { startActivity(UfgSettingsActivity.intent(this@UfgCodeActivity)) }
+		}
+		findViewById<ImageView>(R.id.ufg_code_wait_mark).setImageDrawable(
+			UfgMarkDrawable(this, ufgColor(this, R.color.ufg_ctl)))
 		findViewById<View>(R.id.ufg_code_backup_row).apply {
 			ufgPressRow(this)
 			setOnClickListener { startActivity(intent(this@UfgCodeActivity, StayUpSlot.BACKUP)) }
@@ -300,20 +305,6 @@ class UfgCodeActivity
 	}
 
 	/**
-	 * How long the alarm rings before typing may stand in for this code.
-	 * Not while an alarm rings: that would be a way round the wait.
-	 */
-	private fun changeWait(by: Int)
-	{
-		if (!isLocked())
-		{
-			store.typingWaitMinutes = store.typingWaitMinutes + by
-		}
-
-		refresh()
-	}
-
-	/**
 	 * Keep the words for where the code is.
 	 */
 	private fun saveLabel()
@@ -335,7 +326,6 @@ class UfgCodeActivity
 		val made = config.text(slot).isNotEmpty()
 		val locked = isLocked()
 		val sheet = findViewById<View>(R.id.ufg_code_sheet)
-		val wait = store.typingWaitMinutes
 
 		findViewById<TextView>(R.id.ufg_code_problem).apply {
 			if (problem != 0) setText(problem)
@@ -369,19 +359,10 @@ class UfgCodeActivity
 		sheet.findViewById<View>(R.id.ufg_sheet_scan).isEnabled = !locked
 		sheet.findViewById<View>(R.id.ufg_sheet_make).isEnabled = !locked
 
-		// The wait before typing, for a paired inside code; an end that goes no further is unavailable
-		findViewById<View>(R.id.ufg_code_wait_pane).visibility =
+		// For a paired inside code, the row to where its typing wait is set,
+		// in the locked, "had" and paired forms alike
+		findViewById<View>(R.id.ufg_code_wait_row).visibility =
 			if ((slot == StayUpSlot.INSIDE) && paired) View.VISIBLE else View.GONE
-		findViewById<TextView>(R.id.ufg_code_wait).apply {
-			text = getString(R.string.ufg_alarm_minutes, wait)
-			setTextColor(ufgColor(context, if (locked) R.color.ufg_quiet else R.color.ufg_ink))
-		}
-		findViewById<TextView>(R.id.ufg_code_wait_label).setTextColor(
-			ufgColor(this, if (locked) R.color.ufg_quiet else R.color.ufg_ink))
-		findViewById<View>(R.id.ufg_code_wait_less).isEnabled =
-			!locked && (StayUpLogic.clampTypingWait(wait - 1) != wait)
-		findViewById<View>(R.id.ufg_code_wait_more).isEnabled =
-			!locked && (StayUpLogic.clampTypingWait(wait + 1) != wait)
 
 		// The backup code hangs off the outside code
 		val backup = findViewById<View>(R.id.ufg_code_backup_row)

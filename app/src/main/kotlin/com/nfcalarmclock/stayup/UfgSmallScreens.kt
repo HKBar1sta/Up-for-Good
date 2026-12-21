@@ -216,25 +216,6 @@ class UfgAboutActivity
 		findViewById<TextView>(R.id.ufg_about_source).text =
 			getString(R.string.ufg_about_source, BuildConfig.VERSION_NAME)
 
-		// The first-run guide again, whatever was done since; not while an
-		// alarm rings or a window is open. The guide ends on the main screen,
-		// so this page goes as it opens. Shown unavailable beforehand
-		// (showGuideRow); still checked at the press
-		findViewById<TextView>(R.id.ufg_about_guide).apply {
-			ufgPressRow(this)
-			setOnClickListener {
-				if (StayUp.isRinging || StayUpStore(context).window.isOpen)
-				{
-					findViewById<View>(R.id.ufg_about_guide_locked).visibility = View.VISIBLE
-				}
-				else
-				{
-					startActivity(UfgGuideActivity.intent(context))
-					finish()
-				}
-			}
-		}
-
 		for ((id, file) in listOf(
 			R.id.ufg_about_gpl to "GPL-3.0.txt",
 			R.id.ufg_about_apache to "Apache-2.0.txt",
@@ -248,30 +229,6 @@ class UfgAboutActivity
 					UfgMarkDrawable(context, ufgColor(context, R.color.ufg_ctl)), null)
 			}
 		}
-	}
-
-	override fun onResume()
-	{
-		super.onResume()
-		showGuideRow()
-	}
-
-	/**
-	 * "Show the guide again" while an alarm rings or a window is open: shown
-	 * unavailable, quiet and with no row mark, its line saying why, before it
-	 * is pressed (0.4.0, part B; APPS.md, item 22).
-	 */
-	private fun showGuideRow()
-	{
-		val locked = StayUp.isRinging || StayUpStore(this).window.isOpen
-
-		findViewById<TextView>(R.id.ufg_about_guide).apply {
-			isEnabled = !locked
-			setTextColor(ufgColor(context, if (locked) R.color.ufg_quiet else R.color.ufg_ink))
-			setCompoundDrawablesRelativeWithIntrinsicBounds(null, null,
-				if (locked) null else UfgMarkDrawable(context, ufgColor(context, R.color.ufg_ctl)), null)
-		}
-		findViewById<View>(R.id.ufg_about_guide_locked).visibility = if (locked) View.VISIBLE else View.GONE
 	}
 
 	/**

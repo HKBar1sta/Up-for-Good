@@ -445,6 +445,43 @@ class UfgMainLogicTest
 	}
 
 	@Test
+	fun theNextStepSaysAPairingOnlyWhenItWasMadeOnThatVisit()
+	{
+		assertTrue(UfgMainLogic.guidePairedLine(UfgGuideReach.PAIRING, pairedWhenLeft = false, pairedOnReturn = true))
+
+		// A code that was paired already when the step was left
+		assertFalse(UfgMainLogic.guidePairedLine(UfgGuideReach.PAIRING, pairedWhenLeft = true, pairedOnReturn = true))
+
+		// Nothing paired on return
+		assertFalse(UfgMainLogic.guidePairedLine(UfgGuideReach.PAIRING, pairedWhenLeft = false, pairedOnReturn = false))
+	}
+
+	@Test
+	fun aStepReachedByAKeySaysNoPairing()
+	{
+		assertFalse(UfgMainLogic.guidePairedLine(UfgGuideReach.KEY, pairedWhenLeft = false, pairedOnReturn = true))
+		assertFalse(UfgMainLogic.guidePairedLine(UfgGuideReach.KEY, pairedWhenLeft = true, pairedOnReturn = true))
+	}
+
+	@Test
+	fun theTypingWaitIsLockedWhileAnAlarmRingsOrAWindowIsOpen()
+	{
+		assertEquals(UfgTypingWait.LOCKED, UfgMainLogic.typingWait(insidePaired = true, ringing = true, windowOpen = false))
+		assertEquals(UfgTypingWait.LOCKED, UfgMainLogic.typingWait(insidePaired = true, ringing = false, windowOpen = true))
+
+		// With no inside code as well: one line, the lock's
+		assertEquals(UfgTypingWait.LOCKED, UfgMainLogic.typingWait(insidePaired = false, ringing = true, windowOpen = false))
+		assertEquals(UfgTypingWait.LOCKED, UfgMainLogic.typingWait(insidePaired = false, ringing = false, windowOpen = true))
+	}
+
+	@Test
+	fun theTypingWaitIsUnavailableWithNoInsideCodeAndOpenOtherwise()
+	{
+		assertEquals(UfgTypingWait.NO_INSIDE, UfgMainLogic.typingWait(insidePaired = false, ringing = false, windowOpen = false))
+		assertEquals(UfgTypingWait.OPEN, UfgMainLogic.typingWait(insidePaired = true, ringing = false, windowOpen = false))
+	}
+
+	@Test
 	fun theFirstAlarmSaysWhatReallyStopsIt()
 	{
 		val inside = StayUpLogic.hash("inside")

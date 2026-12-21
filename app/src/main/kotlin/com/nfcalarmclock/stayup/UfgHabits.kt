@@ -47,8 +47,8 @@ fun ufgHoursMinutes(context: Context, minutes: Int): String = when
 }
 
 /**
- * The morning habits: the list, adding one, and how long the morning list
- * stays after the outside code.
+ * The morning habits: the list, adding one, and a row to Settings, where how
+ * long the morning list stays after the outside code is set (0.5.0).
  *
  * Up for Good 0.4.0: a room with no door; adding a habit and naming one are
  * sheets in front of the page (design/mockups/habits.html).
@@ -82,8 +82,12 @@ class UfgHabitsActivity
 		ufgSidePage(room, findViewById(R.id.ufg_habits_column), findViewById(R.id.ufg_habits_bar))
 		ufgBackKey(this, R.id.ufg_habits_back)
 		findViewById<View>(R.id.ufg_habits_add).setOnClickListener { add() }
-		findViewById<View>(R.id.ufg_habits_less).setOnClickListener { changeMinutes(-1) }
-		findViewById<View>(R.id.ufg_habits_more).setOnClickListener { changeMinutes(1) }
+		findViewById<View>(R.id.ufg_habits_stays_row).apply {
+			ufgPressRow(this)
+			setOnClickListener { startActivity(UfgSettingsActivity.intent(this@UfgHabitsActivity)) }
+		}
+		findViewById<ImageView>(R.id.ufg_habits_stays_mark).setImageDrawable(
+			UfgMarkDrawable(this, ufgColor(this, R.color.ufg_ctl)))
 	}
 
 	override fun onResume()
@@ -128,7 +132,6 @@ class UfgHabitsActivity
 	{
 		val habits = store.habits
 		val list = findViewById<LinearLayout>(R.id.ufg_habits_list)
-		val minutes = store.morningMinutes
 		val full = habits.size >= StayUpHabitLogic.MAX_HABITS
 
 		list.removeAllViews()
@@ -152,22 +155,11 @@ class UfgHabitsActivity
 		list.visibility = if (habits.isEmpty()) View.GONE else View.VISIBLE
 		findViewById<View>(R.id.ufg_habits_none).visibility = none
 		findViewById<View>(R.id.ufg_habits_none_note).visibility = none
-		findViewById<TextView>(R.id.ufg_habits_minutes).text = ufgHoursMinutes(this, minutes)
-		findViewById<View>(R.id.ufg_habits_less).isEnabled =
-			StayUpHabitLogic.stepMorningMinutes(minutes, -1) != minutes
-		findViewById<View>(R.id.ufg_habits_more).isEnabled =
-			StayUpHabitLogic.stepMorningMinutes(minutes, 1) != minutes
 
 		// Eight: the key is shown unavailable, and the raised bar says why
 		findViewById<View>(R.id.ufg_habits_full).visibility = if (full) View.VISIBLE else View.GONE
 		findViewById<View>(R.id.ufg_habits_add).isEnabled = !full
 		ufgBarFront(room, findViewById(R.id.ufg_habits_bar), full)
-	}
-
-	private fun changeMinutes(by: Int)
-	{
-		store.morningMinutes = StayUpHabitLogic.stepMorningMinutes(store.morningMinutes, by)
-		refresh()
 	}
 
 	/**

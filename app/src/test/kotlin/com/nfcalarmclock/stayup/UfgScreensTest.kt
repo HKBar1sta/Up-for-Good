@@ -772,7 +772,7 @@ class UfgScreensTest
 	 * A sheet that fills its own window (the notices' sheet), over its
 	 * screen: the screen, dimmed, and the sheet's window drawn on top.
 	 */
-	private fun snapOver(activity: Activity, name: String, typed: String? = null)
+	private fun snapOver(activity: Activity, name: String, typed: String? = null, end: String? = null)
 	{
 		settle()
 
@@ -810,6 +810,28 @@ class UfgScreensTest
 		if (System.getProperty("ufg.screens.record") == "true")
 		{
 			write(bitmap, name)
+		}
+
+		// 0.5.0: the sheet's list scrolled to its end, over the same screen
+		if (end != null)
+		{
+			fun scrollIn(view: View): NestedScrollView? = (view as? NestedScrollView)
+				?: (view as? ViewGroup)?.let { group ->
+					(0 until group.childCount).firstNotNullOfOrNull { scrollIn(group.getChildAt(it)) }
+				}
+
+			val list = scrollIn(sheet)
+
+			assertNotNull("no scroll in the sheet for $end", list)
+			list!!.scrollTo(0, (list.getChildAt(0).height - list.height).coerceAtLeast(0))
+			activity.window.decorView.draw(canvas)
+			canvas.drawColor(Color.argb((255 * dialog.window!!.attributes.dimAmount).roundToInt(), 0, 0, 0))
+			sheet.draw(canvas)
+
+			if (System.getProperty("ufg.screens.record") == "true")
+			{
+				write(bitmap, end)
+			}
 		}
 
 		dialog.dismiss()
@@ -1399,6 +1421,51 @@ class UfgScreensTest
 		return guide
 	}
 
+	/**
+	 * The notice of several typed mornings (0.5.0, plan 4G): "Pair again"
+	 * stands under the whole sentence, 8 dp below it, at the panel's right,
+	 * with [top] and [bottom] dp inside the panel above and below.
+	 */
+	private fun assertPairUnderItsSentence(main: Activity, top: Int, bottom: Int)
+	{
+		insets(main)
+		measure(main)
+
+		val panel = main.findViewById<ViewGroup>(R.id.ufg_main_typed)
+		val sentence = panel.getChildAt(0)
+		val pair = main.findViewById<View>(R.id.ufg_main_typed_pair)
+		val dp = main.resources.displayMetrics.density
+
+		assertEquals("the sentence takes the panel's width", panel.width - panel.paddingLeft - panel.paddingRight,
+			sentence.width)
+		assertEquals("8 dp between the sentence and \"Pair again\"", (8 * dp).roundToInt(), pair.top - sentence.bottom)
+		assertEquals("\"Pair again\" at the right", panel.width - panel.paddingRight, pair.right)
+		assertEquals((top * dp).roundToInt(), panel.paddingTop)
+		assertEquals((bottom * dp).roundToInt(), panel.paddingBottom)
+	}
+
+	/**
+	 * The guide at [step] (2 or 3), left for the maker by its main key, the
+	 * step's code paired meanwhile by [pair] as the maker would, and back
+	 * (0.5.0, plan 4F): it has gone on to the next step by itself.
+	 */
+	private fun guideBackFromPairing(step: Int, pair: () -> Unit): UfgGuideActivity
+	{
+		val guide = guide(step)
+
+		guide.findViewById<View>(R.id.ufg_guide_key).performClick()
+		settle()
+
+		val request = shadowOf(guide).nextStartedActivityForResult
+
+		assertEquals(UfgMakeCodeActivity::class.java.name, request.intent.component?.className)
+		pair()
+		guide.activityResultRegistry.dispatchResult(request.requestCode, Activity.RESULT_OK, Intent())
+		settle()
+
+		return guide
+	}
+
 	private fun alarm(hour: Int, minute: Int, days: EnumSet<Day>, name: String, on: Boolean): NacAlarm
 	{
 		return NacAlarm.build().apply {
@@ -1479,12 +1546,23 @@ class UfgScreensTest
 
 		// The guide with the inside code paired and no outside code, as drawn
 		// (0.4.0): its own step says so; the outside code's step; the first alarm
+		val insidePaired = store.config
+
 		for (night in listOf("notnight" to "light", "night" to "dark"))
 		{
 			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
 			snap(guide(2), "firstrun-2-paired-${night.second}")
 			snap(guide(3), "firstrun-3-${night.second}")
 			snap(guide(4), "firstrun-4-${night.second}")
+
+			// 0.5.0: back from pairing a code, the next step says so at its head
+			store.config = insidePaired.with(StayUpSlot.INSIDE, "", "", "")
+			snap(guideBackFromPairing(2) { store.config = insidePaired }, "firstrun-3-paired-${night.second}")
+			snap(guideBackFromPairing(3) {
+				store.config = insidePaired.with(StayUpSlot.OUTSIDE, StayUpLogic.hash(outsideText), "Letterbox",
+					outsideText)
+			}, "firstrun-4-paired-${night.second}")
+			store.config = insidePaired
 		}
 
 		// The guide's time, with "Rings at" and the row mark now (0.4.0, part
@@ -1867,7 +1945,18 @@ class UfgScreensTest
 			settle()
 			store.config = paired
 			snap(open(UfgAboutActivity::class.java), "about-top-$mode", end = "about-end-$mode")
-			snap(open(UfgSettingsActivity::class.java), "settings-top-$mode")
+			snap(open(UfgSettingsActivity::class.java), "settings-top-$mode", end = "settings-end-$mode")
+
+			// 0.5.0, run 2b: with no inside code paired the typing wait is
+			// unavailable, its line under it saying why; no bar at the foot
+			store.config = paired.with(StayUpSlot.INSIDE, "", "", "")
+
+			val noInside = open(UfgSettingsActivity::class.java)
+
+			snap(noInside, "settings-no-inside-top-$mode", end = "settings-no-inside-end-$mode")
+			assertEquals(View.VISIBLE, noInside.findViewById<View>(R.id.ufg_settings_wait_no_inside).visibility)
+			assertEquals(View.GONE, noInside.findViewById<View>(R.id.ufg_settings_bar_column).visibility)
+			store.config = paired
 
 			// 0.5.0, run 2a: "Dark" chosen, in the dark it puts in force (the
 			// simulated phone draws the tone from the qualifiers, not the choice)
@@ -2062,6 +2151,7 @@ class UfgScreensTest
 			val notices = main()
 
 			snap(notices, "main-notices-$mode")
+			assertPairUnderItsSentence(notices, top = 16, bottom = 12)
 
 			// The window is open for the first alarm: its switch is shown
 			// unavailable beforehand, the others' are not (0.4.0, part B)
@@ -2111,12 +2201,20 @@ class UfgScreensTest
 			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-locked-top-$mode",
 				end = "alarm-locked-end-$mode")
 
-			// About's "Show the guide again" is unavailable beforehand, its
-			// line saying why (0.4.0, part B)
-			val about = open(UfgAboutActivity::class.java)
+			// Settings while the window is open: the typing wait locked, the
+			// reason on the bar at the foot; "Show the guide again" unavailable
+			// beforehand, its line saying why (0.4.0, part B, on About until
+			// 0.5.0). The list's time is drawn at its longest, as drawn
+			store.morningMinutes = 360
 
-			assertEquals(false, about.findViewById<View>(R.id.ufg_about_guide).isEnabled)
-			assertEquals(View.VISIBLE, about.findViewById<View>(R.id.ufg_about_guide_locked).visibility)
+			val lockedSettings = open(UfgSettingsActivity::class.java)
+
+			snap(lockedSettings, "settings-locked-top-$mode", end = "settings-locked-end-$mode")
+			assertEquals(false, lockedSettings.findViewById<View>(R.id.ufg_settings_guide).isEnabled)
+			assertEquals(View.VISIBLE, lockedSettings.findViewById<View>(R.id.ufg_settings_guide_locked).visibility)
+			assertEquals(View.VISIBLE, lockedSettings.findViewById<View>(R.id.ufg_settings_bar_column).visibility)
+			assertEquals(false, lockedSettings.findViewById<View>(R.id.ufg_settings_list_more).isEnabled)
+			store.morningMinutes = StayUpHabitLogic.DEFAULT_MORNING_MINUTES
 			store.window = StayUpWindow()
 			allow(true)
 
@@ -2424,9 +2522,41 @@ class UfgScreensTest
 
 			openWindow(late = false)
 			snap(open(StayUpWindowActivity::class.java), "window-200-top-$mode", end = "window-200-end-$mode")
-			snap(open(UfgSettingsActivity::class.java), "settings-200-top-$mode", end = "settings-200-end-$mode")
+
+			// 0.5.0, run 2b: the main screen with every notice, a window open,
+			// and three mornings of typing: "Pair again" under its sentence;
+			// the sheet of the other notices, top and end
+			allow(false)
+
+			val diary200 = File(app.createDeviceProtectedStorageContext().filesDir, "up_for_good_diary.tsv")
+			val diaryText200 = diary200.readText()
+			val pairedAt200 = store.insidePairedAt
+
+			diary200.delete()
+			store.insidePairedAt = 0
+
+			for (back in 3 downTo 1)
+			{
+				val at = Date().time - back * 24 * 60 * 60_000L
+
+				store.addEntry(StayUpEntry(at, at + 15 * 60_000L, StayUpOutcome.SCANNED_OUTSIDE, true))
+			}
+
+			val notices200 = main()
+
+			snap(notices200, "main-notices-200-top-$mode", end = "main-notices-200-end-$mode")
+			assertEquals(View.VISIBLE, notices200.findViewById<View>(R.id.ufg_main_typed).visibility)
+			assertPairUnderItsSentence(notices200, top = 12, bottom = 8)
+			notices200.findViewById<View>(R.id.ufg_main_notice_more).performClick()
+			snapOver(notices200, "dialog-notices-200-top-$mode", end = "dialog-notices-200-end-$mode")
+			diary200.writeText(diaryText200)
+			store.insidePairedAt = pairedAt200
+			allow(true)
 			store.window = StayUpWindow()
 			StayUp.secondRing = ringKept
+
+			// Settings at 200%, with no window open, as drawn
+			snap(open(UfgSettingsActivity::class.java), "settings-200-top-$mode", end = "settings-200-end-$mode")
 			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-200-top-$mode",
 				end = "alarm-200-end-$mode")
 			snap(open(StayUpDiaryActivity::class.java), "diary-200-top-$mode", end = "diary-200-end-$mode")
@@ -2683,8 +2813,9 @@ class UfgScreensTest
 	 * keyboard, its quiet words turning ink in light; a press dragged off
 	 * the row or cancelled lets the shade go and opens nothing; the switch
 	 * focused does not shade the row; and while the alarm is locked a tap in
-	 * its switch's area does nothing at all. A row unavailable (About's
-	 * guide row beforehand) is not shaded when pressed.
+	 * its switch's area does nothing at all. A row unavailable (the guide's
+	 * row on Settings beforehand, About's until 0.5.0) is not shaded when
+	 * pressed.
 	 */
 	@Test
 	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
@@ -2813,12 +2944,13 @@ class UfgScreensTest
 				shadowOf(locked).nextStartedActivity)
 			assertEquals("$how: the locked alarm changed", true, on(ids[0]))
 
-			// A row unavailable: About's guide row, while the window is open
-			val about = open(UfgAboutActivity::class.java)
-			val guide = about.findViewById<View>(R.id.ufg_about_guide)
+			// A row unavailable: the guide's row on Settings (About's until
+			// 0.5.0), while the window is open
+			val settings = open(UfgSettingsActivity::class.java)
+			val guide = settings.findViewById<View>(R.id.ufg_settings_guide)
 
-			insets(about)
-			measure(about)
+			insets(settings)
+			measure(settings)
 			assertFalse("$how: the guide row is available", guide.isEnabled)
 			middleOf(guide, guide).let { (gx, gy) ->
 				val at = pressAt(guide, gx, gy)
@@ -2827,7 +2959,7 @@ class UfgScreensTest
 				touch(guide, MotionEvent.ACTION_UP, gx, gy, at)
 				settle()
 			}
-			assertEquals("$how: an unavailable row opened something", null, shadowOf(about).nextStartedActivity)
+			assertEquals("$how: an unavailable row opened something", null, shadowOf(settings).nextStartedActivity)
 
 			// A row made unavailable while held or focused (a window opening
 			// under the finger) lets its shade go
@@ -3211,6 +3343,445 @@ class UfgScreensTest
 					"${ampmAt!! / density} dp, the time at ${time.textSize / main.resources.displayMetrics.scaledDensity} sp")
 			}
 		}
+	}
+
+	/** A code made in the app for [slot], as the screens test makes them. */
+	private fun madeCode(slot: StayUpSlot, subtitle: String): String =
+		StayUpLogic.payload(subtitle, StayUpLogic.kindLine(slot, if (slot == StayUpSlot.INSIDE) "K7M2" else "P4T9"))
+
+	/** A window opened five minutes ago, of twenty. */
+	private fun windowOpenNow(): StayUpWindow
+	{
+		val opened = Date().time - 5 * 60_000L
+
+		return StayUpWindow(openedAt = opened, deadline = opened + 20 * 60_000L)
+	}
+
+	/**
+	 * Settings' typing wait is checked again at the moment of writing (0.5.0,
+	 * plan 10.7 and 9.8, M8): on a page drawn while it could be changed, "+"
+	 * changes nothing once an alarm rings, once a window opens, or once the
+	 * inside code is gone, though the page was drawn before. Once none holds,
+	 * it changes the wait.
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun theTypingWaitIsCheckedAgainWhenWritten()
+	{
+		val app = storeAlarms()
+		val store = StayUpStore(app)
+		val inside = madeCode(StayUpSlot.INSIDE, "Bathroom mirror")
+
+		assertEquals(null, UfgCodes.pair(app, StayUpSlot.INSIDE, StayUpLogic.hash(inside), inside))
+
+		val paired = store.config
+		val waitAtFirst = store.typingWaitMinutes
+
+		viewport = Viewport.STANDARD
+		RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+
+		// The key's own listener, as a tap that came before the page was drawn again
+		fun plusAfter(what: String, lock: () -> Unit, unlock: () -> Unit)
+		{
+			val settings = open(UfgSettingsActivity::class.java)
+			val more = settings.findViewById<View>(R.id.ufg_settings_wait_more)
+
+			assertTrue("$what: \"+\" unavailable before", more.isEnabled)
+			lock()
+			more.callOnClick()
+			settle()
+			assertEquals("$what: the wait changed", waitAtFirst, store.typingWaitMinutes)
+			unlock()
+		}
+
+		try
+		{
+			plusAfter("an alarm ringing", { StayUp.isRinging = true }, { StayUp.isRinging = false })
+			plusAfter("a window open", { store.window = windowOpenNow() }, { store.window = StayUpWindow() })
+			plusAfter("the inside code removed", { store.config = paired.with(StayUpSlot.INSIDE, "", "", "") },
+				{ store.config = paired })
+
+			open(UfgSettingsActivity::class.java).findViewById<View>(R.id.ufg_settings_wait_more).performClick()
+			settle()
+			assertEquals(waitAtFirst + 1, store.typingWaitMinutes)
+		}
+		finally
+		{
+			StayUp.isRinging = false
+			store.window = StayUpWindow()
+		}
+	}
+
+	/**
+	 * Settings draws "The morning" as things stand (0.5.0, plan 4A, 10.7 and
+	 * 10.9): each stepper's end key unavailable at its end (1 and 10 min, 30
+	 * min and 6 h); the typing wait locked while an alarm rings (seen on
+	 * coming back to the page) or a window is open (seen at once, the page in
+	 * front), the reason on the bar at the foot and the guide's row quiet,
+	 * without its mark, with its line; unavailable with no inside code, its
+	 * own line under it; with both, one line, the lock's. The list's time has
+	 * no lock.
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun settingsDrawsTheMorningAsThingsStand()
+	{
+		val app = storeAlarms()
+		val store = StayUpStore(app)
+		val inside = madeCode(StayUpSlot.INSIDE, "Bathroom mirror")
+
+		assertEquals(null, UfgCodes.pair(app, StayUpSlot.INSIDE, StayUpLogic.hash(inside), inside))
+
+		val paired = store.config
+
+		viewport = Viewport.STANDARD
+		RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+
+		val controller = Robolectric.buildActivity(UfgSettingsActivity::class.java).setup()
+		val settings = controller.get()
+
+		settle()
+
+		fun shown(id: Int) = settings.findViewById<View>(id).visibility == View.VISIBLE
+		fun on(id: Int) = settings.findViewById<View>(id).isEnabled
+		fun again()
+		{
+			controller.pause().resume()
+			settle()
+		}
+
+		try
+		{
+			// As set: open, no bar, no line under the wait
+			assertTrue(on(R.id.ufg_settings_wait_less) && on(R.id.ufg_settings_wait_more))
+			assertFalse(shown(R.id.ufg_settings_wait_no_inside))
+			assertFalse(shown(R.id.ufg_settings_bar_column))
+			assertTrue(on(R.id.ufg_settings_guide) && shown(R.id.ufg_settings_guide_mark))
+			assertFalse(shown(R.id.ufg_settings_guide_locked))
+
+			// The ends of each range
+			store.typingWaitMinutes = 1
+			again()
+			assertEquals(listOf(false, true), listOf(on(R.id.ufg_settings_wait_less), on(R.id.ufg_settings_wait_more)))
+			store.typingWaitMinutes = 10
+			again()
+			assertEquals(listOf(true, false), listOf(on(R.id.ufg_settings_wait_less), on(R.id.ufg_settings_wait_more)))
+			store.morningMinutes = 30
+			again()
+			assertEquals(listOf(false, true), listOf(on(R.id.ufg_settings_list_less), on(R.id.ufg_settings_list_more)))
+			store.morningMinutes = 360
+			again()
+			assertEquals(listOf(true, false), listOf(on(R.id.ufg_settings_list_less), on(R.id.ufg_settings_list_more)))
+			assertEquals("6\u00A0h", settings.findViewById<TextView>(R.id.ufg_settings_list).text.toString())
+
+			// An alarm rang while the page was away: locked on its return
+			StayUp.isRinging = true
+			again()
+			assertEquals(listOf(false, false), listOf(on(R.id.ufg_settings_wait_less), on(R.id.ufg_settings_wait_more)))
+			assertTrue(shown(R.id.ufg_settings_bar_column))
+			assertEquals(app.getString(R.string.ufg_settings_wait_locked),
+				settings.findViewById<TextView>(R.id.ufg_settings_wait_locked).text.toString())
+			assertFalse(shown(R.id.ufg_settings_wait_no_inside))
+			assertEquals(ufgColor(settings, R.color.ufg_quiet),
+				settings.findViewById<TextView>(R.id.ufg_settings_wait).currentTextColor)
+			assertFalse(on(R.id.ufg_settings_guide) || shown(R.id.ufg_settings_guide_mark))
+			assertTrue(shown(R.id.ufg_settings_guide_locked))
+
+			// The list's time is not locked: it changes, half an hour at a time
+			assertTrue(on(R.id.ufg_settings_list_less))
+			settings.findViewById<View>(R.id.ufg_settings_list_less).performClick()
+			settle()
+			assertEquals(330, store.morningMinutes)
+			StayUp.isRinging = false
+			again()
+			assertFalse(shown(R.id.ufg_settings_bar_column))
+
+			// A window opening with the page in front: locked at once, and open again once it closes
+			store.window = windowOpenNow()
+			settle()
+			assertTrue(shown(R.id.ufg_settings_bar_column))
+			assertFalse(on(R.id.ufg_settings_wait_more))
+			store.window = StayUpWindow()
+			settle()
+			assertFalse(shown(R.id.ufg_settings_bar_column))
+			assertTrue(on(R.id.ufg_settings_wait_less))
+
+			// No inside code: unavailable, its line under it, no bar
+			store.config = paired.with(StayUpSlot.INSIDE, "", "", "")
+			again()
+			assertFalse(on(R.id.ufg_settings_wait_less) || on(R.id.ufg_settings_wait_more))
+			assertTrue(shown(R.id.ufg_settings_wait_no_inside))
+			assertFalse(shown(R.id.ufg_settings_bar_column))
+
+			// No inside code and an alarm ringing: one line, the lock's
+			StayUp.isRinging = true
+			again()
+			assertFalse(shown(R.id.ufg_settings_wait_no_inside))
+			assertTrue(shown(R.id.ufg_settings_bar_column))
+		}
+		finally
+		{
+			StayUp.isRinging = false
+			store.window = StayUpWindow()
+		}
+	}
+
+	/**
+	 * "Show the guide again" on Settings (0.5.0, plan 9.2, 10.7 and 11.6): it
+	 * opens the guide and Settings goes; the guide so opened ends on the
+	 * screen under Settings (it starts nothing; the first run's guide brings
+	 * the main screen back), and so too when Settings was opened by the row
+	 * on the inside code's page. A ring that began after the page was drawn
+	 * is still checked at the press: nothing opens, and the line says why.
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun theGuideRowOpensTheGuideWhichEndsUnderSettings()
+	{
+		val app = storeAlarms()
+		val store = StayUpStore(app)
+		val inside = madeCode(StayUpSlot.INSIDE, "Bathroom mirror")
+
+		assertEquals(null, UfgCodes.pair(app, StayUpSlot.INSIDE, StayUpLogic.hash(inside), inside))
+		viewport = Viewport.STANDARD
+		RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+
+		// Settings from the main screen's key, then from the inside code's row
+		val fromKey = Intent(app, UfgSettingsActivity::class.java)
+		val code = open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE))
+
+		code.findViewById<View>(R.id.ufg_code_wait_row).performClick()
+
+		val fromRow = shadowOf(code).nextStartedActivity
+
+		for (opened in listOf(fromKey, fromRow))
+		{
+			val settings = open(UfgSettingsActivity::class.java, opened)
+
+			settings.findViewById<View>(R.id.ufg_settings_guide).performClick()
+
+			val guideIntent = shadowOf(settings).nextStartedActivity
+
+			assertEquals(UfgGuideActivity::class.java.name, guideIntent.component?.className)
+			assertTrue("Settings stayed", settings.isFinishing)
+
+			val guide = open(UfgGuideActivity::class.java, guideIntent)
+
+			guide.findViewById<View>(R.id.ufg_guide_skip).performClick()
+			settle()
+			assertTrue("the guide did not end", guide.isFinishing)
+			assertEquals("the guide brought a screen back over the one under Settings", null,
+				shadowOf(guide).nextStartedActivity)
+		}
+
+		// The first run's guide ends on the main screen, brought back
+		val first = open(UfgGuideActivity::class.java, UfgGuideActivity.intent(app))
+
+		first.findViewById<View>(R.id.ufg_guide_skip).performClick()
+		settle()
+
+		val main = shadowOf(first).nextStartedActivity
+
+		assertEquals(UfgMainActivity::class.java.name, main.component?.className)
+		assertTrue((main.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
+
+		// Drawn before a ring began, pressed during it
+		val settings = open(UfgSettingsActivity::class.java)
+
+		try
+		{
+			StayUp.isRinging = true
+			settings.findViewById<View>(R.id.ufg_settings_guide).performClick()
+			settle()
+			assertEquals(null, shadowOf(settings).nextStartedActivity)
+			assertFalse(settings.isFinishing)
+			assertEquals(View.VISIBLE, settings.findViewById<View>(R.id.ufg_settings_guide_locked).visibility)
+			assertFalse(settings.findViewById<View>(R.id.ufg_settings_guide).isEnabled)
+		}
+		finally
+		{
+			StayUp.isRinging = false
+			store.window = StayUpWindow()
+		}
+	}
+
+	/**
+	 * Where a setting moved to Settings, a row stands in its place and opens
+	 * Settings (0.5.0, plan 4A, 10.7): on the inside code's page while paired,
+	 * in the locked and "had" forms too (and not on the outside code's page,
+	 * nor with the inside code unpaired); on the habits page.
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun theRowsWhereTheSettingsStoodOpenSettings()
+	{
+		val app = storeAlarms()
+		val store = StayUpStore(app)
+		val inside = madeCode(StayUpSlot.INSIDE, "Bathroom mirror")
+		val outside = madeCode(StayUpSlot.OUTSIDE, "Letterbox")
+
+		assertEquals(null, UfgCodes.pair(app, StayUpSlot.INSIDE, StayUpLogic.hash(inside), inside))
+		assertEquals(null, UfgCodes.pair(app, StayUpSlot.OUTSIDE, StayUpLogic.hash(outside), outside))
+
+		val paired = store.config
+
+		viewport = Viewport.STANDARD
+		RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+
+		fun insideRow(): View = open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE))
+			.findViewById(R.id.ufg_code_wait_row)
+
+		fun opensSettings(page: Activity, row: View, what: String)
+		{
+			assertEquals("$what: the row is not shown", View.VISIBLE, row.visibility)
+			assertTrue("$what: the row is unavailable", row.isEnabled)
+			row.performClick()
+			assertEquals(what, UfgSettingsActivity::class.java.name, shadowOf(page).nextStartedActivity?.component?.className)
+		}
+
+		val code = open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE))
+
+		opensSettings(code, code.findViewById(R.id.ufg_code_wait_row), "the inside code")
+
+		try
+		{
+			store.window = windowOpenNow()
+
+			val locked = open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE))
+
+			opensSettings(locked, locked.findViewById(R.id.ufg_code_wait_row), "the inside code, locked")
+		}
+		finally
+		{
+			store.window = StayUpWindow()
+		}
+
+		store.config = paired.with(StayUpSlot.INSIDE, StayUpLogic.hash("5000112637922"), "Kitchen cupboard", "")
+		assertEquals("a code the person had", View.VISIBLE, insideRow().visibility)
+		store.config = paired.with(StayUpSlot.INSIDE, "", "", "")
+		assertEquals("no inside code", View.GONE, insideRow().visibility)
+		store.config = paired
+		assertEquals("the outside code", View.GONE,
+			open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.OUTSIDE))
+				.findViewById<View>(R.id.ufg_code_wait_row).visibility)
+
+		val habits = open(UfgHabitsActivity::class.java)
+
+		opensSettings(habits, habits.findViewById(R.id.ufg_habits_stays_row), "the habits page")
+	}
+
+	/**
+	 * Back from pairing a code, the guide's next step says so at its head
+	 * (0.5.0, plan 4F, 10.7 and 11.6), for both of its launchers: "The inside
+	 * code is paired." on step 3, with the guide made again while it was away
+	 * (what it left for is kept); the line survives a turn; "The outside code
+	 * is paired." on step 4 after a scan; gone once the step is left, back or
+	 * on. Not said for a code found paired already, nor on a step reached by
+	 * "Skip this step".
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun theGuideSaysAPairingMadeFromItOnTheNextStep()
+	{
+		val app = storeAlarms()
+		val store = StayUpStore(app)
+		val inside = madeCode(StayUpSlot.INSIDE, "Bathroom mirror")
+		val outside = madeCode(StayUpSlot.OUTSIDE, "Letterbox")
+		val unpaired = store.config
+
+		viewport = Viewport.STANDARD
+		RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+
+		for (fromSettings in listOf(false, true))
+		{
+			store.config = unpaired
+
+			val how = if (fromSettings) "from Settings" else "the first run"
+			val controller = Robolectric.buildActivity(UfgGuideActivity::class.java,
+				UfgGuideActivity.intent(app, fromSettings = fromSettings)).setup()
+			var guide = controller.get()
+
+			fun count() = guide.findViewById<TextView>(R.id.ufg_guide_count).text.toString()
+			fun line() = guide.findViewById<TextView>(R.id.ufg_guide_paired_now)
+			fun titleGap() = (guide.findViewById<View>(R.id.ufg_guide_title).layoutParams as ViewGroup.MarginLayoutParams)
+				.topMargin / guide.resources.displayMetrics.density
+
+			settle()
+			call(guide, "showStep", 2)
+
+			// Left for the maker; made again meanwhile; the code paired there
+			guide.findViewById<View>(R.id.ufg_guide_key).performClick()
+
+			val make = shadowOf(guide).nextStartedActivityForResult
+
+			assertEquals(UfgMakeCodeActivity::class.java.name, make.intent.component?.className)
+			controller.recreate()
+			guide = controller.get()
+			assertEquals(null, UfgCodes.pair(app, StayUpSlot.INSIDE, StayUpLogic.hash(inside), inside))
+			guide.activityResultRegistry.dispatchResult(make.requestCode, Activity.RESULT_OK, Intent())
+			settle()
+			assertEquals(how, "3 of 4", count())
+			assertEquals(how, View.VISIBLE, line().visibility)
+			assertEquals(how, "The inside code is paired.", line().text.toString())
+			assertEquals(how, 12f, titleGap())
+
+			// A turn keeps it
+			controller.recreate()
+			guide = controller.get()
+			settle()
+			assertEquals(how, "3 of 4", count())
+			assertEquals("$how, turned", "The inside code is paired.", line().text.toString())
+			assertEquals("$how, turned", View.VISIBLE, line().visibility)
+
+			// Left for the scanner, which pairs the outside code
+			guide.findViewById<View>(R.id.ufg_guide_scan).performClick()
+
+			val scan = shadowOf(guide).nextStartedActivityForResult
+
+			guide.activityResultRegistry.dispatchResult(scan.requestCode, Activity.RESULT_OK, Intent()
+				.putExtra(StayUpScanActivity.EXTRA_HASH, StayUpLogic.hash(outside))
+				.putExtra(StayUpScanActivity.EXTRA_TEXT, outside)
+				.putExtra(StayUpScanActivity.EXTRA_MODE, StayUpScanActivity.MODE_PAIR))
+			settle()
+			assertEquals(how, "4 of 4", count())
+			assertEquals(how, "The outside code is paired.", line().text.toString())
+
+			// Gone once the step is left: back, and on again with "Next"
+			guide.onBackPressedDispatcher.onBackPressed()
+			settle()
+			assertEquals(how, "3 of 4", count())
+			assertEquals("$how, back", View.GONE, line().visibility)
+			assertEquals("$how, back", 16f, titleGap())
+			guide.findViewById<View>(R.id.ufg_guide_key).performClick()
+			settle()
+			assertEquals(how, "4 of 4", count())
+			assertEquals("$how, on", View.GONE, line().visibility)
+		}
+
+		// A code found paired already on return says nothing
+		store.config = unpaired
+		assertEquals(null, UfgCodes.pair(app, StayUpSlot.INSIDE, StayUpLogic.hash(inside), inside))
+
+		val again = guide(2)
+
+		again.javaClass.getDeclaredMethod("scan").apply { isAccessible = true }.invoke(again)
+
+		val found = shadowOf(again).nextStartedActivityForResult
+
+		again.activityResultRegistry.dispatchResult(found.requestCode, Activity.RESULT_OK, Intent())
+		settle()
+		assertEquals("3 of 4", again.findViewById<TextView>(R.id.ufg_guide_count).text.toString())
+		assertEquals("paired already", View.GONE, again.findViewById<View>(R.id.ufg_guide_paired_now).visibility)
+
+		// A step reached by "Skip this step" says nothing
+		store.config = unpaired
+
+		val skipped = guide(2)
+
+		skipped.findViewById<View>(R.id.ufg_guide_skip).performClick()
+		settle()
+		assertEquals("3 of 4", skipped.findViewById<TextView>(R.id.ufg_guide_count).text.toString())
+		assertEquals("skipped", View.GONE, skipped.findViewById<View>(R.id.ufg_guide_paired_now).visibility)
 	}
 
 	/**

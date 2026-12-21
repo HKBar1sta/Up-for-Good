@@ -125,6 +125,10 @@
 					</FrameLayout>
 				</LinearLayout>
 
+				<!-- 0.5.0: back from pairing the step before's code, one quiet line at this step's head -->
+				<TextView style="@style/Ufg.T.Lead" android:id="@+id/ufg_guide_paired_now"
+					android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s16"
+					android:textColor="@color/ufg_quiet" android:visibility="gone" />
 				<TextView style="@style/Ufg.T.Title" android:id="@+id/ufg_guide_title"
 					android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s16"
 					android:accessibilityHeading="true" tools:text="An alarm with two codes"

@@ -34,7 +34,8 @@ import kotlinx.coroutines.withContext
  * one screen, the door in the same place on each. The two codes; the inside
  * code; the outside code; a first alarm. Every step can be skipped, and the
  * guide never asks for a permission. Opened once by the main screen on a
- * phone with nothing set up, and again from About.
+ * phone with nothing set up, and again from Settings (0.5.0; About until
+ * then).
  */
 @AndroidEntryPoint
 class UfgGuideActivity
@@ -67,6 +68,21 @@ class UfgGuideActivity
 
 	/** Text at its largest. */
 	private var large = false
+
+	/**
+	 * The slot the guide left its step to pair (for the scanner or the
+	 * maker), and whether it was paired then; null when it has not left
+	 * (0.5.0, plan 4F). Kept across a turn and a restart.
+	 */
+	private var leftToPair: StayUpSlot? = null
+	private var pairedWhenLeft = false
+
+	/**
+	 * The code whose pairing on this visit brought the guide to the step it
+	 * shows: said in one quiet line at the step's head, until the step is
+	 * left (0.5.0, plan 4F). Kept across a turn.
+	 */
+	private var pairedNow: StayUpSlot? = null
 
 	/** Back goes a step back, from the second step on; on the first it leaves. */
 	private val stepBack = object : OnBackPressedCallback(false)
@@ -118,6 +134,9 @@ class UfgGuideActivity
 			minute = savedInstanceState.getInt(STATE_MINUTE, FIRST_MINUTE)
 			minutes = savedInstanceState.getInt(STATE_MINUTES, minutes)
 			isSetting = savedInstanceState.getBoolean(STATE_SETTING)
+			leftToPair = slotNamed(savedInstanceState.getString(STATE_LEFT_TO_PAIR))
+			pairedWhenLeft = savedInstanceState.getBoolean(STATE_PAIRED_WHEN_LEFT)
+			pairedNow = slotNamed(savedInstanceState.getString(STATE_PAIRED_NOW))
 			days = EnumSet.noneOf(Day::class.java).apply {
 				savedInstanceState.getStringArrayList(STATE_DAYS).orEmpty()
 					.mapNotNullTo(this) { name -> Day.entries.firstOrNull { it.name == name } }
@@ -159,6 +178,9 @@ class UfgGuideActivity
 		outState.putInt(STATE_MINUTE, minute)
 		outState.putInt(STATE_MINUTES, minutes)
 		outState.putBoolean(STATE_SETTING, isSetting)
+		outState.putString(STATE_LEFT_TO_PAIR, leftToPair?.name)
+		outState.putBoolean(STATE_PAIRED_WHEN_LEFT, pairedWhenLeft)
+		outState.putString(STATE_PAIRED_NOW, pairedNow?.name)
 		outState.putStringArrayList(STATE_DAYS, ArrayList(days.map { it.name }))
 	}
 
@@ -245,10 +267,21 @@ class UfgGuideActivity
 
 	private fun isPaired(slot: StayUpSlot): Boolean = store.config.hash(slot).isNotEmpty()
 
+	private fun slotNamed(name: String?): StayUpSlot? = StayUpSlot.entries.firstOrNull { it.name == name }
+
+	/** Leaving the step for the scanner or the maker: which code, and whether it was paired then. */
+	private fun leaveToPair(slot: StayUpSlot)
+	{
+		leftToPair = slot
+		pairedWhenLeft = isPaired(slot)
+	}
+
+	/** A step reached by a key ("Next", "Skip this step", back): its paired line, if any, goes. */
 	private fun showStep(n: Int)
 	{
 		step = n.coerceIn(1, STEPS)
 		problem = 0
+		pairedNow = null
 		stepBack.isEnabled = (step > 1)
 		show()
 		findViewById<View>(R.id.ufg_guide_scroll).scrollTo(0, 0)
@@ -268,6 +301,7 @@ class UfgGuideActivity
 			else ->
 			{
 				problem = 0
+				leaveToPair(slot)
 				makeLauncher.launch(UfgMakeCodeActivity.intent(this, slot))
 			}
 		}
@@ -277,6 +311,7 @@ class UfgGuideActivity
 	private fun scan()
 	{
 		problem = 0
+		slot()?.let { leaveToPair(it) }
 		pairLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_PAIR))
 	}
 
@@ -284,17 +319,36 @@ class UfgGuideActivity
 	 * Back from the scanner or the maker: on once the code is really paired,
 	 * as the store says; the step stays after a cancel, a refusal or a sheet
 	 * printed and not yet scanned. An alarm ringing, or a window open, ends
-	 * the guide: the main screen shows them.
+	 * the guide: the main screen shows them. Going on after a pairing made
+	 * here, the next step says so at its head, spoken once as it arrives.
 	 */
 	private fun afterReturn()
 	{
 		val slot = slot() ?: return
+		val paired = isPaired(slot)
 
-		when (UfgMainLogic.guideAfterReturn(paired = isPaired(slot), ringing = StayUp.isRinging,
+		// What was not seen leaving counts as paired before: nothing is said
+		val wasPaired = (leftToPair != slot) || pairedWhenLeft
+
+		leftToPair = null
+
+		when (UfgMainLogic.guideAfterReturn(paired = paired, ringing = StayUp.isRinging,
 			windowOpen = store.window.isOpen))
 		{
 			UfgGuideReturn.ENDS -> end()
-			UfgGuideReturn.GOES_ON -> showStep(step + 1)
+			UfgGuideReturn.GOES_ON ->
+			{
+				showStep(step + 1)
+
+				if (UfgMainLogic.guidePairedLine(UfgGuideReach.PAIRING, pairedWhenLeft = wasPaired,
+						pairedOnReturn = paired))
+				{
+					pairedNow = slot
+					show()
+
+					findViewById<TextView>(R.id.ufg_guide_paired_now).let { it.announceForAccessibility(it.text) }
+				}
+			}
 			UfgGuideReturn.STAYS -> show()
 		}
 	}
@@ -344,7 +398,9 @@ class UfgGuideActivity
 
 	/**
 	 * End on the main screen: the one already under the guide, brought back,
-	 * never a second one on top of it.
+	 * never a second one on top of it. Opened from Settings, which went as it
+	 * opened the guide, the guide ends on the screen that was under Settings
+	 * (0.5.0, plan 11.6): the main screen, or the page whose row opened it.
 	 */
 	private fun end()
 	{
@@ -355,8 +411,13 @@ class UfgGuideActivity
 
 		hasEnded = true
 		store.guideDone = true
-		startActivity(Intent(this, UfgMainActivity::class.java)
-			.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+
+		if (!intent.getBooleanExtra(EXTRA_FROM_SETTINGS, false))
+		{
+			startActivity(Intent(this, UfgMainActivity::class.java)
+				.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+		}
+
 		finish()
 	}
 
@@ -368,6 +429,22 @@ class UfgGuideActivity
 		val door = findViewById<UfgDoorView>(R.id.ufg_door)
 
 		findViewById<TextView>(R.id.ufg_guide_count).text = getString(R.string.ufg_guide_count, step, STEPS)
+
+		// A code paired from the step before: one quiet line at this step's
+		// head, 16 dp under the floor and 12 above the title (firstrun-3-paired)
+		val pairedLine = findViewById<TextView>(R.id.ufg_guide_paired_now)
+		val said = pairedNow
+
+		pairedLine.visibility = if (said != null) View.VISIBLE else View.GONE
+		said?.let {
+			pairedLine.setText(if (it == StayUpSlot.INSIDE) R.string.ufg_guide_inside_paired_now
+				else R.string.ufg_guide_outside_paired_now)
+		}
+		findViewById<View>(R.id.ufg_guide_title).apply {
+			layoutParams = (layoutParams as ViewGroup.MarginLayoutParams).apply {
+				topMargin = resources.getDimensionPixelSize(if (said != null) R.dimen.ufg_s12 else R.dimen.ufg_s16)
+			}
+		}
 
 		// The door: ajar; shut with the inside code beside it; open on the
 		// morning with the outside code in the doorway; shut with the alarm's time
@@ -510,8 +587,15 @@ class UfgGuideActivity
 		private const val STATE_MINUTES = "minutes"
 		private const val STATE_DAYS = "days"
 		private const val STATE_SETTING = "setting"
+		private const val STATE_LEFT_TO_PAIR = "left_to_pair"
+		private const val STATE_PAIRED_WHEN_LEFT = "paired_when_left"
+		private const val STATE_PAIRED_NOW = "paired_now"
 
-		fun intent(context: Context): Intent = Intent(context, UfgGuideActivity::class.java)
+		/** Opened from Settings: it ends on the screen under Settings, not on the main screen. */
+		private const val EXTRA_FROM_SETTINGS = "from_settings"
+
+		fun intent(context: Context, fromSettings: Boolean = false): Intent =
+			Intent(context, UfgGuideActivity::class.java).putExtra(EXTRA_FROM_SETTINGS, fromSettings)
 	}
 
 }

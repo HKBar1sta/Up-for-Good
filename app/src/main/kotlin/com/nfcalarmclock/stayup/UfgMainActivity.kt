@@ -1181,6 +1181,13 @@ class UfgMainActivity
 
 		typedPanel.visibility = if (typed) View.VISIBLE else View.GONE
 		typedPanel.background = UfgRaisedDrawable(this)
+
+		// At 200% the panel is a little tighter round its sentence and key, as drawn (main-notices-200)
+		if (large)
+		{
+			typedPanel.setPadding(typedPanel.paddingLeft, resources.getDimensionPixelSize(R.dimen.ufg_s12),
+				typedPanel.paddingRight, resources.getDimensionPixelSize(R.dimen.ufg_s8))
+		}
 	}
 
 	/** What a notice says. */

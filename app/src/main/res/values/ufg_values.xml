@@ -442,6 +442,11 @@
 	<string name="ufg_look_light">Light</string>
 	<string name="ufg_look_dark">Dark</string>
 	<string name="ufg_look_note">“Follow the phone” goes dark when the phone does.</string>
+	<!-- 0.5.0, run 2b: Settings' pane "The morning" (plan 9.7). Its labels and lines are the
+	     typing wait's (ufg_code_wait_*) and the list's (ufg_habits_stays*), moved here -->
+	<string name="ufg_morning">The morning</string>
+	<string name="ufg_settings_wait_locked">While an alarm rings or its window is open, the typing wait cannot be changed.</string>
+	<string name="ufg_settings_wait_no_inside">No inside code is paired, so a typed sentence stops the alarm at once. This wait counts once one is paired.</string>
 	<string name="ufg_about">About</string>
 		<string name="ufg_notice_notifications">Notifications are off, so an alarm cannot show.</string>
 	<string name="ufg_notice_channel">One kind of notification is off, so an alarm or its window may not show.</string>
@@ -568,15 +573,17 @@
 		<item quantity="one">If the code cannot be scanned, words can be typed in its place once the alarm has rung for %1$d&#160;minute.</item>
 		<item quantity="other">If the code cannot be scanned, words can be typed in its place once the alarm has rung for %1$d&#160;minutes.</item>
 	</plurals>
-	<string name="ufg_code_wait_label">If this code cannot be scanned</string>
-	<string name="ufg_code_wait_does">A few words can be typed in its place, once the alarm has rung for this long, so scanning stays the quicker way.</string>
+	<string name="ufg_code_wait_label">Typing wait</string>
+	<string name="ufg_code_wait_does">Once the alarm has rung this long, a few words can be typed in place of the inside code, so scanning stays the quicker way.</string>
+	<!-- 0.5.0: where the typing wait stood on the inside code's page, a row that opens Settings -->
+	<string name="ufg_code_wait_in_settings">The typing wait is set in Settings.</string>
 	<string name="ufg_code_wait_after">Typing after</string>
 	<string name="ufg_code_had_note">Only a fingerprint of it is kept on this phone, so there is no picture of it here.</string>
 	<string name="ufg_code_unpaired_note">Print one made here, or use a code already in place, such as a barcode.</string>
 	<string name="ufg_code_wait_less">One minute less</string>
 	<string name="ufg_code_wait_more">One minute more</string>
 	<string name="ufg_outcome_typed">Stopped by typing</string>
-	<string name="ufg_notice_typed">The alarm was stopped by typing several mornings.</string>
+	<string name="ufg_notice_typed">The alarm was stopped by typing on several mornings. The inside code can be paired again.</string>
 	<string name="ufg_ring_stop_lead">No inside code is paired, so the alarm stops when this sentence is typed:</string>
 	<string name="ufg_ring_stop_lead_no_outside">The outside code is not paired yet, so the alarm stops when this sentence is typed:</string>
 	<string name="ufg_ring_note_no_inside">With no inside code, a sentence is typed to stop the alarm.</string>
@@ -659,6 +666,9 @@
 	<string name="ufg_guide_outside_does">Scanning it closes the stay-&#8288;up window. It stays outside the home, such as on the letterbox or the front gate.</string>
 	<string name="ufg_guide_outside_window">The window is 20&#160;minutes by default; each alarm can have its own, from 5 to 120.</string>
 	<string name="ufg_guide_outside_paired">An outside code is paired already.</string>
+	<!-- 0.5.0: at the head of the step the guide goes on to, after a pairing made from it -->
+	<string name="ufg_guide_inside_paired_now">The inside code is paired.</string>
+	<string name="ufg_guide_outside_paired_now">The outside code is paired.</string>
 	<string name="ufg_guide_alarm_title">A first alarm</string>
 	<string name="ufg_guide_alarm_typed">A typed sentence stops it until an inside code is paired. No snooze.</string>
 	<string name="ufg_guide_set">Set this alarm</string>
@@ -730,7 +740,9 @@
 	<string name="ufg_habit_too_long">A name can be 40&#160;characters at most.</string>
 	<string name="ufg_habit_same">Another habit already has that name.</string>
 	<string name="ufg_habit_gone">This habit has been removed.</string>
-	<string name="ufg_habits_stays">The list stays for</string>
+	<string name="ufg_habits_stays">This morning’s list stays</string>
+	<!-- 0.5.0: where how long the list stays stood on the habits page, a row that opens Settings -->
+	<string name="ufg_habits_stays_in_settings">How long the list stays is set in Settings.</string>
 	<string name="ufg_habits_stays_does">Counted from the outside code. Then it goes quietly, with no reminder.</string>
 	<string name="ufg_habits_less">Half an hour less</string>
 	<string name="ufg_habits_more">Half an hour more</string>

@@ -171,6 +171,33 @@ enum class UfgGuideReturn
 
 }
 
+/** How the first-run guide came to the step it shows (0.5.0, plan 4F). */
+enum class UfgGuideReach
+{
+
+	/** By a key: "Next", "Skip this step", or back. */
+	KEY,
+
+	/** By itself, back from pairing the code of the step before. */
+	PAIRING
+
+}
+
+/** The typing wait on Settings (0.5.0, plan 4A and 10.9). */
+enum class UfgTypingWait
+{
+
+	/** It can be changed. */
+	OPEN,
+
+	/** An alarm rings or a window is open: it is the one in use, so it cannot be changed. */
+	LOCKED,
+
+	/** No inside code is paired: a typed sentence stops the alarm at once, so it means nothing yet. */
+	NO_INSIDE
+
+}
+
 /** What stops the first alarm made in the guide, as its fourth step says. */
 enum class UfgGuideStop
 {
@@ -453,6 +480,34 @@ object UfgMainLogic
 			ringing || windowOpen -> UfgGuideReturn.ENDS
 			paired -> UfgGuideReturn.GOES_ON
 			else -> UfgGuideReturn.STAYS
+		}
+	}
+
+	/**
+	 * Whether the step the guide shows opens with "The … code is paired."
+	 * (0.5.0, plan 4F and 10.7): only after the guide went on by itself from
+	 * a pairing made on that visit, the code's hash absent when the step was
+	 * left for the scanner or the maker and present on return. A code found
+	 * paired already, or a step reached by a key, says nothing.
+	 */
+	fun guidePairedLine(reach: UfgGuideReach, pairedWhenLeft: Boolean, pairedOnReturn: Boolean): Boolean
+	{
+		return (reach == UfgGuideReach.PAIRING) && !pairedWhenLeft && pairedOnReturn
+	}
+
+	/**
+	 * The typing wait on Settings, as drawn and at the moment of writing
+	 * (0.5.0, plan 10.7): locked while an alarm rings or a window is open,
+	 * whether or not an inside code is paired (one line then, the lock's,
+	 * plan 10.9); otherwise unavailable with no inside code paired.
+	 */
+	fun typingWait(insidePaired: Boolean, ringing: Boolean, windowOpen: Boolean): UfgTypingWait
+	{
+		return when
+		{
+			ringing || windowOpen -> UfgTypingWait.LOCKED
+			!insidePaired -> UfgTypingWait.NO_INSIDE
+			else -> UfgTypingWait.OPEN
 		}
 	}
 

@@ -37,18 +37,7 @@
 			<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent" android:layout_height="wrap_content"
 				android:layout_marginTop="@dimen/ufg_s16" android:text="@string/ufg_about_what" />
 
-			<!-- 0.4.0: the first-run guide again, a row with the row mark as the licences' are; refused
-			     with a line while an alarm rings or a window is open -->
-			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_about_guide" android:layout_width="match_parent"
-				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s8"
-				android:minHeight="@dimen/ufg_tap" android:gravity="center_vertical"
-				android:clickable="true" android:focusable="true"
-				android:drawablePadding="@dimen/ufg_s16" android:text="@string/ufg_about_guide" />
-			<TextView style="@style/Ufg.T.InFront" android:id="@+id/ufg_about_guide_locked"
-				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s8"
-				android:text="@string/ufg_about_guide_locked" android:visibility="gone"
-				android:accessibilityLiveRegion="polite" />
-
+			<!-- 0.5.0: "Show the guide again" moved to Settings -->
 			<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent" android:layout_height="wrap_content"
 				android:layout_marginTop="@dimen/ufg_s16" android:text="@string/ufg_about_licence" />
 			<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent" android:layout_height="wrap_content"
