@@ -115,8 +115,7 @@
 			<LinearLayout android:id="@+id/ufg_code_backup_row" android:layout_width="match_parent"
 				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s16"
 				android:minHeight="@dimen/ufg_row" android:orientation="horizontal" android:gravity="center_vertical"
-				android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
-				android:visibility="gone">
+				android:clickable="true" android:focusable="true" android:visibility="gone">
 				<com.nfcalarmclock.stayup.UfgPlaceView android:id="@+id/ufg_code_backup_place"
 					android:layout_width="22dp" android:layout_height="22dp" android:layout_marginEnd="@dimen/ufg_s12" />
 				<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
@@ -157,6 +156,7 @@
 				<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_code_remove"
 					android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
 					android:paddingStart="0dp" android:gravity="center_vertical|start"
+					android:background="@drawable/ufg_remove_key"
 					android:text="@string/ufg_code_remove" />
 				<TextView style="@style/Ufg.T.MainKey" android:id="@+id/ufg_code_test"
 					android:layout_width="wrap_content" android:layout_height="wrap_content"

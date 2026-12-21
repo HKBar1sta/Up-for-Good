@@ -1,28 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Up for Good 0.4.0: one code on the main screen: its place mark, its name and where
-     it is, and the row mark, or "Pair" while it is not paired. GPL-3.0-or-later. -->
+     it is, and the row mark, or "Pair" while it is not paired. 0.5.0: the press shade set in
+     code (ufgPressRow), no ripple; where it is turns ink with the row. GPL-3.0-or-later. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
 	android:layout_width="match_parent"
 	android:layout_height="wrap_content"
 	android:minHeight="@dimen/ufg_row"
 	android:orientation="horizontal"
 	android:gravity="center_vertical"
-	android:background="?attr/selectableItemBackground"
 	android:clickable="true"
 	android:focusable="true">
 	<com.nfcalarmclock.stayup.UfgPlaceView android:id="@+id/ufg_place"
 		android:layout_width="@dimen/ufg_knob" android:layout_height="@dimen/ufg_knob" />
 	<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-		android:layout_marginStart="@dimen/ufg_s16" android:orientation="vertical">
+		android:layout_marginStart="@dimen/ufg_s16" android:orientation="vertical" android:duplicateParentState="true">
 		<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_knob_name" />
-		<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_knob_where" />
+		<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_knob_where"
+			android:textColor="@color/ufg_quiet_pressable" android:duplicateParentState="true" />
 	</LinearLayout>
 	<ImageView android:id="@+id/ufg_code_mark" android:layout_width="wrap_content"
 		android:layout_height="wrap_content" android:layout_marginStart="@dimen/ufg_s16"
 		android:layout_marginEnd="@dimen/ufg_s4" android:importantForAccessibility="no" />
 	<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_code_pair"
 		android:layout_width="wrap_content" android:layout_height="wrap_content"
-		android:layout_marginStart="@dimen/ufg_s16" android:text="@string/ufg_pair"
+		android:layout_marginStart="@dimen/ufg_s16" android:background="@drawable/ufg_pill_still"
+		android:text="@string/ufg_pair"
 		android:clickable="false" android:focusable="false" android:importantForAccessibility="no"
 		android:visibility="gone" />
 </LinearLayout>

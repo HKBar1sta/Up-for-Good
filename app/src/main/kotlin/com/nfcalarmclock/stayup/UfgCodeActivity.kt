@@ -11,6 +11,7 @@ import android.print.PrintAttributes
 import android.print.PrintManager
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
@@ -160,8 +161,9 @@ class UfgCodeActivity
 
 		findViewById<View>(R.id.ufg_code_wait_less).setOnClickListener { changeWait(-1) }
 		findViewById<View>(R.id.ufg_code_wait_more).setOnClickListener { changeWait(1) }
-		findViewById<View>(R.id.ufg_code_backup_row).setOnClickListener {
-			startActivity(intent(this, StayUpSlot.BACKUP))
+		findViewById<View>(R.id.ufg_code_backup_row).apply {
+			ufgPressRow(this)
+			setOnClickListener { startActivity(intent(this@UfgCodeActivity, StayUpSlot.BACKUP)) }
 		}
 		findViewById<ImageView>(R.id.ufg_code_backup_mark).setImageDrawable(
 			UfgMarkDrawable(this, ufgColor(this, R.color.ufg_ctl)))
@@ -412,10 +414,19 @@ class UfgCodeActivity
 		val canRemove = slot != StayUpSlot.OUTSIDE
 		val test = findViewById<TextView>(R.id.ufg_code_test)
 
+		// While locked "Remove this code" is drawn dashed round its words
+		// (ufg_remove_key), centred, 16 dp from "Test it": 152 dp at 360 dp
+		// (0.5.0; DESIGN.md, "A locked page")
+		val sixteen = resources.getDimensionPixelSize(R.dimen.ufg_s16)
+
 		findViewById<TextView>(R.id.ufg_code_remove).apply {
 			visibility = if (canRemove) View.VISIBLE else View.GONE
 			isEnabled = !locked
 			typeface = ResourcesCompat.getFont(context, if (locked) R.font.ufg_sans else R.font.ufg_sans_medium)
+			gravity = if (locked) Gravity.CENTER else (Gravity.START or Gravity.CENTER_VERTICAL)
+			setPaddingRelative(if (locked) sixteen else 0, paddingTop,
+				if (locked) sixteen else resources.getDimensionPixelSize(R.dimen.ufg_s12), paddingBottom)
+			(layoutParams as LinearLayout.LayoutParams).marginEnd = if (locked) sixteen else 0
 		}
 		test.layoutParams = (test.layoutParams as LinearLayout.LayoutParams).apply {
 			width = if (canRemove) LinearLayout.LayoutParams.WRAP_CONTENT else 0

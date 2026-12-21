@@ -11,6 +11,8 @@
 	<item name="ufg_tag_days" type="id" />
 	<!-- The ringing screen turned (A2): a line cut to its wall keeps its whole text here -->
 	<item name="ufg_tag_full_text" type="id" />
+	<!-- 0.5.0: a view that draws the press shades of the rows under it (UfgPressHost) -->
+	<item name="ufg_tag_press_host" type="id" />
 	<!-- Outside: the view whose top is the ground line -->
 	<item name="ufg_ground" type="id" />
 </resources>

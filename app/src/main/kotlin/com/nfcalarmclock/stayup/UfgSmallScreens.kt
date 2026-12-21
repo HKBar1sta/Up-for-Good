@@ -221,6 +221,7 @@ class UfgAboutActivity
 		// so this page goes as it opens. Shown unavailable beforehand
 		// (showGuideRow); still checked at the press
 		findViewById<TextView>(R.id.ufg_about_guide).apply {
+			ufgPressRow(this)
 			setOnClickListener {
 				if (StayUp.isRinging || StayUpStore(context).window.isOpen)
 				{
@@ -241,6 +242,7 @@ class UfgAboutActivity
 			R.id.ufg_about_ofl_sans to "jost-OFL.txt"))
 		{
 			findViewById<TextView>(id).apply {
+				ufgPressRow(this)
 				setOnClickListener { showLicence(file) }
 				setCompoundDrawablesRelativeWithIntrinsicBounds(null, null,
 					UfgMarkDrawable(context, ufgColor(context, R.color.ufg_ctl)), null)

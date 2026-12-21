@@ -36,6 +36,7 @@ import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Checkable
@@ -82,6 +83,32 @@ fun ufgFade(color: Int, share: Float): Int
 {
 	val alpha = (Color.alpha(color) * share).roundToInt().coerceIn(0, 255)
 	return (color and 0x00FFFFFF) or (alpha shl 24)
+}
+
+/**
+ * A gradient's value at [at], as a LinearGradient lays its stops out: the
+ * first value before the first stop, the last after the last, and in a
+ * straight line between two.
+ */
+fun ufgAlong(at: Float, values: FloatArray, stops: FloatArray): Float
+{
+	if (at <= stops.first())
+	{
+		return values.first()
+	}
+
+	for (i in 1 until stops.size)
+	{
+		if (at <= stops[i])
+		{
+			val span = stops[i] - stops[i - 1]
+			val share = if (span > 0f) (at - stops[i - 1]) / span else 1f
+
+			return values[i - 1] + (values[i] - values[i - 1]) * share
+		}
+	}
+
+	return values.last()
 }
 
 /** The phone is set to dark. */
@@ -451,11 +478,39 @@ class UfgColumnLayout @JvmOverloads constructor(
 
 	private val most = resources.getDimensionPixelSize(R.dimen.ufg_column_max)
 
+	/** The press shades of the rows in the column, drawn across its width (0.5.0). */
+	private val press = UfgPressHost(this, samplesShaft = true)
+
 	init
 	{
 		// A panel or a door may reach past the column's margin into its
 		// padding, as drawn (the notices, the ringing door at 200%)
 		clipToPadding = false
+		setTag(R.id.ufg_tag_press_host, press)
+	}
+
+	override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int)
+	{
+		super.onLayout(changed, l, t, r, b)
+		press.layOut()
+	}
+
+	override fun dispatchDraw(canvas: Canvas)
+	{
+		press.draw(canvas)
+		super.dispatchDraw(canvas)
+	}
+
+	override fun onAttachedToWindow()
+	{
+		super.onAttachedToWindow()
+		press.attached()
+	}
+
+	override fun onDetachedFromWindow()
+	{
+		press.detached()
+		super.onDetachedFromWindow()
 	}
 
 	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
@@ -563,6 +618,16 @@ class UfgRoomDrawable(context: Context) : Drawable()
 	private var hasDoor = false
 	private var opening = 0f
 
+	/** The door's place as last prepared, for [shaftAt]; null in a room with no door in view. */
+	private var geometry: Geometry? = null
+
+	/**
+	 * Counts the room's preparations: whatever samples its light ([shaftAt])
+	 * asks again when this has moved on (0.5.0, the press shade).
+	 */
+	var lightVersion = 0
+		private set
+
 	/**
 	 * Make the shaders and the soft layer for this size and this door. Called
 	 * by the room's view when it is laid out, never while drawing; nothing is
@@ -584,11 +649,13 @@ class UfgRoomDrawable(context: Context) : Drawable()
 		}
 
 		key = newKey
+		lightVersion++
 		kind = UfgRoomKind.DOOR
 		this.width = width
 		this.height = height
 		this.opening = opening
 		hasDoor = (door != null)
+		geometry = null
 
 		if (door == null)
 		{
@@ -607,6 +674,7 @@ class UfgRoomDrawable(context: Context) : Drawable()
 		val end = if (floorEnd > floorY) floorEnd.toFloat() else height.toFloat()
 		val geometry = Geometry(door, end)
 
+		this.geometry = geometry
 		makeWall(geometry)
 		makeFloor(geometry)
 		makeCrisp(geometry)
@@ -630,10 +698,12 @@ class UfgRoomDrawable(context: Context) : Drawable()
 		}
 
 		key = newKey
+		lightVersion++
 		kind = UfgRoomKind.SIDE
 		this.width = width
 		this.height = height
 		hasDoor = false
+		geometry = null
 		floorY = height.toFloat()
 		soft?.recycle()
 		soft = null
@@ -686,10 +756,12 @@ class UfgRoomDrawable(context: Context) : Drawable()
 		}
 
 		key = newKey
+		lightVersion++
 		kind = UfgRoomKind.OUTSIDE
 		this.width = width
 		this.height = height
 		hasDoor = false
+		geometry = null
 		groundY = ground
 		soft?.recycle()
 		soft = null
@@ -1040,31 +1112,69 @@ class UfgRoomDrawable(context: Context) : Drawable()
 	{
 		val path = Path()
 		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-		val blur = px(if (night) 10f else 14f) * BLUR_PER_CSS_BLUR * s
-		val strength = when
-		{
-			!night -> 1f
-			g.isOpen -> 0.64f
-			g.isAjar -> 0.84f
-			else -> 0.74f
-		}
-		val (colors, stops) = when
-		{
-			night -> intArrayOf(day, ufgFade(day, 0.8f), ufgFade(day, 0.58f), ufgFade(day, 0.32f),
-				ufgFade(day, 0.11f), ufgFade(day, 0f)) to floatArrayOf(0f, 0.06f, 0.2f, 0.45f, 0.75f, 1f)
-			g.isOpen -> intArrayOf(day, ufgFade(day, 0.7f), ufgFade(day, 0.26f), ufgFade(day, 0f)) to
-				floatArrayOf(0f, 0.3f, 0.72f, 1f)
-			g.isAjar -> intArrayOf(ufgFade(day, 0.86f), ufgFade(day, 0.62f), ufgFade(day, 0.26f), ufgFade(day, 0f)) to
-				floatArrayOf(0f, 0.3f, 0.7f, 1f)
-			else -> intArrayOf(ufgFade(day, 0.7f), ufgFade(day, 0.46f), ufgFade(day, 0.16f), ufgFade(day, 0f)) to
-				floatArrayOf(0f, 0.3f, 0.7f, 1f)
-		}
+		val blur = shaftBlur() * s
+		val (alphas, stops) = shaftFall(g)
+		val colors = IntArray(alphas.size) { ufgFade(day, alphas[it]) }
 
 		shaftPath(path, g, s)
 		paint.shader = LinearGradient(0f, g.fy * s, 0f, (g.fy + g.shaftLength) * s, colors, stops, Shader.TileMode.CLAMP)
-		paint.alpha = (255 * strength).roundToInt()
+		paint.alpha = (255 * shaftStrength(g)).roundToInt()
 		paint.maskFilter = BlurMaskFilter(blur.coerceAtLeast(0.5f), BlurMaskFilter.Blur.NORMAL)
 		canvas.drawPath(path, paint)
+	}
+
+	/** The soft width of the shaft's edges, in the room's pixels: drawn by [drawShaft], read by [shaftAt]. */
+	private fun shaftBlur(): Float = px(if (night) 10f else 14f) * BLUR_PER_CSS_BLUR
+
+	/** The whole shaft's strength in this state, as a share of full: drawn by [drawShaft], read by [shaftAt]. */
+	private fun shaftStrength(g: Geometry): Float = when
+	{
+		!night -> 1f
+		g.isOpen -> 0.64f
+		g.isAjar -> 0.84f
+		else -> 0.74f
+	}
+
+	/**
+	 * The shaft's fall-off from the strip toward us: the daylight's alpha at
+	 * each stop, and where the stops stand along its length (0 at the floor
+	 * line, 1 at its end). Drawn by [drawShaft], read by [shaftAt].
+	 */
+	private fun shaftFall(g: Geometry): Pair<FloatArray, FloatArray> = when
+	{
+		night -> floatArrayOf(1f, 0.8f, 0.58f, 0.32f, 0.11f, 0f) to floatArrayOf(0f, 0.06f, 0.2f, 0.45f, 0.75f, 1f)
+		g.isOpen -> floatArrayOf(1f, 0.7f, 0.26f, 0f) to floatArrayOf(0f, 0.3f, 0.72f, 1f)
+		g.isAjar -> floatArrayOf(0.86f, 0.62f, 0.26f, 0f) to floatArrayOf(0f, 0.3f, 0.7f, 1f)
+		else -> floatArrayOf(0.7f, 0.46f, 0.16f, 0f) to floatArrayOf(0f, 0.3f, 0.7f, 1f)
+	}
+
+	/**
+	 * How strong the shaft's daylight is at a point of the room, in the
+	 * room's own pixels: 0 to 1 of a shaft at full alpha (0.5.0, the press
+	 * shade in dark). It is the drawing's own shaft: the same door, state,
+	 * floor end, edges at that height, fall-off and strength, softened across
+	 * each edge over the same width as its blur. It is 0 above the floor
+	 * line, past the shaft's end, off its edges, and in a room with no door.
+	 * Read on layout, on scroll and when the door's state changes; never while
+	 * drawing.
+	 */
+	fun shaftAt(x: Float, y: Float): Float
+	{
+		val g = geometry ?: return 0f
+		val along = (y - g.fy) / g.shaftLength
+
+		if ((kind != UfgRoomKind.DOOR) || (along < 0f) || (along > 1f))
+		{
+			return 0f
+		}
+
+		val spread = dp(R.dimen.ufg_shaft_spread) * along
+		val inside = min(x - (g.dx - spread), (g.dx + g.dw + spread) - x)
+		val soft = shaftBlur()
+		val edge = ((inside + soft) / (2 * soft)).coerceIn(0f, 1f)
+		val (alphas, stops) = shaftFall(g)
+
+		return shaftStrength(g) * edge * ufgAlong(along, alphas, stops)
 	}
 
 	/**
@@ -1241,6 +1351,27 @@ class UfgRoomLayout @JvmOverloads constructor(
 		background = room
 	}
 
+	/**
+	 * What samples this room's light (a press shade's host, 0.5.0), told when
+	 * the light changes: the door's state, its place, or the floor's end. The
+	 * columns in the room are laid out before the room is prepared, so they
+	 * cannot read the new light from their own layout.
+	 */
+	private val lightWatchers = mutableListOf<() -> Unit>()
+
+	/** The room's light as last told to [lightWatchers]. */
+	private var lightTold = -1
+
+	fun watchLight(watcher: () -> Unit)
+	{
+		lightWatchers.add(watcher)
+	}
+
+	fun unwatchLight(watcher: () -> Unit)
+	{
+		lightWatchers.remove(watcher)
+	}
+
 	override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int)
 	{
 		super.onLayout(changed, left, top, right, bottom)
@@ -1254,6 +1385,17 @@ class UfgRoomLayout @JvmOverloads constructor(
 	}
 
 	private fun prepareRoom()
+	{
+		prepareLight()
+
+		if (room.lightVersion != lightTold)
+		{
+			lightTold = room.lightVersion
+			lightWatchers.toList().forEach { it() }
+		}
+	}
+
+	private fun prepareLight()
 	{
 		when (kind)
 		{
@@ -1516,6 +1658,13 @@ class UfgDoorView @JvmOverloads constructor(
 	val isAjar: Boolean
 		get() = !isOpen && (opening >= 1f)
 
+	/**
+	 * The press shades of what is tapped on the door (0.5.0): the time on an
+	 * alarm's leaf, the rows in the open doorway. On the door's own face,
+	 * flat, short of its crack.
+	 */
+	private val press = UfgPressHost(this, samplesShaft = false) { if (isOpen) 0 else crackWidth }
+
 	init
 	{
 		setWillNotDraw(false)
@@ -1527,6 +1676,19 @@ class UfgDoorView @JvmOverloads constructor(
 
 		// The drawing is decoration: what the door says is in its words
 		importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+		setTag(R.id.ufg_tag_press_host, press)
+	}
+
+	override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int)
+	{
+		super.onLayout(changed, left, top, right, bottom)
+		press.layOut()
+	}
+
+	override fun dispatchDraw(canvas: Canvas)
+	{
+		press.draw(canvas)
+		super.dispatchDraw(canvas)
 	}
 
 	override fun onFinishInflate()
@@ -2486,6 +2648,71 @@ fun ufgInkMargin(view: TextView): Int
 	return text.getSpans(0, text.length, LeadingMarginSpan.Standard::class.java).sumOf { it.getLeadingMargin(true) }
 }
 
+/**
+ * An alarm row's line under its days on the main screen (0.5.0, plan 4E):
+ * the label and how long to stay up on one line where they fit, otherwise
+ * the label with its comma on a line of its own and "stay up …" on the next,
+ * the label cut at its line's end where it is wider
+ * ([UfgMainLogic.alarmLabelLines]). Never set smaller. The lines are decided
+ * when it is measured, for the width it is given.
+ */
+class UfgAlarmLabelView @JvmOverloads constructor(
+	context: Context,
+	attrs: AttributeSet? = null
+) : androidx.appcompat.widget.AppCompatTextView(context, attrs)
+{
+
+	private val ellipsis = context.getString(R.string.ufg_cut_ellipsis)
+
+	/** The label and its parts, or null for a line shown as it is ("Off"). */
+	private var parts: Parts? = null
+
+	private class Parts(val whole: String, val label: String, val head: String, val tail: String)
+
+	/** A line shown as it is. */
+	fun showPlain(line: String)
+	{
+		parts = null
+		text = line
+	}
+
+	/**
+	 * The label's line, decided by the width.
+	 *
+	 * @param whole The label and how long to stay up, on one line.
+	 * @param head The label with its comma.
+	 * @param tail How long to stay up, after the comma.
+	 */
+	fun showLabel(whole: String, label: String, head: String, tail: String)
+	{
+		parts = Parts(whole, label, head, tail)
+		text = whole
+		requestLayout()
+	}
+
+	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
+	{
+		val parts = parts
+
+		if ((parts != null) && (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED))
+		{
+			val room = (MeasureSpec.getSize(widthMeasureSpec) - totalPaddingLeft - totalPaddingRight).toFloat()
+			val lines = UfgMainLogic.alarmLabelLines(parts.whole, parts.label, parts.head, parts.tail, room, ellipsis) {
+				paint.measureText(it)
+			}
+			val shown = lines.joinToString("\n")
+
+			if (text.toString() != shown)
+			{
+				text = shown
+			}
+		}
+
+		super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+	}
+
+}
+
 /* ------------------------------------------------------------------------ */
 /* Things touched                                                            */
 /* ------------------------------------------------------------------------ */
@@ -2825,6 +3052,382 @@ class UfgMarkDrawable(
 
 }
 
+/* ------------------------------------------------------------------------ */
+/* The press shade (0.5.0)                                                   */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * A row's press shade (DESIGN.md, section 4, "A row pressed"; plan 4E, 9.5,
+ * 10.6, 11.6), set as the row's background. It is the one owner of whether
+ * the shade shows, from the row's own state: enabled, and pressed or
+ * focused. It draws nothing on the row: the row stands inside the 24 dp
+ * margin, and the shade reaches 8 dp from the screen's edge, so the nearest
+ * [UfgPressHost] among the row's parents, a full-width view inside the
+ * scroll, draws it behind the row's words.
+ *
+ * @param switchArea A part of the row with a tap of its own (an alarm's switch): the shade never covers it.
+ */
+class UfgPressDrawable(val switchArea: View? = null) : Drawable()
+{
+
+	/** Enabled, and pressed or focused. */
+	var isLit = false
+		private set
+
+	override fun isStateful(): Boolean = true
+
+	override fun onStateChange(state: IntArray): Boolean
+	{
+		val lit = (android.R.attr.state_enabled in state) &&
+			((android.R.attr.state_pressed in state) || (android.R.attr.state_focused in state))
+
+		if (lit != isLit)
+		{
+			isLit = lit
+			(callback as? View)?.let { ufgPressHostOf(it)?.invalidate() }
+		}
+
+		// Nothing this drawable draws on the row itself changes
+		return false
+	}
+
+	override fun draw(canvas: Canvas)
+	{
+		// Drawn by its host ([UfgPressHost]), beyond the row's own bounds
+	}
+
+	override fun setAlpha(alpha: Int) {}
+
+	override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+	@Deprecated("Deprecated in Java")
+	override fun getOpacity(): Int = PixelFormat.TRANSPARENT
+
+}
+
+/**
+ * A row that opens a page (or ticks, or turns on) takes the press shade in
+ * place of the platform's ripple, which is radial light from the wrong
+ * source (DESIGN.md, section 4).
+ *
+ * @param switchArea A part of the row with a tap of its own: the shade ends where it starts.
+ */
+fun ufgPressRow(row: View, switchArea: View? = null)
+{
+	row.background = UfgPressDrawable(switchArea)
+
+	// The host finds its rows when it is laid out
+	row.requestLayout()
+}
+
+/** The press host that draws a row's shade: the nearest among its parents, or null. */
+fun ufgPressHostOf(row: View): UfgPressHost?
+{
+	var at = row.parent
+
+	while (at is View)
+	{
+		(at.getTag(R.id.ufg_tag_press_host) as? UfgPressHost)?.let { return it }
+		at = at.parent
+	}
+
+	return null
+}
+
+/**
+ * Draws the press shades of the rows under a full-width view (a column, a
+ * pane, a door's leaf or doorway, the notices' panel) behind the rows' words
+ * (0.5.0). The view calls [layOut] once laid out, [draw] before drawing its
+ * children, and [attached] and [detached] with its own.
+ *
+ * Each shade is placed in the host's own coordinates when the host is laid
+ * out: from 16 dp before the row to 16 dp after it (8 dp from the screen's
+ * edge for a row on the 24 dp margin), kept inside the host; the row's
+ * height less 8 dp; fully rounded. On an alarm's row it ends where the
+ * switch's area starts. Where the switch stands on the row's first line only
+ * (at 200%), the shade runs the row's full width below the switch's area.
+ *
+ * Its tone: the key tone at 12% in light, and the quiet tone at 12% in dark,
+ * flat. In dark, where the host stands in a room with a door, has no ground
+ * of its own and [samplesShaft], the shade follows the shaft under it:
+ * sampled across the row's width at the row's height ([UfgRoomDrawable.shaftAt]),
+ * it dims toward the wall's middle tone at 30% where the shaft is strong.
+ * The tone is asked again on layout, on scroll and when the room's light
+ * changes (its door's state, place or floor end); never while drawing. The
+ * paths and shaders are made then too.
+ *
+ * @param rightInset What of the host's right edge is not its face (a door's crack), in px.
+ */
+class UfgPressHost(
+	private val host: ViewGroup,
+	private val samplesShaft: Boolean,
+	private val rightInset: () -> Int = { 0 })
+{
+
+	private class Shade(val drawable: UfgPressDrawable, val row: View)
+	{
+		val path = Path()
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+		/** The shade's box in the host, where it is sampled. */
+		val box = RectF()
+	}
+
+	private val density = host.resources.displayMetrics.density
+	private val night = ufgIsNight(host.context)
+	private val flat = ufgColor(host.context, R.color.ufg_press)
+	private val onShaft = ufgFade(ufgColor(host.context, R.color.ufg_wall), ON_SHAFT_ALPHA)
+	private val place = Rect()
+	private val inRoom = Rect()
+
+	/** An array, so that drawing them allocates nothing. */
+	private var shades: Array<Shade> = emptyArray()
+
+	/** The room watched for its light, while attached. */
+	private var room: UfgRoomLayout? = null
+
+	/** What the tones were last sampled for. */
+	private var toned = ""
+
+	private val lightChanged: () -> Unit = { retone() }
+	private val scrolled = ViewTreeObserver.OnScrollChangedListener { retone() }
+
+	fun attached()
+	{
+		if (!night || !samplesShaft)
+		{
+			return
+		}
+
+		host.viewTreeObserver.addOnScrollChangedListener(scrolled)
+		room = roomOf(host)?.also { it.watchLight(lightChanged) }
+	}
+
+	fun detached()
+	{
+		if (!night || !samplesShaft)
+		{
+			return
+		}
+
+		host.viewTreeObserver.removeOnScrollChangedListener(scrolled)
+		room?.unwatchLight(lightChanged)
+		room = null
+	}
+
+	/** Find the rows whose shade this host draws, and place each shade: after the host is laid out. */
+	fun layOut()
+	{
+		val found = mutableListOf<Shade>()
+
+		collect(host, found)
+		found.forEach { place(it) }
+		shades = found.toTypedArray()
+		toned = ""
+		retone()
+	}
+
+	/** The lit shades, behind the host's children. Allocates nothing. */
+	fun draw(canvas: Canvas)
+	{
+		for (shade in shades)
+		{
+			if (shade.drawable.isLit && !shade.path.isEmpty)
+			{
+				canvas.drawPath(shade.path, shade.paint)
+			}
+		}
+	}
+
+	fun invalidate()
+	{
+		host.invalidate()
+	}
+
+	/** Every row with a press shade under [group], down to the first host inside it, which draws its own. */
+	private fun collect(group: ViewGroup, into: MutableList<Shade>)
+	{
+		for (i in 0 until group.childCount)
+		{
+			val child = group.getChildAt(i)
+
+			if (child.visibility != View.VISIBLE)
+			{
+				continue
+			}
+
+			(child.background as? UfgPressDrawable)?.let { into.add(Shade(it, child)) }
+
+			if ((child is ViewGroup) && (child.getTag(R.id.ufg_tag_press_host) == null))
+			{
+				collect(child, into)
+			}
+		}
+	}
+
+	private fun place(shade: Shade)
+	{
+		val reach = SHADE_REACH * density
+		val inset = SHADE_INSET * density
+
+		place.set(0, 0, shade.row.width, shade.row.height)
+		host.offsetDescendantRectToMyCoords(shade.row, place)
+
+		val left = max(0f, place.left - reach)
+		var right = min((host.width - rightInset()).toFloat(), place.right + reach)
+		val top = place.top + inset
+		val bottom = place.bottom - inset
+		val switch = shade.drawable.switchArea?.takeIf { (it.visibility == View.VISIBLE) && (it.width > 0) }
+		var below = bottom
+
+		shade.path.reset()
+
+		if (switch != null)
+		{
+			place.set(0, 0, switch.width, switch.height)
+			host.offsetDescendantRectToMyCoords(switch, place)
+
+			// The switch's area runs the row's height (64 dp of the row's 80,
+			// ending 4 dp above the shade's foot): the shade ends where it
+			// starts. Standing on the first line only, with a line or more of
+			// the row under it (200%), the shade also runs the row's full
+			// width below it
+			if ((bottom - place.bottom) < UNDER_SWITCH_LEAST * density)
+			{
+				right = min(right, place.left.toFloat())
+			}
+			else
+			{
+				below = place.bottom.toFloat()
+
+				val radius = min(below - top, bottom - below) / 2
+				val first = Path().apply {
+					addRoundRect(left, top, min(right, place.left.toFloat()), bottom, radius, radius, Path.Direction.CW)
+				}
+				val rest = Path().apply { addRoundRect(left, below, right, bottom, radius, radius, Path.Direction.CW) }
+
+				shade.path.op(first, rest, Path.Op.UNION)
+			}
+		}
+
+		shade.box.set(left, top, right, bottom)
+
+		if ((below == bottom) && (right > left) && (bottom > top))
+		{
+			val radius = (bottom - top) / 2
+
+			shade.path.addRoundRect(left, top, right, bottom, radius, radius, Path.Direction.CW)
+		}
+	}
+
+	/**
+	 * Each shade's tone: flat, or in dark where the shaft can lie under it,
+	 * by the shaft's strength across the row at its height. Only what changed
+	 * since the last time is sampled again: the room's light or the host's
+	 * place in the room.
+	 */
+	private fun retone()
+	{
+		val room = if (night && samplesShaft && (host.background == null)) roomOf(host) else null
+
+		if (room == null)
+		{
+			if (toned != FLAT)
+			{
+				toned = FLAT
+				shades.forEach { toneFlat(it) }
+			}
+
+			return
+		}
+
+		inRoom.set(0, 0, host.width, host.height)
+		room.offsetDescendantRectToMyCoords(host, inRoom)
+
+		val key = "${room.room.lightVersion}:${inRoom.left}:${inRoom.top}"
+
+		if (key == toned)
+		{
+			return
+		}
+
+		toned = key
+		shades.forEach { tone(it, room.room, inRoom.left.toFloat(), inRoom.top.toFloat()) }
+		host.invalidate()
+	}
+
+	private fun toneFlat(shade: Shade)
+	{
+		shade.paint.shader = null
+		shade.paint.color = flat
+	}
+
+	private fun tone(shade: Shade, light: UfgRoomDrawable, dx: Float, dy: Float)
+	{
+		val box = shade.box
+		val y = box.centerY() + dy
+		val shares = FloatArray(SAMPLES) { i ->
+			min(1f, light.shaftAt(box.left + box.width() * i / (SAMPLES - 1) + dx, y) / ON_SHAFT)
+		}
+
+		if (shares.all { it <= 0f } || (box.width() <= 0f))
+		{
+			toneFlat(shade)
+			return
+		}
+
+		// Opaque, because a paint's alpha also fades its shader
+		shade.paint.color = Color.BLACK
+		shade.paint.shader = LinearGradient(box.left, 0f, box.right, 0f,
+			IntArray(SAMPLES) { ufgMix(onShaft, flat, shares[it]) }, null, Shader.TileMode.CLAMP)
+	}
+
+	private fun roomOf(view: View): UfgRoomLayout?
+	{
+		var at = view.parent
+
+		while (at is View)
+		{
+			if (at is UfgRoomLayout)
+			{
+				return at.takeIf { it.kind == UfgRoomKind.DOOR }
+			}
+
+			at = at.parent
+		}
+
+		return null
+	}
+
+	companion object
+	{
+		/** How far the shade reaches past each end of its row, and is inset from its top and foot, in dp. */
+		private const val SHADE_REACH = 16f
+		private const val SHADE_INSET = 4f
+
+		/** The least of the shade under a switch's area, in dp, for the shade to run on below it. */
+		private const val UNDER_SWITCH_LEAST = 24f
+
+		/** On the shaft, the wall's middle tone at 30% (DESIGN.md, section 4). */
+		private const val ON_SHAFT_ALPHA = 0.3f
+
+		/**
+		 * Where the shaft is as strong as this or more, the shade is all the
+		 * tone on the shaft: a shut door's shaft (0.74) at its 0.2 stop (0.58),
+		 * so that the first alarm row under the main door, as drawn on
+		 * main-pressed, is the wall's tone on the shaft, and the code rows,
+		 * where the shaft has faded, are the quiet tone off it.
+		 */
+		private const val ON_SHAFT = 0.74f * 0.58f
+
+		/** How many points across a row the shaft is sampled at. */
+		private const val SAMPLES = 9
+
+		private const val FLAT = "flat"
+	}
+
+}
+
 /**
  * What stands in front of the room (sheets, the notices panel, the typing
  * prompts): opaque, in the raised tone, flat, square, with a fine lit edge
@@ -3118,6 +3721,9 @@ class UfgPaneLayout @JvmOverloads constructor(
 	private val edgeDim = Paint().apply { color = ufgColor(context, R.color.ufg_glass_dim) }
 	private val shadow = UfgShadow(context)
 
+	/** The press shades of the rows on the pane, drawn on its glass, flat (0.5.0). */
+	private val press = UfgPressHost(this, samplesShaft = false)
+
 	init
 	{
 		val a = context.obtainStyledAttributes(attrs, R.styleable.UfgPaneLayout)
@@ -3126,6 +3732,19 @@ class UfgPaneLayout @JvmOverloads constructor(
 		a.recycle()
 		orientation = VERTICAL
 		setWillNotDraw(false)
+		setTag(R.id.ufg_tag_press_host, press)
+	}
+
+	override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int)
+	{
+		super.onLayout(changed, l, t, r, b)
+		press.layOut()
+	}
+
+	override fun dispatchDraw(canvas: Canvas)
+	{
+		press.draw(canvas)
+		super.dispatchDraw(canvas)
 	}
 
 	private fun px(value: Float): Float = value * density

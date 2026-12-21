@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.5.0: quiet text on a row that opens a page: ink while the row is pressed
+     or has the focus, as quiet falls under 4.5:1 on the press shade in light (DESIGN.md,
+     section 4). The text takes its row's state (duplicateParentState). GPL-3.0-or-later. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+	<item android:state_enabled="true" android:state_pressed="true" android:color="@color/ufg_ink" />
+	<item android:state_enabled="true" android:state_focused="true" android:color="@color/ufg_ink" />
+	<item android:color="@color/ufg_quiet" />
+</selector>

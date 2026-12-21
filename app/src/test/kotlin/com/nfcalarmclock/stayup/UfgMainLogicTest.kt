@@ -159,6 +159,49 @@ class UfgMainLogicTest
 		assertEquals(112f, UfgMainLogic.fitSize(112f, 0) { widest(it) }, 0f)
 	}
 
+	/**
+	 * An alarm row's line under its days (0.5.0, plan 4E): its label and how
+	 * long to stay up on one line where they fit; otherwise the label whole on
+	 * a line of its own, with its comma, and "stay up …" on the next; a label
+	 * wider than its line cut at its last whole word that fits, and a single
+	 * word too wide cut at the line's end. Never set smaller: the rule only
+	 * chooses the lines. Text here is 7 units a character, the words' column
+	 * 137 units wide, as 137 dp at 14 sp.
+	 */
+	@Test
+	fun anAlarmsLabelTakesALineOfItsOwnWhereItMust()
+	{
+		val measure = { text: String -> text.length * 7f }
+
+		fun lines(label: String, minutes: Int, width: Float = 137f) = UfgMainLogic.alarmLabelLines(
+			"$label, stay up $minutes min", label, "$label,", "stay up $minutes min", width, "…", measure)
+
+		// Short enough for one line
+		assertEquals(listOf("Gym, stay up 20 min"), lines("Gym", 20))
+
+		// "Weekend" always wraps so, as drawn on main
+		assertEquals(listOf("Weekend,", "stay up 45 min"), lines("Weekend", 45))
+
+		// "Run before work" stands whole on its line, the comma after it
+		assertEquals(listOf("Run before work,", "stay up 20 min"), lines("Run before work", 20))
+
+		// Wider than its line: cut at its last whole word that fits, no comma
+		assertEquals(listOf("Run…", "stay up 20 min"), lines("Run before work", 20, width = 60f))
+		assertEquals(listOf("Run before…", "stay up 20 min"), lines("Run before work", 20, width = 100f))
+
+		// A single word too wide for its line: cut at the line's end
+		assertEquals(listOf("Superca…", "stay up 20 min"), lines("Supercalifragilistic", 20, width = 60f))
+
+		// Every line the rule gives fits its width
+		for (width in listOf(30f, 60f, 100f, 137f))
+		{
+			for (line in lines("Run before work", 120, width) + lines("Supercalifragilistic", 5, width))
+			{
+				assertTrue("\"$line\" is wider than $width", (measure(line) <= width) || !line.endsWith("…"))
+			}
+		}
+	}
+
 	// ---------------------------------------- an alarm waiting to be deleted (0.4.0)
 
 	/** An alarm as the rule sees it: its id and, for the next alarm, its time of day in minutes. */

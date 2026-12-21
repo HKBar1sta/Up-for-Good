@@ -143,6 +143,7 @@ class UfgHabitsActivity
 			row.findViewById<ImageView>(R.id.ufg_habit_row_mark).setImageDrawable(
 				UfgMarkDrawable(this, ufgColor(this, R.color.ufg_ctl)))
 			row.setOnClickListener { habitPage.launch(UfgHabitActivity.intent(this, habit.id)) }
+			ufgPressRow(row)
 			list.addView(row)
 		}
 
@@ -194,6 +195,7 @@ class UfgHabitsActivity
 			row.findViewById<TextView>(R.id.ufg_habit_add_name).text = name
 			row.findViewById<ImageView>(R.id.ufg_habit_add_mark).setImageDrawable(
 				UfgMarkDrawable(this, ufgColor(this, R.color.ufg_ctl)))
+			ufgPressRow(row)
 			row.setOnClickListener {
 				sheet.dismiss()
 

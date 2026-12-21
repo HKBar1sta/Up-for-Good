@@ -457,6 +457,63 @@ object UfgMainLogic
 	}
 
 	/**
+	 * An alarm row's line under its days (0.5.0, plan 4E): [whole], the label
+	 * and how long to stay up, where it fits [width]; otherwise [head], the
+	 * label with its comma, on a line of its own, and [tail] ("stay up …") on
+	 * the next. A label wider than its line is cut at its last whole word that
+	 * fits, with [ellipsis] after it; a first word wider than the line alone
+	 * is cut at the line's end. Nothing is set smaller.
+	 *
+	 * @param label The label alone, as [head] holds it.
+	 * @param measure A text's width as the row draws it.
+	 * @return The lines, one or two.
+	 */
+	fun alarmLabelLines(whole: String, label: String, head: String, tail: String, width: Float, ellipsis: String,
+		measure: (String) -> Float): List<String>
+	{
+		if (measure(whole) <= width)
+		{
+			return listOf(whole)
+		}
+
+		if (measure(head) <= width)
+		{
+			return listOf(head, tail)
+		}
+
+		val words = label.trim().split(Regex("\\s+"))
+
+		for (n in words.size - 1 downTo 1)
+		{
+			val cut = words.take(n).joinToString(" ").trimEnd(',', ';', ':', '.', '-', '\u2013', '\u2014') + ellipsis
+
+			if (measure(cut) <= width)
+			{
+				return listOf(cut, tail)
+			}
+		}
+
+		// One word too wide for its line: cut it at the line's end, by whole
+		// characters, never fewer than one
+		val word = words.first()
+		var end = word.length
+
+		while ((end > 0) && (measure(word.substring(0, end) + ellipsis) > width))
+		{
+			val shorter = word.offsetByCodePoints(end, -1)
+
+			if (shorter == 0)
+			{
+				break
+			}
+
+			end = shorter
+		}
+
+		return listOf(word.substring(0, end) + ellipsis, tail)
+	}
+
+	/**
 	 * The largest text size, up to [own] and never under one pixel, at which
 	 * the widest word fits [room] (0.4.0, part B: "This morning" at the
 	 * largest text). Worked out in proportion, then stepped down a pixel at a

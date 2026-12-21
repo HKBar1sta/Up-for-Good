@@ -42,7 +42,7 @@
 			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_about_guide" android:layout_width="match_parent"
 				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s8"
 				android:minHeight="@dimen/ufg_tap" android:gravity="center_vertical"
-				android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
+				android:clickable="true" android:focusable="true"
 				android:drawablePadding="@dimen/ufg_s16" android:text="@string/ufg_about_guide" />
 			<TextView style="@style/Ufg.T.InFront" android:id="@+id/ufg_about_guide_locked"
 				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s8"
@@ -62,19 +62,19 @@
 				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s8" android:orientation="vertical">
 				<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_about_gpl" android:layout_width="match_parent"
 					android:layout_height="wrap_content" android:minHeight="@dimen/ufg_tap" android:gravity="center_vertical"
-					android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
+					android:clickable="true" android:focusable="true"
 					android:drawablePadding="@dimen/ufg_s16" android:text="@string/ufg_about_gpl" />
 				<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_about_apache" android:layout_width="match_parent"
 					android:layout_height="wrap_content" android:minHeight="@dimen/ufg_tap" android:gravity="center_vertical"
-					android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
+					android:clickable="true" android:focusable="true"
 					android:drawablePadding="@dimen/ufg_s16" android:text="@string/ufg_about_apache" />
 				<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_about_ofl_serif" android:layout_width="match_parent"
 					android:layout_height="wrap_content" android:minHeight="@dimen/ufg_tap" android:gravity="center_vertical"
-					android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
+					android:clickable="true" android:focusable="true"
 					android:drawablePadding="@dimen/ufg_s16" android:text="@string/ufg_about_ofl_serif" />
 				<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_about_ofl_sans" android:layout_width="match_parent"
 					android:layout_height="wrap_content" android:minHeight="@dimen/ufg_tap" android:gravity="center_vertical"
-					android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true"
+					android:clickable="true" android:focusable="true"
 					android:drawablePadding="@dimen/ufg_s16" android:text="@string/ufg_about_ofl_sans" />
 			</LinearLayout>
 		</com.nfcalarmclock.stayup.UfgColumnLayout>

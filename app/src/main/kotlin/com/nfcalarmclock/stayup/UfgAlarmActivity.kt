@@ -21,6 +21,8 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
@@ -117,6 +119,10 @@ class UfgAlarmActivity
 		setUpDoor()
 		findViewById<View>(R.id.ufg_alarm_delete).visibility = if (isNew) View.GONE else View.VISIBLE
 
+		// 0.5.0: the press shade, not the platform's ripple, on the two rows that open something
+		ufgPressRow(findViewById(R.id.ufg_alarm_time))
+		ufgPressRow(findViewById(R.id.ufg_alarm_sound_row))
+
 		val saved: NacAlarm? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
 		{
 			savedInstanceState?.getParcelable(STATE_ALARM, NacAlarm::class.java)
@@ -162,28 +168,24 @@ class UfgAlarmActivity
 	}
 
 	/**
-	 * The door: at the right, running off the top, the back key on the wall at
-	 * its hinge side; at the largest text, the column's width under the back
-	 * key, its head showing.
+	 * The door: under the top line ("‹ Alarms" and "Delete"), its head shown,
+	 * at the right (0.5.0); at the largest text, the column's width. The rows
+	 * under the floor in three groups (DESIGN.md, section 5): at 200% "Label"
+	 * stands 40 dp under the days, and the stepper's row 24 under the
+	 * vibration row, with no padding of its own (large2.html).
 	 */
 	private fun setUpDoor()
 	{
 		val door = findViewById<UfgDoorView>(R.id.ufg_door)
-		val back = findViewById<TextView>(R.id.ufg_alarm_back)
 
 		if (large)
 		{
-			val top = findViewById<LinearLayout>(R.id.ufg_alarm_top)
-
-			top.orientation = LinearLayout.VERTICAL
-			findViewById<View>(R.id.ufg_alarm_top_gap).visibility = View.GONE
-			(back.layoutParams as ViewGroup.MarginLayoutParams).topMargin = 0
 			door.layoutParams = (door.layoutParams as LinearLayout.LayoutParams).apply {
 				width = ViewGroup.LayoutParams.MATCH_PARENT
 				height = resources.getDimensionPixelSize(R.dimen.ufg_door_alarm_h_large)
-				topMargin = resources.getDimensionPixelSize(R.dimen.ufg_s8)
 			}
-			ufgPadBy(findViewById(R.id.ufg_alarm_column), PAD_LAYOUT, top = resources.getDimensionPixelSize(R.dimen.ufg_s8))
+			(findViewById<View>(R.id.ufg_alarm_label_label).layoutParams as LinearLayout.LayoutParams).topMargin =
+				resources.getDimensionPixelSize(R.dimen.ufg_s40)
 
 			// The stepper takes a line of its own under its words, its round
 			// keys drawn 68 in 76 so their 40 sp glyphs stand clear of the ring
@@ -192,14 +194,14 @@ class UfgAlarmActivity
 			findViewById<LinearLayout>(R.id.ufg_alarm_stay_row).apply {
 				orientation = LinearLayout.VERTICAL
 				gravity = android.view.Gravity.NO_GRAVITY
-				setPadding(0, resources.getDimensionPixelSize(R.dimen.ufg_s8), 0,
-					resources.getDimensionPixelSize(R.dimen.ufg_s8))
+				(layoutParams as LinearLayout.LayoutParams).topMargin = resources.getDimensionPixelSize(R.dimen.ufg_s24)
 			}
 			findViewById<TextView>(R.id.ufg_alarm_stay_label).layoutParams =
 				LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 			(findViewById<View>(R.id.ufg_alarm_stepper).layoutParams as LinearLayout.LayoutParams).topMargin =
 				resources.getDimensionPixelSize(R.dimen.ufg_s4)
-			findViewById<TextView>(R.id.ufg_alarm_minutes).minWidth = (112 * resources.displayMetrics.density).toInt()
+			findViewById<TextView>(R.id.ufg_alarm_minutes).minWidth =
+				resources.getDimensionPixelSize(R.dimen.ufg_value_box_large)
 
 			for (id in listOf(R.id.ufg_alarm_less, R.id.ufg_alarm_more))
 			{
@@ -209,10 +211,6 @@ class UfgAlarmActivity
 				}
 			}
 		}
-		else
-		{
-			door.runsOffTop = true
-		}
 
 		ufgDoorScreen(
 			root = findViewById(R.id.ufg_alarm_root),
@@ -221,7 +219,6 @@ class UfgAlarmActivity
 			column = findViewById(R.id.ufg_alarm_column),
 			bar = findViewById(R.id.ufg_alarm_bar),
 			door = door,
-			besideDoor = back,
 			withKeyboard = true,
 			barInFront = { findViewById<View>(R.id.ufg_alarm_locked).visibility == View.VISIBLE },
 			// The days' reach depends on the side gesture areas
@@ -345,6 +342,7 @@ class UfgAlarmActivity
 			setImageDrawable(if (locked) null else UfgMarkDrawable(context, ufgColor(context, R.color.ufg_ctl)))
 			visibility = if (locked) View.GONE else View.VISIBLE
 		}
+		showSoundLocked(locked)
 
 		findViewById<View>(R.id.ufg_alarm_vibrate_row).isEnabled = !locked
 		findViewById<TextView>(R.id.ufg_alarm_vibrate_label).setTextColor(if (locked) quiet else ink)
@@ -372,9 +370,56 @@ class UfgAlarmActivity
 			visibility = if (locked) View.VISIBLE else View.GONE
 		}
 		findViewById<View>(R.id.ufg_alarm_save).isEnabled = !locked
-		findViewById<View>(R.id.ufg_alarm_delete).apply {
+		showDeleteKey(locked)
+	}
+
+	/**
+	 * "Delete" on the top line (0.5.0): hidden for a new alarm; while locked,
+	 * dashed round its words, in the regular weight, and it does nothing
+	 * (ufg_delete_key, ufg_control_text_unlit; DESIGN.md, "A locked page").
+	 * Its words stand 4 dp from the column's edge, and 16 dp inside the
+	 * dashes while locked, as drawn.
+	 */
+	private fun showDeleteKey(locked: Boolean)
+	{
+		val inside = resources.getDimensionPixelSize(R.dimen.ufg_s16)
+		val end = if (locked) inside else resources.getDimensionPixelSize(R.dimen.ufg_s4)
+
+		findViewById<TextView>(R.id.ufg_alarm_delete).apply {
 			isEnabled = !locked
 			visibility = if (isNew) View.GONE else View.VISIBLE
+			typeface = ResourcesCompat.getFont(context, if (locked) R.font.ufg_sans else R.font.ufg_sans_medium)
+			setPaddingRelative(inside, paddingTop, end, paddingBottom)
+		}
+	}
+
+	/**
+	 * "Sound" while locked (0.5.0): a dashed outline round its words, as tall
+	 * and as round as a field (52 dp), on the column's edge, its words 20 dp
+	 * in, as a field's are (DESIGN.md, "A locked page"); otherwise its words
+	 * on the column's edge with the row mark at the right end.
+	 */
+	private fun showSoundLocked(locked: Boolean)
+	{
+		val inside = if (locked) resources.getDimensionPixelSize(R.dimen.ufg_s20) else 0
+
+		findViewById<LinearLayout>(R.id.ufg_alarm_sound_words).apply {
+			background = if (locked) ContextCompat.getDrawable(context, R.drawable.ufg_off_box) else null
+			minimumHeight = if (locked) resources.getDimensionPixelSize(R.dimen.ufg_field_height) else 0
+			setPaddingRelative(inside, 0, inside, 0)
+			layoutParams = (layoutParams as LinearLayout.LayoutParams).apply {
+				width = if (locked) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+				weight = if (locked) 0f else 1f
+			}
+		}
+
+		// Its words set the outline's width while locked: a vertical layout
+		// as wide as its content counts a child that fills it as nothing, so
+		// the sound's name would be cut to the width of "Sound"
+		findViewById<TextView>(R.id.ufg_alarm_sound).apply {
+			layoutParams = layoutParams.apply {
+				width = if (locked) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
+			}
 		}
 	}
 

@@ -301,7 +301,8 @@
 		<item name="android:paddingStart">12dp</item>
 		<item name="android:paddingEnd">12dp</item>
 		<item name="android:textColor">@color/ufg_control_text</item>
-		<item name="android:background">?attr/selectableItemBackground</item>
+		<!-- 0.5.0: the press shade, flat; no ripple -->
+		<item name="android:background">@drawable/ufg_press_key</item>
 		<item name="android:clickable">true</item>
 		<item name="android:focusable">true</item>
 	</style>
@@ -355,13 +356,14 @@
 		<item name="android:lineHeight" tools:targetApi="28">20sp</item>
 		<item name="lineHeight">20sp</item>
 		<item name="android:letterSpacing">0.01</item>
-		<item name="android:textColor">@color/ufg_quiet</item>
+		<item name="android:textColor">@color/ufg_quiet_pressable</item>
 		<item name="android:minHeight">@dimen/ufg_tap</item>
 		<item name="android:gravity">center_vertical</item>
 		<item name="android:layout_marginStart">-4dp</item>
 		<item name="android:paddingStart">4dp</item>
 		<item name="android:paddingEnd">12dp</item>
-		<item name="android:background">?attr/selectableItemBackground</item>
+		<!-- 0.5.0: the press shade, flat; no ripple -->
+		<item name="android:background">@drawable/ufg_press_key</item>
 		<item name="android:clickable">true</item>
 		<item name="android:focusable">true</item>
 	</style>
@@ -462,6 +464,10 @@
 	<string name="ufg_alarm_off">Off</string>
 	<string name="ufg_alarm_named_stay_up">%1$s, stay up %2$d&#160;min</string>
 	<string name="ufg_alarm_stay_up_only">Stay up %1$d&#160;min</string>
+	<!-- 0.5.0: where the label and how long to stay up do not fit one line, the label with its
+	     comma takes a line of its own and the rest the next (ufg_alarm_named_stay_up, split) -->
+	<string name="ufg_alarm_named_head">%1$s,</string>
+	<string name="ufg_alarm_stay_up_tail">stay up %1$d&#160;min</string>
 	<string name="ufg_habits_names_more">%1$s and %2$d&#160;more</string>
 	<string name="ufg_window_open_spoken">Stay-up window open. Scan the outside code by %1$s.</string>
 

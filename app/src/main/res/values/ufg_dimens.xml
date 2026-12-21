@@ -9,7 +9,9 @@
 	<dimen name="ufg_s16">16dp</dimen>
 	<dimen name="ufg_s20">20dp</dimen>
 	<dimen name="ufg_s24">24dp</dimen>
+	<dimen name="ufg_s28">28dp</dimen>
 	<dimen name="ufg_s32">32dp</dimen>
+	<dimen name="ufg_s36">36dp</dimen>
 	<dimen name="ufg_s40">40dp</dimen>
 	<dimen name="ufg_s48">48dp</dimen>
 	<dimen name="ufg_margin">24dp</dimen>
@@ -42,8 +44,6 @@
 	<dimen name="ufg_mark_after_word">6dp</dimen>
 	<dimen name="ufg_time_column">68dp</dimen>
 	<dimen name="ufg_ampm_column">20dp</dimen>
-	<dimen name="ufg_time_column_large">136dp</dimen>
-	<dimen name="ufg_ampm_column_large">52dp</dimen>
 
 	<!-- The door and its light -->
 	<dimen name="ufg_floor_line">2dp</dimen>
@@ -71,11 +71,11 @@
 	<dimen name="ufg_door_main_h">216dp</dimen>
 	<dimen name="ufg_door_main_h_large">256dp</dimen>
 	<dimen name="ufg_door_main_h_ajar_large">296dp</dimen>
-	<!-- One alarm's page: the door at the right, running off the top (204 dp under the status bar, 228 with it,
-	     as drawn); at 200% text, the
-	     whole column wide with its head, under the back key -->
+	<!-- One alarm's page: the door at the right under the top line, its head shown (0.5.0: 216 by 184 dp
+	     with its 2 dp crack, 88 dp from the top, as drawn); at 200% text, the whole column wide, under
+	     the top line -->
 	<dimen name="ufg_door_alarm_w">218dp</dimen>
-	<dimen name="ufg_door_alarm_h">204dp</dimen>
+	<dimen name="ufg_door_alarm_h">184dp</dimen>
 	<dimen name="ufg_door_alarm_h_large">264dp</dimen>
 	<!-- The morning plan's small door, 200 dp square with its crack -->
 	<dimen name="ufg_door_plan_w">202dp</dimen>
@@ -89,6 +89,8 @@
 	<!-- A round key at 200% text: drawn 68 in an area of 76; a day, 56 in 64 -->
 	<dimen name="ufg_round_area_large">76dp</dimen>
 	<dimen name="ufg_day_area_large">64dp</dimen>
+	<!-- A stepper's value at 200% text: its box (DESIGN.md, "Figures"; 0.5.0, it was 112) -->
+	<dimen name="ufg_value_box_large">132dp</dimen>
 	<!-- A printed sheet drawn small, on a code's page; drawn larger, where a code is made -->
 	<dimen name="ufg_sheet_small">112dp</dimen>
 	<dimen name="ufg_sheet_large">192dp</dimen>

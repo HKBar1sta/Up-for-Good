@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.5.0: "Sound" on an alarm's page while it is locked: a dashed outline round
+     its words, as tall and as round as a field (52 dp), in the quiet tone (DESIGN.md, "A locked
+     page"). GPL-3.0-or-later. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+	<corners android:radius="@dimen/ufg_corner_control" />
+	<solid android:color="@android:color/transparent" />
+	<stroke android:width="@dimen/ufg_outline" android:color="@color/ufg_quiet" android:dashWidth="6dp" android:dashGap="4dp" />
+</shape>

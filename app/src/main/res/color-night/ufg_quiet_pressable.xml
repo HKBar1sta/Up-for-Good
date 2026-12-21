@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.5.0: in dark, quiet text stays quiet on the press shade, which lifts or dims
+     the room only a little (DESIGN.md, section 4). GPL-3.0-or-later. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+	<item android:color="@color/ufg_quiet" />
+</selector>

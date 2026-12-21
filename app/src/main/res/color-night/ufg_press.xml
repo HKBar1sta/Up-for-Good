@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.5.0: the press shade in dark, off the shaft: the quiet tone at 12% (it
+     lifts). On the shaft a row's shade dims toward the wall's middle tone at 30% (set in
+     code, UfgPressHost). GPL-3.0-or-later. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+	<item android:color="@color/ufg_quiet" android:alpha="0.12" />
+</selector>

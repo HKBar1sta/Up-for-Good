@@ -184,6 +184,7 @@ class UfgGuideActivity
 		findViewById<View>(R.id.ufg_guide_skip).setOnClickListener {
 			if ((step == 1) || (step == STEPS)) end() else showStep(step + 1)
 		}
+		ufgPressRow(findViewById(R.id.ufg_guide_time))
 		findViewById<View>(R.id.ufg_guide_time).setOnClickListener {
 			val picker = UfgAlarmActivity.timePicker(this, hour, minute)
 
@@ -212,7 +213,8 @@ class UfgGuideActivity
 				LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 			(findViewById<View>(R.id.ufg_guide_stepper).layoutParams as LinearLayout.LayoutParams).topMargin =
 				resources.getDimensionPixelSize(R.dimen.ufg_s4)
-			findViewById<TextView>(R.id.ufg_guide_minutes).minWidth = (112 * resources.displayMetrics.density).toInt()
+			findViewById<TextView>(R.id.ufg_guide_minutes).minWidth =
+				resources.getDimensionPixelSize(R.dimen.ufg_value_box_large)
 
 			for (id in listOf(R.id.ufg_guide_less, R.id.ufg_guide_more))
 			{

@@ -50,6 +50,7 @@ import com.nfcalarmclock.system.registerMyShutdownBroadcastReceiver
 import com.nfcalarmclock.system.scheduler.NacScheduler
 import com.nfcalarmclock.system.unregisterMyReceiver
 import dagger.hilt.android.AndroidEntryPoint
+import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -175,9 +176,11 @@ class UfgMainActivity
 		NacSharedPreferences(this).shouldToggleAlarmsWithAirplaneMode = false
 
 		findViewById<View>(R.id.ufg_main_add_inline).setOnClickListener { addAlarm() }
-		findViewById<View>(R.id.ufg_main_habits).setOnClickListener {
-			startActivity(Intent(this, UfgHabitsActivity::class.java))
+		findViewById<View>(R.id.ufg_main_habits).apply {
+			ufgPressRow(this)
+			setOnClickListener { startActivity(Intent(this@UfgMainActivity, UfgHabitsActivity::class.java)) }
 		}
+		ufgPressRow(findViewById(R.id.ufg_main_notice_more))
 		findViewById<ImageView>(R.id.ufg_main_habits_mark).setImageDrawable(
 			UfgMarkDrawable(this, ufgColor(this, R.color.ufg_ctl)))
 		findViewById<View>(R.id.ufg_main_typed_pair).setOnClickListener {
@@ -507,6 +510,7 @@ class UfgMainActivity
 			row.setText(text)
 			row.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, UfgMarkDrawable(this, ctl), null)
 			row.setOnClickListener { startActivity(intent) }
+			ufgPressRow(row)
 			end.addView(row)
 		}
 	}
@@ -805,8 +809,14 @@ class UfgMainActivity
 		val words = UfgDayWords(getString(R.string.ufg_alarm_every_day), getString(R.string.ufg_alarm_once_word),
 			{ a, b -> getString(R.string.ufg_alarm_days_range, a, b) },
 			{ a, b -> getString(R.string.ufg_alarm_days_pair, a, b) })
-		val ink = ufgColor(this, R.color.ufg_ink)
-		val quiet = ufgColor(this, R.color.ufg_quiet)
+		val ink = ColorStateList.valueOf(ufgColor(this, R.color.ufg_ink))
+
+		// Quiet, and ink while the row is pressed, in light (0.5.0). The
+		// platform's own call: ContextCompat's cache of state lists gave a
+		// list made for the other look after the look changed (seen in
+		// UfgScreensTest.anOffAlarmIsQuietInEitherLook)
+		val quiet = getColorStateList(R.color.ufg_quiet_pressable)
+		val ctl = ufgColor(this, R.color.ufg_ctl)
 
 		for (alarm in shown.rows)
 		{
@@ -815,10 +825,11 @@ class UfgMainActivity
 			val (time, ampm) = ufgTimeParts(this, alarmMillis(alarm))
 			val days = UfgMainLogic.daysInWords(order.map { alarm.days.contains(it) }, names, words)
 			val minutes = store.minutesFor(alarm.id)
+			val name = alarm.name.trim()
 			val label = when
 			{
 				!alarm.isEnabled -> getString(R.string.ufg_alarm_off)
-				alarm.name.isNotBlank() -> getString(R.string.ufg_alarm_named_stay_up, alarm.name.trim(), minutes)
+				name.isNotEmpty() -> getString(R.string.ufg_alarm_named_stay_up, name, minutes)
 				else -> getString(R.string.ufg_alarm_stay_up_only, minutes)
 			}
 			val on = row.findViewById<UfgSwitchView>(R.id.ufg_row_on)
@@ -833,19 +844,33 @@ class UfgMainActivity
 				visibility = if (ampm.isEmpty()) View.GONE else View.VISIBLE
 				setTextColor(if (alarm.isEnabled) ink else quiet)
 
-				// The margin that keeps the "A" whole widens the column and
-				// stands it as much further left, so that the letters and the
-				// days after them stay where they were (0.5.0, run 1a)
-				val margin = ufgInkMargin(this)
-
-				minWidth += margin
-				(layoutParams as ViewGroup.MarginLayoutParams).marginStart -= margin
+				// The margin that keeps the "A" whole widens the column
+				// ([alignTimes]) and stands it as much further left, so that the
+				// letters and the days after them stay where they were (0.5.0,
+				// run 1a)
+				(layoutParams as ViewGroup.MarginLayoutParams).marginStart -= ufgInkMargin(this)
 			}
 			row.findViewById<TextView>(R.id.ufg_row_days).apply {
 				text = days
 				setTextColor(if (alarm.isEnabled) ink else quiet)
 			}
-			row.findViewById<TextView>(R.id.ufg_row_label).text = label
+
+			// A label and how long to stay up that do not fit one line take two,
+			// the label whole on the first where it fits (0.5.0); the whole
+			// label is still spoken, from the row's description below
+			row.findViewById<UfgAlarmLabelView>(R.id.ufg_row_label).apply {
+				if (alarm.isEnabled && name.isNotEmpty())
+				{
+					showLabel(label, name, getString(R.string.ufg_alarm_named_head, name),
+						getString(R.string.ufg_alarm_stay_up_tail, minutes))
+				}
+				else
+				{
+					showPlain(label)
+				}
+			}
+			row.findViewById<ImageView>(R.id.ufg_row_mark).setImageDrawable(UfgMarkDrawable(this, ctl))
+			ufgPressRow(row, switchArea = on)
 
 			val spoken = ufgTime(this, alarm.hour, alarm.minute)
 
@@ -880,19 +905,31 @@ class UfgMainActivity
 	/**
 	 * Every row's time column is as wide as the widest time in the list, so
 	 * that the rows line up also when a time such as "10:30" is wider than
-	 * the room set aside for it.
+	 * the room set aside for it; and so is the AM column (0.5.0: AM is
+	 * tracked, and may be wider than its 20 dp), so that the words after it
+	 * start alike. Each AM's view is wider by the margin that keeps its "A"
+	 * whole, as it stands that much further left ([ufgInkFromStart]). At the
+	 * largest text each time stands alone on its line, from the margin, with
+	 * AM after it (main-200): only that margin is added.
 	 */
 	private fun alignTimes(list: LinearLayout)
 	{
-		val times = (0 until list.childCount).mapNotNull { list.getChildAt(it).findViewById<TextView>(R.id.ufg_row_time) }
-		val widest = times.maxOfOrNull { it.paint.measureText(it.text.toString()) } ?: return
-		val least = resources.getDimensionPixelSize(if (large) R.dimen.ufg_time_column_large else R.dimen.ufg_time_column)
-		val width = maxOf(least, Math.ceil(widest.toDouble()).toInt())
+		val rows = (0 until list.childCount).map(list::getChildAt)
+		val times = rows.mapNotNull { it.findViewById<TextView>(R.id.ufg_row_time) }
+		val ampms = rows.mapNotNull { it.findViewById<TextView>(R.id.ufg_row_ampm) }
+		fun width(view: TextView): Int = ceil(view.paint.measureText(view.text.toString())).toInt()
 
-		for (time in times)
+		if (large)
 		{
-			time.width = width
+			ampms.forEach { it.minWidth = width(it) + ufgInkMargin(it) }
+			return
 		}
+
+		val timeColumn = maxOf(resources.getDimensionPixelSize(R.dimen.ufg_time_column), times.maxOfOrNull(::width) ?: 0)
+		val ampmColumn = maxOf(resources.getDimensionPixelSize(R.dimen.ufg_ampm_column), ampms.maxOfOrNull(::width) ?: 0)
+
+		times.forEach { it.width = timeColumn }
+		ampms.forEach { it.minWidth = ampmColumn + ufgInkMargin(it) }
 	}
 
 	/**
@@ -1062,6 +1099,7 @@ class UfgMainActivity
 				else -> config.label(slot)
 			}
 
+			ufgPressRow(row)
 			row.findViewById<UfgPlaceView>(R.id.ufg_place).apply {
 				isOutside = (slot == StayUpSlot.OUTSIDE)
 

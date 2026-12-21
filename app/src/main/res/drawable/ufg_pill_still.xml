@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.5.0: a second key drawn on a row that is itself the one target ("Pair" on a
+     code's row): outlined, and it stays as it is while the row is pressed, under the row's
+     press shade, with no ripple of its own. GPL-3.0-or-later. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+	<corners android:radius="24dp" />
+	<solid android:color="@android:color/transparent" />
+	<stroke android:width="@dimen/ufg_outline" android:color="@color/ufg_ctl" />
+</shape>

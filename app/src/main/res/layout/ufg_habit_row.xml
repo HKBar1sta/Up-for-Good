@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Up for Good 0.4.0: one habit on the morning habits page (design/mockups/habits.html): its
      name, how it is ticked, and the small mark of a row that opens a page. It lies on the wall,
-     out of the daylight, so its second line is in the unlit tone. GPL-3.0-or-later. -->
+     out of the daylight, so its second line is in the unlit tone. 0.5.0: the press shade set in
+     code (ufgPressRow), no ripple. GPL-3.0-or-later. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
 	xmlns:tools="http://schemas.android.com/tools"
 	android:layout_width="match_parent"
@@ -9,7 +10,6 @@
 	android:minHeight="@dimen/ufg_row"
 	android:orientation="horizontal"
 	android:gravity="center_vertical"
-	android:background="?attr/selectableItemBackground"
 	android:clickable="true"
 	android:focusable="true">
 	<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"

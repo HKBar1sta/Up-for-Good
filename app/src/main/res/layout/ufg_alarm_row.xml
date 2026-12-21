@@ -1,30 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Up for Good 0.4.0: one alarm on the main screen: its time, its days in words, its
-     name and window, and its switch in an area of its own. GPL-3.0-or-later. -->
+     name and window, and its switch in an area of its own. 0.5.0: the row mark between the
+     words and the switch, 8 dp before the switch's area; the words' column 137 dp; AM
+     tracked; 8 dp above and below; the label's lines decided by UfgAlarmLabelView; the press
+     shade set in code (ufgPressRow), no ripple. GPL-3.0-or-later. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
 	xmlns:app="http://schemas.android.com/apk/res-auto"
 	xmlns:tools="http://schemas.android.com/tools"
 	android:layout_width="match_parent"
 	android:layout_height="wrap_content"
 	android:minHeight="@dimen/ufg_row"
+	android:paddingTop="@dimen/ufg_s8"
+	android:paddingBottom="@dimen/ufg_s8"
 	android:orientation="horizontal"
 	android:gravity="center_vertical"
-	android:background="?attr/selectableItemBackground"
 	android:clickable="true"
 	android:focusable="true">
 	<LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-		android:orientation="horizontal" android:baselineAligned="true">
+		android:orientation="horizontal" android:baselineAligned="true" android:duplicateParentState="true">
 		<TextView style="@style/Ufg.T.Title" android:id="@+id/ufg_row_time"
-			android:minWidth="@dimen/ufg_time_column" android:gravity="end" tools:text="6:30" />
+			android:minWidth="@dimen/ufg_time_column" android:gravity="end"
+			android:duplicateParentState="true" tools:text="6:30" />
 		<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_row_ampm"
 			android:minWidth="@dimen/ufg_ampm_column" android:layout_marginStart="@dimen/ufg_s4"
-			android:fontFamily="@font/instrument_serif" app:fontFamily="@font/instrument_serif" tools:text="AM" />
+			android:fontFamily="@font/instrument_serif" app:fontFamily="@font/instrument_serif"
+			android:letterSpacing="0.06" android:duplicateParentState="true" tools:text="AM" />
 	</LinearLayout>
 	<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-		android:layout_weight="1" android:layout_marginStart="@dimen/ufg_s8" android:orientation="vertical">
-		<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_row_days" tools:text="Mon to Fri" />
-		<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_row_label" tools:text="Work, stay up 20 min" />
+		android:layout_weight="1" android:layout_marginStart="@dimen/ufg_s8" android:orientation="vertical"
+		android:duplicateParentState="true">
+		<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_row_days"
+			android:duplicateParentState="true" tools:text="Mon to Fri" />
+		<com.nfcalarmclock.stayup.UfgAlarmLabelView style="@style/Ufg.T.Sec" android:id="@+id/ufg_row_label"
+			android:layout_width="match_parent" android:textColor="@color/ufg_quiet_pressable"
+			android:duplicateParentState="true" tools:text="Work, stay up 20 min" />
 	</LinearLayout>
+	<!-- As wide as the chevron, 7 dp, so that the words' column is 137 dp at 360 dp -->
+	<ImageView android:id="@+id/ufg_row_mark" android:layout_width="@dimen/ufg_mark"
+		android:layout_height="wrap_content" android:layout_marginStart="@dimen/ufg_s8"
+		android:layout_marginEnd="@dimen/ufg_s8" android:scaleType="center"
+		android:importantForAccessibility="no" />
 	<com.nfcalarmclock.stayup.UfgSwitchView android:id="@+id/ufg_row_on"
 		android:layout_width="@dimen/ufg_switch_area_w" android:layout_height="@dimen/ufg_switch_area_h"
 		android:clickable="true" android:focusable="true" />

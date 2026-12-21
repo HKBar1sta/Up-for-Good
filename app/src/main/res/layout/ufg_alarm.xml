@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Up for Good 0.4.0: one alarm (design/mockups/alarm.html): the door at the right,
-     running off the top, with "Rings at" and the alarm's time; the back key on the wall
-     at its hinge side; under the floor its days, label, sound, vibration and how long to
-     stay up; "Delete" and "Save" pinned at the foot. While locked, the reason stands on a
-     raised bar with the keys, and every control is drawn unavailable. GPL-3.0-or-later. -->
+     with "Rings at" and the alarm's time; under the floor its days, label, sound, vibration
+     and how long to stay up; "Save" pinned at the foot. While locked, the reason stands on a
+     raised bar with the key, and every control is drawn unavailable. 0.5.0: "‹ Alarms" and
+     "Delete" share a top line over the door, which stands with its head shown, 88 dp from
+     the top; Sound, Vibration and the stepper's row are 48 dp; no ripple. GPL-3.0-or-later. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
 	xmlns:app="http://schemas.android.com/apk/res-auto"
 	xmlns:tools="http://schemas.android.com/tools"
@@ -34,73 +35,87 @@
 				android:paddingEnd="@dimen/ufg_margin"
 				android:paddingBottom="@dimen/ufg_s24">
 
+				<!-- 0.5.0: the top line, "‹ Alarms" and "Delete", on the wall above the door, at
+				     both sizes of text (alarm, alarm-200-top) -->
 				<LinearLayout
 					android:id="@+id/ufg_alarm_top"
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:orientation="horizontal">
+					android:layout_marginTop="@dimen/ufg_s8"
+					android:orientation="horizontal"
+					android:gravity="center_vertical">
 
 					<TextView style="@style/Ufg.T.Back" android:id="@+id/ufg_alarm_back"
 						android:layout_width="wrap_content" android:layout_height="wrap_content"
-						android:layout_marginTop="@dimen/ufg_s8" android:textColor="@color/ufg_unlit"
-						android:text="@string/ufg_back_alarms" />
+						android:textColor="@color/ufg_unlit" android:text="@string/ufg_back_alarms" />
 
-					<View android:id="@+id/ufg_alarm_top_gap" android:layout_width="0dp"
-						android:layout_height="0dp" android:layout_weight="1" />
+					<View android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1" />
 
-					<com.nfcalarmclock.stayup.UfgDoorView
-						android:id="@id/ufg_door"
-						android:layout_width="@dimen/ufg_door_alarm_w"
-						android:layout_height="@dimen/ufg_door_alarm_h"
-						app:ufgPullTop="96dp"
-						app:ufgPullTopLarge="168dp">
-
-						<!-- 0.5.0, run 1a: the time stands 4dp to the left of its label, so neither
-						     the leaf nor the time's holder may cut its first figure there -->
-						<LinearLayout
-							android:id="@id/ufg_door_leaf"
-							android:layout_width="match_parent"
-							android:layout_height="match_parent"
-							android:clipChildren="false"
-							android:orientation="vertical">
-							<TextView style="@style/Ufg.T.Label" android:layout_width="match_parent"
-								android:textColor="@color/ufg_ink" android:text="@string/ufg_alarm_rings_at"
-								android:importantForAccessibility="no" />
-							<LinearLayout
-								android:id="@+id/ufg_alarm_time"
-								android:layout_width="match_parent"
-								android:layout_height="wrap_content"
-								android:layout_marginTop="@dimen/ufg_s4"
-								android:orientation="horizontal"
-								android:gravity="center_vertical"
-								android:minHeight="@dimen/ufg_tap"
-								android:background="?attr/selectableItemBackground"
-								android:clickable="true"
-								android:focusable="true"
-								android:clipChildren="false"
-								android:accessibilityHeading="true"
-								tools:ignore="UnusedAttribute">
-								<com.nfcalarmclock.stayup.UfgTimeRow
-									android:id="@+id/ufg_alarm_time_row"
-									android:layout_width="0dp"
-									android:layout_height="wrap_content"
-									android:layout_weight="1"
-									android:layout_marginStart="-4dp"
-									app:ufgLineHeight="56sp">
-									<TextView style="@style/Ufg.T.Door" android:id="@+id/ufg_alarm_time_text" tools:text="6:30" />
-									<TextView style="@style/Ufg.T.Name.Ampm" android:id="@+id/ufg_alarm_ampm" tools:text="AM" />
-								</com.nfcalarmclock.stayup.UfgTimeRow>
-								<ImageView android:id="@+id/ufg_alarm_time_mark" android:layout_width="wrap_content"
-									android:layout_height="wrap_content" android:layout_marginStart="@dimen/ufg_s8"
-									android:layout_marginEnd="@dimen/ufg_s4" android:importantForAccessibility="no" />
-							</LinearLayout>
-							<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
-							<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_alarm_door_name"
-								android:layout_width="match_parent" android:maxLines="2" android:ellipsize="end"
-								android:importantForAccessibility="no" tools:text="Work" />
-						</LinearLayout>
-					</com.nfcalarmclock.stayup.UfgDoorView>
+					<!-- A text key in a 48 dp area, its words 4 dp from the column's edge; while
+					     locked, dashed round its words (ufg_delete_key) -->
+					<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_alarm_delete"
+						android:layout_width="wrap_content" android:layout_height="wrap_content"
+						android:minWidth="64dp" android:paddingStart="@dimen/ufg_s16" android:paddingEnd="@dimen/ufg_s4"
+						android:gravity="end|center_vertical" android:textColor="@color/ufg_control_text_unlit"
+						android:background="@drawable/ufg_delete_key" android:text="@string/ufg_alarm_delete" />
 				</LinearLayout>
+
+				<!-- The door, 8 dp under the top line, at the right: its crack beyond the column's
+				     edge, as drawn (216 dp of door, 2 of crack) -->
+				<com.nfcalarmclock.stayup.UfgDoorView
+					android:id="@id/ufg_door"
+					android:layout_width="@dimen/ufg_door_alarm_w"
+					android:layout_height="@dimen/ufg_door_alarm_h"
+					android:layout_gravity="end"
+					android:layout_marginTop="@dimen/ufg_s8"
+					android:layout_marginEnd="-2dp"
+					app:ufgPullTop="104dp"
+					app:ufgPullTopLarge="168dp">
+
+					<!-- 0.5.0, run 1a: the time stands 4dp to the left of its label, so neither
+					     the leaf nor the time's holder may cut its first figure there -->
+					<LinearLayout
+						android:id="@id/ufg_door_leaf"
+						android:layout_width="match_parent"
+						android:layout_height="match_parent"
+						android:clipChildren="false"
+						android:orientation="vertical">
+						<TextView style="@style/Ufg.T.Label" android:layout_width="match_parent"
+							android:textColor="@color/ufg_ink" android:text="@string/ufg_alarm_rings_at"
+							android:importantForAccessibility="no" />
+						<LinearLayout
+							android:id="@+id/ufg_alarm_time"
+							android:layout_width="match_parent"
+							android:layout_height="wrap_content"
+							android:layout_marginTop="@dimen/ufg_s4"
+							android:orientation="horizontal"
+							android:gravity="center_vertical"
+							android:minHeight="@dimen/ufg_tap"
+							android:clickable="true"
+							android:focusable="true"
+							android:clipChildren="false"
+							android:accessibilityHeading="true"
+							tools:ignore="UnusedAttribute">
+							<com.nfcalarmclock.stayup.UfgTimeRow
+								android:id="@+id/ufg_alarm_time_row"
+								android:layout_width="0dp"
+								android:layout_height="wrap_content"
+								android:layout_weight="1"
+								android:layout_marginStart="-4dp"
+								app:ufgLineHeight="56sp">
+								<TextView style="@style/Ufg.T.Door" android:id="@+id/ufg_alarm_time_text" tools:text="6:30" />
+								<TextView style="@style/Ufg.T.Name.Ampm" android:id="@+id/ufg_alarm_ampm" tools:text="AM" />
+							</com.nfcalarmclock.stayup.UfgTimeRow>
+							<ImageView android:id="@+id/ufg_alarm_time_mark" android:layout_width="wrap_content"
+								android:layout_height="wrap_content" android:layout_marginStart="@dimen/ufg_s8"
+								android:layout_marginEnd="@dimen/ufg_s4" android:importantForAccessibility="no" />
+						</LinearLayout>
+						<View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+						<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_alarm_door_name"
+							android:layout_width="match_parent" android:maxLines="2" android:ellipsize="end"
+							android:importantForAccessibility="no" tools:text="Work" />
+					</LinearLayout>
+				</com.nfcalarmclock.stayup.UfgDoorView>
 
 				<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_alarm_days_label"
 					android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s20"
@@ -110,9 +125,9 @@
 					android:layout_marginStart="-12dp" android:layout_marginEnd="-12dp"
 					android:orientation="vertical" />
 
-				<TextView style="@style/Ufg.T.Label" android:layout_width="match_parent"
-					android:layout_marginTop="@dimen/ufg_s16" android:text="@string/ufg_alarm_label"
-					android:labelFor="@+id/ufg_alarm_name" />
+				<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_alarm_label_label"
+					android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s36"
+					android:text="@string/ufg_alarm_label" android:labelFor="@+id/ufg_alarm_name" />
 				<EditText style="@style/Ufg.T.Field" android:id="@+id/ufg_alarm_name"
 					android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
 					android:inputType="textCapSentences" android:maxLength="60" android:singleLine="true"
@@ -122,16 +137,18 @@
 					android:id="@+id/ufg_alarm_sound_row"
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:layout_marginTop="@dimen/ufg_s8"
-					android:minHeight="@dimen/ufg_row"
+					android:layout_marginTop="@dimen/ufg_s12"
+					android:minHeight="@dimen/ufg_tap"
 					android:orientation="horizontal"
 					android:gravity="center_vertical"
-					android:background="?attr/selectableItemBackground"
 					android:clickable="true"
 					android:focusable="true">
-					<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-						android:layout_weight="1" android:orientation="vertical">
-						<TextView style="@style/Ufg.T.Label" android:text="@string/ufg_alarm_sound" />
+					<!-- While locked, dashed round its words as a field is (ufg_off_box, set in code) -->
+					<LinearLayout android:id="@+id/ufg_alarm_sound_words" android:layout_width="0dp"
+						android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical"
+						android:gravity="center_vertical" android:duplicateParentState="true">
+						<TextView style="@style/Ufg.T.Label" android:textColor="@color/ufg_quiet_pressable"
+							android:duplicateParentState="true" android:text="@string/ufg_alarm_sound" />
 						<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_alarm_sound"
 							android:layout_width="match_parent" android:maxLines="2" android:ellipsize="end" />
 					</LinearLayout>
@@ -140,21 +157,22 @@
 						android:layout_marginEnd="@dimen/ufg_s4" android:importantForAccessibility="no" />
 				</LinearLayout>
 
+				<!-- It turns on and off, opening nothing: no press shade (DESIGN.md: the shade is for a
+				     row that opens a page) -->
 				<LinearLayout
 					android:id="@+id/ufg_alarm_vibrate_row"
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:minHeight="@dimen/ufg_row"
+					android:minHeight="@dimen/ufg_tap"
 					android:orientation="horizontal"
 					android:gravity="center_vertical"
-					android:background="?attr/selectableItemBackground"
 					android:clickable="true"
 					android:focusable="true">
 					<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_alarm_vibrate_label"
 						android:layout_width="0dp" android:layout_weight="1" android:text="@string/ufg_alarm_vibration" />
 					<!-- Drawn only: the row is the one target, and reads as the switch (0.4.0, part B) -->
 					<com.nfcalarmclock.stayup.UfgSwitchView android:id="@+id/ufg_alarm_vibrate"
-						android:layout_width="@dimen/ufg_switch_area_w" android:layout_height="@dimen/ufg_switch_area_h"
+						android:layout_width="@dimen/ufg_switch_area_w" android:layout_height="@dimen/ufg_tap"
 						android:importantForAccessibility="no" />
 				</LinearLayout>
 
@@ -162,7 +180,8 @@
 					android:id="@+id/ufg_alarm_stay_row"
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:minHeight="@dimen/ufg_row"
+					android:layout_marginTop="@dimen/ufg_s28"
+					android:minHeight="@dimen/ufg_tap"
 					android:orientation="horizontal"
 					android:gravity="center_vertical"
 					android:baselineAligned="false">
@@ -206,17 +225,9 @@
 				android:layout_width="match_parent" android:layout_marginBottom="@dimen/ufg_s12"
 				android:textColor="@color/ufg_ink" android:text="@string/ufg_alarm_ringing"
 				android:visibility="gone" />
-			<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-				android:orientation="horizontal" android:gravity="center_vertical">
-				<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_alarm_delete"
-					android:layout_width="wrap_content" android:layout_height="wrap_content"
-					android:layout_marginEnd="@dimen/ufg_s8" android:minWidth="112dp"
-					android:minHeight="@dimen/ufg_key_height" android:textSize="16sp"
-					android:text="@string/ufg_alarm_delete" />
-				<TextView style="@style/Ufg.T.MainKey" android:id="@+id/ufg_alarm_save"
-					android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-					android:text="@string/ufg_alarm_save" />
-			</LinearLayout>
+			<TextView style="@style/Ufg.T.MainKey" android:id="@+id/ufg_alarm_save"
+				android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:text="@string/ufg_alarm_save" />
 		</com.nfcalarmclock.stayup.UfgColumnLayout>
 	</FrameLayout>
 </FrameLayout>

@@ -77,6 +77,7 @@ class UfgMorningPart(
 			val row = inflater.inflate(R.layout.ufg_habit_knob_row, holder, false)
 
 			row.minimumHeight = activity.resources.getDimensionPixelSize(rowHeight)
+			ufgPressRow(row)
 			drawRow(row, item, list.openedAt)
 			holder.addView(row)
 		}

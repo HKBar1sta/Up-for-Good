@@ -18,7 +18,9 @@ import android.os.SystemClock
 import android.graphics.Color
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -36,6 +38,7 @@ import com.nfcalarmclock.alarm.db.NacAlarm
 import com.nfcalarmclock.db.NacAlarmDatabase
 import com.nfcalarmclock.system.NacCalendar.Day
 import java.io.File
+import java.time.Duration
 import java.util.Calendar
 import java.util.Date
 import java.util.EnumSet
@@ -66,6 +69,7 @@ import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowNotificationManager
 import org.robolectric.shadows.ShadowSettings
+import org.robolectric.shadows.ShadowToast
 
 /**
  * The phone a picture is drawn on (0.4.0): its size in pixels, its density,
@@ -1627,6 +1631,16 @@ class UfgScreensTest
 			snap(main(), "main-$mode", end = "main-end-$mode")
 			assertMainTimeFits(main())
 
+			// 0.5.0: an alarm row held pressed, and a code's row (the press shade)
+			main().let { pressed ->
+				pressed.findViewById<LinearLayout>(R.id.ufg_main_alarms).getChildAt(0).isPressed = true
+				snap(pressed, "main-pressed-$mode")
+			}
+			main().let { pressed ->
+				pressed.findViewById<LinearLayout>(R.id.ufg_main_codes).getChildAt(0).isPressed = true
+				snap(pressed, "main-pressed-code-$mode")
+			}
+
 			// 0.5.0: one notice with the door shut (notifications off, nothing
 			// else to allow); the time now at a two-figure hour, and on a
 			// 24-hour clock, at the drawings' moments (Wed 9 Dec 2026) by the
@@ -1750,6 +1764,7 @@ class UfgScreensTest
 
 			// One alarm
 			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-$mode")
+			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, 0)), "alarm-new-$mode")
 
 			// The codes' pages: paired, not yet paired, a code the person had,
 			// and a sheet made for another code refused
@@ -2083,7 +2098,8 @@ class UfgScreensTest
 			store.clearNoticesPutAway()
 			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-locked-top-$mode",
 				end = "code-locked-end-$mode")
-			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-locked-$mode")
+			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-locked-top-$mode",
+				end = "alarm-locked-end-$mode")
 
 			// About's "Show the guide again" is unavailable beforehand, its
 			// line saying why (0.4.0, part B)
@@ -2606,6 +2622,361 @@ class UfgScreensTest
 		assertNoInkLost()
 	}
 
+	/** A touch at ([x], [y]) in [view]'s own pixels, as the screen sends it. */
+	private fun touch(view: View, action: Int, x: Float, y: Float, downAt: Long)
+	{
+		val event = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, x, y, 0)
+
+		view.dispatchTouchEvent(event)
+		event.recycle()
+	}
+
+	/** A finger put down at ([x], [y]) in [view], and held past the tap's delay in a scrolling screen. */
+	private fun pressAt(view: View, x: Float, y: Float): Long
+	{
+		val downAt = SystemClock.uptimeMillis()
+
+		touch(view, MotionEvent.ACTION_DOWN, x, y, downAt)
+		shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getTapTimeout() + 50L))
+		return downAt
+	}
+
+	/** A tap at ([x], [y]) in [view]: down, held a moment, and up. */
+	private fun tapAt(view: View, x: Float, y: Float)
+	{
+		val downAt = pressAt(view, x, y)
+
+		touch(view, MotionEvent.ACTION_UP, x, y, downAt)
+		settle()
+	}
+
+	/** The middle of [part] in [view]'s own pixels. */
+	private fun middleOf(part: View, view: View): Pair<Float, Float>
+	{
+		val at = IntArray(2)
+		val origin = IntArray(2)
+
+		part.getLocationInWindow(at)
+		view.getLocationInWindow(origin)
+		return (at[0] - origin[0] + part.width / 2f) to (at[1] - origin[1] + part.height / 2f)
+	}
+
+	/** Whether a row's press shade shows, by its own state (UfgPressDrawable). */
+	private fun lit(row: View): Boolean = (row.background as UfgPressDrawable).isLit
+
+	/**
+	 * An alarm row's taps, at normal text and at 200% (0.5.0, plan 4E and
+	 * 10.6): its switch keeps its own tap and turns the alarm off and on
+	 * without opening the page; the rest of the row opens the alarm's page,
+	 * an alarm that is off too, and is shaded while pressed or focused by a
+	 * keyboard, its quiet words turning ink in light; a press dragged off
+	 * the row or cancelled lets the shade go and opens nothing; the switch
+	 * focused does not shade the row; and while the alarm is locked a tap in
+	 * its switch's area does nothing at all. A row unavailable (About's
+	 * guide row beforehand) is not shaded when pressed.
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun alarmRowsTakeTheirTaps()
+	{
+		val app = storeAlarms(alarm(6, 30, EnumSet.allOf(Day::class.java), "Work", true),
+			alarm(7, 15, EnumSet.of(Day.WEDNESDAY), "Wed", false))
+		val dao = NacAlarmDatabase.getInstance(app).alarmDao()
+		val store = StayUpStore(app)
+		val ids = runBlocking { dao.getAllAlarms().sortedBy { it.hour }.map { it.id } }
+		val ink = ufgColor(app, R.color.ufg_ink)
+
+		fun on(id: Long) = runBlocking { dao.findAlarm(id)?.isEnabled }
+
+		for (scale in listOf(1f, 2f))
+		{
+			viewport = Viewport.STANDARD
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+			RuntimeEnvironment.setFontScale(scale)
+
+			val main = open(UfgMainActivity::class.java) {
+				it.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == 2
+			}
+			val list = main.findViewById<LinearLayout>(R.id.ufg_main_alarms)
+			val how = "at ${(scale * 100).roundToInt()}%"
+
+			fun row(i: Int) = list.getChildAt(i)
+			fun started() = shadowOf(main).nextStartedActivity
+
+			insets(main)
+			measure(main)
+
+			while (started() != null)
+			{
+				// What the screen opened by itself is not counted
+			}
+
+			assertNotNull("$how: no host for the shade", ufgPressHostOf(row(0)))
+
+			// The switch: the alarm off, then on again; the page not opened
+			val (sx, sy) = middleOf(row(0).findViewById(R.id.ufg_row_on), row(0))
+
+			tapAt(row(0), sx, sy)
+			settle { on(ids[0]) == false }
+			assertEquals("$how: the switch did not turn the alarm off", false, on(ids[0]))
+			assertEquals("$how: the switch opened the page", null, started())
+			measure(main)
+			tapAt(row(0), sx, sy)
+			settle { on(ids[0]) == true }
+			assertEquals("$how: the switch did not turn the alarm on", true, on(ids[0]))
+			measure(main)
+
+			// The words: the page opens, for an alarm that is off too
+			for (i in 0..1)
+			{
+				val (wx, wy) = middleOf(row(i).findViewById(R.id.ufg_row_time), row(i))
+
+				tapAt(row(i), wx, wy)
+
+				val opened = started()
+
+				assertEquals("$how: row $i did not open its page", UfgAlarmActivity::class.java.name,
+					opened?.component?.className)
+				assertEquals("$how: row $i opened another alarm", ids[i], opened?.getLongExtra("alarm_id", 0))
+			}
+
+			// Pressed: the shade, and the off alarm's quiet words in ink
+			val off = row(1)
+			val (ox, oy) = middleOf(off.findViewById(R.id.ufg_row_time), off)
+			var downAt = pressAt(off, ox, oy)
+
+			assertTrue("$how: not shaded while pressed", lit(off))
+			assertEquals("$how: quiet words not ink while pressed", ink,
+				off.findViewById<TextView>(R.id.ufg_row_label).currentTextColor)
+
+			// Dragged off the row: the shade goes, and the page does not open
+			touch(off, MotionEvent.ACTION_MOVE, ox, -off.height.toFloat(), downAt)
+			settle()
+			assertFalse("$how: still shaded when dragged off", lit(off))
+			touch(off, MotionEvent.ACTION_UP, ox, -off.height.toFloat(), downAt)
+			settle()
+			assertEquals("$how: a press dragged off opened the page", null, started())
+			assertTrue("$how: the words stayed ink",
+				off.findViewById<TextView>(R.id.ufg_row_label).currentTextColor != ink)
+
+			// Cancelled (a scroll took the touch): the same
+			downAt = pressAt(off, ox, oy)
+			assertTrue("$how: not shaded while pressed", lit(off))
+			touch(off, MotionEvent.ACTION_CANCEL, ox, oy, downAt)
+			settle()
+			assertFalse("$how: still shaded when cancelled", lit(off))
+			assertEquals("$how: a cancelled press opened the page", null, started())
+
+			// Focused by a keyboard: shaded; the switch focused: not
+			assertTrue("$how: the row took no focus", off.requestFocusFromTouch())
+			assertTrue("$how: not shaded when focused", lit(off))
+			assertTrue("$how: the switch took no focus", off.findViewById<View>(R.id.ufg_row_on).requestFocus())
+			assertFalse("$how: shaded when its switch is focused", lit(off))
+			off.findViewById<View>(R.id.ufg_row_on).clearFocus()
+
+			// Locked (its window open): a tap in the switch's area does nothing
+			val opened = Date().time - 8 * 60_000L
+
+			store.window = StayUpWindow(openedAt = opened, deadline = opened + 20 * 60_000L, alarmId = ids[0])
+
+			val locked = open(UfgMainActivity::class.java) {
+				it.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == 2
+			}
+			val lockedRow = locked.findViewById<LinearLayout>(R.id.ufg_main_alarms).getChildAt(0)
+
+			insets(locked)
+			measure(locked)
+			while (shadowOf(locked).nextStartedActivity != null)
+			{
+				// What the screen opened by itself is not counted
+			}
+			assertFalse("$how: the locked switch is available", lockedRow.findViewById<View>(R.id.ufg_row_on).isEnabled)
+			middleOf(lockedRow.findViewById(R.id.ufg_row_on), lockedRow).let { (lx, ly) ->
+				val at = pressAt(lockedRow, lx, ly)
+
+				assertFalse("$how: the row shaded under its locked switch", lit(lockedRow))
+				touch(lockedRow, MotionEvent.ACTION_UP, lx, ly, at)
+				settle()
+			}
+			assertEquals("$how: a tap in the locked switch's area opened the page", null,
+				shadowOf(locked).nextStartedActivity)
+			assertEquals("$how: the locked alarm changed", true, on(ids[0]))
+
+			// A row unavailable: About's guide row, while the window is open
+			val about = open(UfgAboutActivity::class.java)
+			val guide = about.findViewById<View>(R.id.ufg_about_guide)
+
+			insets(about)
+			measure(about)
+			assertFalse("$how: the guide row is available", guide.isEnabled)
+			middleOf(guide, guide).let { (gx, gy) ->
+				val at = pressAt(guide, gx, gy)
+
+				assertFalse("$how: an unavailable row shaded", lit(guide))
+				touch(guide, MotionEvent.ACTION_UP, gx, gy, at)
+				settle()
+			}
+			assertEquals("$how: an unavailable row opened something", null, shadowOf(about).nextStartedActivity)
+
+			// A row made unavailable while held or focused (a window opening
+			// under the finger) lets its shade go
+			guide.isEnabled = true
+			guide.isPressed = true
+			assertTrue("$how: the guide row not shaded when pressed", lit(guide))
+			guide.isEnabled = false
+			assertFalse("$how: shaded once unavailable while held", lit(guide))
+			guide.isPressed = false
+			store.window = StayUpWindow()
+		}
+	}
+
+	/**
+	 * An alarm that is off is quiet in its row, in the tone of the look the
+	 * screen is in: light, then dark, as the phone's setting changes (0.5.0,
+	 * the quiet text that turns ink while pressed). Its time, AM and days
+	 * are coloured in code, its "Off" by its layout: the two agree.
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun anOffAlarmIsQuietInEitherLook()
+	{
+		storeAlarms(alarm(6, 30, EnumSet.allOf(Day::class.java), "Work", true),
+			alarm(7, 15, EnumSet.of(Day.WEDNESDAY), "Wed", false))
+
+		for (night in listOf("notnight", "night", "notnight"))
+		{
+			viewport = Viewport.STANDARD
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night))
+
+			val main = open(UfgMainActivity::class.java) {
+				it.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == 2
+			}
+			val off = main.findViewById<LinearLayout>(R.id.ufg_main_alarms).getChildAt(1)
+			val quiet = ufgColor(main, R.color.ufg_quiet)
+
+			for (id in listOf(R.id.ufg_row_time, R.id.ufg_row_ampm, R.id.ufg_row_days, R.id.ufg_row_label))
+			{
+				assertEquals("$night: ${main.resources.getResourceEntryName(id)} not quiet",
+					Integer.toHexString(quiet), Integer.toHexString(off.findViewById<TextView>(id).currentTextColor))
+			}
+		}
+	}
+
+	/**
+	 * "Delete" on an alarm's page (0.5.0, plan 4E): on the top line, across
+	 * from the back key, at normal text and at 200%; not there for a new
+	 * alarm; while the alarm is locked, unavailable, and a tap on it does
+	 * nothing (and a click that reached it anyway is refused by the page's
+	 * own check, read again), and its page's "Sound" holds its words whole
+	 * in its dashed outline; deleted, the main screen leaves the alarm out
+	 * with "Undo", which puts it back; deleted again and left, it is deleted
+	 * once the offer runs out.
+	 */
+	@Test
+	@Config(application = NacNfcAlarmClockApplication::class, shadows = [UfgNotificationShadow::class])
+	fun deleteStandsOnTheTopLine()
+	{
+		val app = storeAlarms(alarm(6, 30, EnumSet.allOf(Day::class.java), "Work", true),
+			alarm(7, 15, EnumSet.of(Day.WEDNESDAY), "Wed", false))
+		val dao = NacAlarmDatabase.getInstance(app).alarmDao()
+		val store = StayUpStore(app)
+		val ids = runBlocking { dao.getAllAlarms().sortedBy { it.hour }.map { it.id } }.toMutableList()
+
+		fun count() = runBlocking { dao.getAllAlarms().size }
+
+		for (scale in listOf(1f, 2f))
+		{
+			viewport = Viewport.STANDARD
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers("notnight"))
+			RuntimeEnvironment.setFontScale(scale)
+
+			val how = "at ${(scale * 100).roundToInt()}%"
+
+			fun page(id: Long) = open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, id)).also {
+				insets(it)
+				measure(it)
+			}
+
+			// A new alarm has nothing to delete
+			assertEquals("$how: Delete on a new alarm", View.GONE,
+				page(0).findViewById<View>(R.id.ufg_alarm_delete).visibility)
+
+			// On the top line, across from the back key, its tap area 48 dp high
+			val shown = page(ids[1])
+			val delete = shown.findViewById<View>(R.id.ufg_alarm_delete)
+			val back = shown.findViewById<View>(R.id.ufg_alarm_back)
+			val density = shown.resources.displayMetrics.density
+
+			assertEquals("$how: Delete not shown", View.VISIBLE, delete.visibility)
+			assertTrue("$how: Delete not on the back key's line", delete.parent === back.parent)
+			assertTrue("$how: Delete not across from the back key", delete.left > back.right)
+			assertTrue("$how: Delete's tap area under 48 dp", delete.height >= (48 * density).roundToInt())
+
+			// Locked: unavailable; a tap does nothing, and a click is refused
+			val opened = Date().time - 8 * 60_000L
+
+			store.window = StayUpWindow(openedAt = opened, deadline = opened + 20 * 60_000L, alarmId = ids[1])
+
+			val locked = page(ids[1])
+			val lockedKey = locked.findViewById<View>(R.id.ufg_alarm_delete)
+
+			// The locked page's "Sound", dashed round its words, holds them whole
+			val sound = locked.findViewById<TextView>(R.id.ufg_alarm_sound)
+
+			assertEquals("$how: the locked sound's name cut, \"${sound.text}\"", 0,
+				(0 until sound.lineCount).sumOf { sound.layout.getEllipsisCount(it) })
+			assertEquals("$how: Delete hidden while locked", View.VISIBLE, lockedKey.visibility)
+			assertFalse("$how: Delete available while locked", lockedKey.isEnabled)
+			middleOf(lockedKey, lockedKey).let { (x, y) -> tapAt(lockedKey, x, y) }
+			assertFalse("$how: a tap on Delete while locked closed the page", locked.isFinishing)
+			lockedKey.performClick()
+			settle()
+			assertFalse("$how: Delete while locked closed the page", locked.isFinishing)
+			assertEquals(app.getString(R.string.ufg_alarm_ringing), ShadowToast.getTextOfLatestToast())
+			store.window = StayUpWindow()
+
+			// Deleted, then undone
+			val deleting = page(ids[1])
+			val key = deleting.findViewById<View>(R.id.ufg_alarm_delete)
+
+			middleOf(key, key).let { (x, y) -> tapAt(key, x, y) }
+			settle { deleting.isFinishing }
+			assertTrue("$how: Delete did not close the page", deleting.isFinishing)
+			assertEquals("$how: Delete stored a change", 2, count())
+
+			var main = open(UfgMainActivity::class.java) {
+				it.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == 2
+			}
+
+			deliver(deleting, main, "onAlarmPageClosed")
+			assertEquals("$how: the deleted alarm still shown", 1,
+				main.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount)
+			main.findViewById<View>(R.id.ufg_undo_key).performClick()
+			settle { main.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == 2 }
+			assertEquals("$how: Undo did not put it back", 2,
+				main.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount)
+			assertEquals("$how: Undo did not keep it", 2, count())
+
+			// Deleted, and the offer left to run out
+			val again = page(ids[1])
+
+			again.findViewById<View>(R.id.ufg_alarm_delete).performClick()
+			settle { again.isFinishing }
+			main = open(UfgMainActivity::class.java) {
+				it.findViewById<LinearLayout>(R.id.ufg_main_alarms).childCount == 2
+			}
+			deliver(again, main, "onAlarmPageClosed")
+			shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(
+				UfgUndoLine.shownFor(main, withKey = true) + 1_000L))
+			settle { count() == 1 }
+			assertEquals("$how: the offer ran out and the alarm stayed", 1, count())
+			assertEquals("$how: the other alarm went", ids[0], runBlocking { dao.getAllAlarms().single().id })
+
+			// The deleted alarm stored again, for the next size
+			ids[1] = runBlocking { dao.insert(alarm(7, 15, EnumSet.of(Day.WEDNESDAY), "Wed", false)) }
+		}
+	}
+
 	/** Store these alarms, as the screens test does, with the phone set up to allow them. */
 	private fun storeAlarms(vararg alarms: NacAlarm): Application
 	{
@@ -2848,6 +3219,12 @@ class UfgScreensTest
 
 		assertEquals(listOf("Diary", "Morning plan", "Settings", "About"),
 			(0 until keys.childCount).map { (keys.getChildAt(it) as TextView).text.toString() })
+
+		// 0.5.0, run 1b: each on one line beside the door, as drawn, though
+		// each key is 8 dp wider on each side for its press shade
+		insets(main)
+		measure(main)
+		assertEquals(listOf(1, 1, 1, 1), (0 until keys.childCount).map { (keys.getChildAt(it) as TextView).lineCount })
 
 		main.findViewById<View>(R.id.ufg_main_settings).performClick()
 
