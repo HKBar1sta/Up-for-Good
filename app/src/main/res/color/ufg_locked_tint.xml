@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.5.0: under a chosen day that cannot be changed now (DESIGN.md, section 4,
+     "Unavailable"): quiet at 18%. GPL-3.0-or-later. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+	<item android:color="@color/ufg_quiet" android:alpha="0.18" />
+</selector>

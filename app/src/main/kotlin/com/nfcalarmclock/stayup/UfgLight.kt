@@ -380,6 +380,26 @@ fun ufgDoorScreen(
 }
 
 /**
+ * The ringing door, and the window's, at the largest text: off the screen's
+ * left edge and ufg_door_ring_h_large tall, so that the time can stand at
+ * full size and the plan has the width of the screen (DESIGN.md, section 5;
+ * mockups, large.html). The window takes it too since 0.5.0, part B, and it
+ * grows with a long plan: the room scrolls to the rest of it.
+ */
+fun ufgLargeDoor(door: UfgDoorView)
+{
+	val params = door.layoutParams as LinearLayout.LayoutParams
+	val margin = door.resources.getDimensionPixelSize(R.dimen.ufg_margin)
+
+	params.width = ViewGroup.LayoutParams.MATCH_PARENT
+	params.height = door.resources.getDimensionPixelSize(R.dimen.ufg_door_ring_h_large)
+	params.marginStart = -margin
+	door.layoutParams = params
+	door.leafStart = margin
+	door.growsWithWords = true
+}
+
+/**
  * The height a door that gives way takes (part B's third mending round):
  * what it stands at less what of the column stands under the bar, given up
  * in whole steps of the grid, never taller than drawn nor shorter than
@@ -609,6 +629,13 @@ class UfgRoomDrawable(context: Context) : Drawable()
 	 */
 	var lowDoor = false
 
+	/**
+	 * The shaft's strength in dark while the door is ajar, as a share of full.
+	 * The main screen sets it lower: "Alarms" is read across its shaft
+	 * (DESIGN.md, section 2). Read when the room is next prepared.
+	 */
+	var ajarShaft = AJAR_SHAFT
+
 	/** What the room was last prepared for. */
 	private var key = ""
 
@@ -641,7 +668,7 @@ class UfgRoomDrawable(context: Context) : Drawable()
 	 */
 	fun prepare(width: Int, height: Int, door: RectF?, opening: Float, floorEnd: Int)
 	{
-		val newKey = "$width:$height:$door:$opening:$floorEnd:$night:$lowDoor"
+		val newKey = "$width:$height:$door:$opening:$floorEnd:$night:$lowDoor:$ajarShaft"
 
 		if ((newKey == key) || (width <= 0) || (height <= 0))
 		{
@@ -1037,7 +1064,8 @@ class UfgRoomDrawable(context: Context) : Drawable()
 			g.isAjar ->
 			{
 				val gap = RectF(g.dx + g.dw - dp(R.dimen.ufg_door_gap), g.dt, g.dx + g.dw, g.fy - strip)
-				val under = RectF(g.dx, g.fy - strip, g.dx + g.dw + crack, g.fy)
+				// Ajar, the strip ends with the gap: there is no crack beside it
+				val under = RectF(g.dx, g.fy - strip, g.dx + g.dw, g.fy)
 
 				glow(canvas, gap, 0f, 0f, px(10f), px(2f), day, s)
 				glow(canvas, gap, 0f, 0f, px(40f), px(10f), ufgFade(day, 0.64f), s)
@@ -1131,7 +1159,7 @@ class UfgRoomDrawable(context: Context) : Drawable()
 	{
 		!night -> 1f
 		g.isOpen -> 0.64f
-		g.isAjar -> 0.84f
+		g.isAjar -> ajarShaft
 		else -> 0.74f
 	}
 
@@ -1269,6 +1297,12 @@ class UfgRoomDrawable(context: Context) : Drawable()
 	{
 		/** At most a quarter of each side. */
 		private const val SOFT_SCALE = 0.25f
+
+		/** The ajar shaft's strength in dark, on the ringing and window screens. */
+		const val AJAR_SHAFT = 0.84f
+
+		/** The same on the main screen, where a quiet label stands in the shaft (DESIGN.md, section 2). */
+		const val AJAR_SHAFT_MAIN = 0.64f
 
 		/** One soft pixel stands for this many dp. */
 		private const val SOFT_DP_PER_PIXEL = 2f
@@ -1625,6 +1659,19 @@ class UfgDoorView @JvmOverloads constructor(
 	var heightGivenUp: Int = 0
 
 	/**
+	 * The door grows past the height it is set to when the words on its leaf
+	 * need more (0.5.0, part B: the ringing screen and the window at the
+	 * largest text, where a long plan was cut at the door's foot); the room
+	 * then scrolls.
+	 */
+	var growsWithWords: Boolean = false
+		set(value)
+		{
+			field = value
+			requestLayout()
+		}
+
+	/**
 	 * The least height at which everything on the leaf stands whole: its
 	 * words at their measured heights, and what stretches between them at its
 	 * least. Read once the door is measured.
@@ -1751,13 +1798,33 @@ class UfgDoorView @JvmOverloads constructor(
 	{
 		// A door of a set height that runs off the top reaches up behind the
 		// status bar as well, so the part below the bar keeps its drawn height
-		val spec = if (runsOffTop && (topInset > 0) && (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY))
+		var spec = if (runsOffTop && (topInset > 0) && (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY))
 			MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec) + topInset, MeasureSpec.EXACTLY)
 		else
 			heightMeasureSpec
 
 		measuring = if (MeasureSpec.getMode(spec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(spec) else 0
+
+		if (growsWithWords && (measuring > 0) && !isOpen)
+		{
+			measuring = max(measuring, wordsNeed(widthMeasureSpec))
+			spec = MeasureSpec.makeMeasureSpec(measuring, MeasureSpec.EXACTLY)
+		}
+
 		super.onMeasure(widthMeasureSpec, spec)
+	}
+
+	/**
+	 * The door's height at which its leaf's words all stand whole, measured
+	 * with no bound on their height: at a set height a long text is measured
+	 * no taller than the leaf, so [leafNeeds] would not see what it lacks.
+	 */
+	private fun wordsNeed(widthMeasureSpec: Int): Int
+	{
+		val leaf = findViewById<View>(R.id.ufg_door_leaf) ?: return 0
+
+		measureChildWithMargins(leaf, widthMeasureSpec, 0, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), 0)
+		return leaf.measuredHeight + paddingTop + paddingBottom
 	}
 
 	/** The door's height while it is being measured, where that height is set; 0 where it is not. */
@@ -1998,8 +2065,9 @@ class UfgDoorView @JvmOverloads constructor(
 			canvas.drawRect(doorW, 0f, doorW + crackWidth, leafBottom, sunPaint)
 		}
 
-		// The strip of daylight under the door
-		canvas.drawRect(0f, leafBottom, doorW + crackWidth, h, sunPaint)
+		// The strip of daylight under the door: as far as the crack, or, ajar,
+		// where there is no crack, as far as the gap
+		canvas.drawRect(0f, leafBottom, if (isAjar) doorW else doorW + crackWidth, h, sunPaint)
 
 		// The pull: flat, its side toward the light catching a line of daylight,
 		// its shadow falling away from it
@@ -2674,6 +2742,14 @@ class UfgAlarmLabelView @JvmOverloads constructor(
 	{
 		parts = null
 		text = line
+	}
+
+	/** A label alone (no outside code is paired, so no window opens): two lines at most, cut at the end of the second. */
+	fun showName(name: String)
+	{
+		showPlain(name)
+		maxLines = 2
+		ellipsize = android.text.TextUtils.TruncateAt.END
 	}
 
 	/**

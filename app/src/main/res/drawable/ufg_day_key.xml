@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Up for Good 0.4.0: one day of an alarm, drawn 40 in its 48: a ring; chosen, filled in the
-     key tone; unavailable, dashed, and a chosen one keeps a quiet fill with a smooth edge. GPL-3.0-or-later. -->
+     key tone; unavailable, dashed, a chosen one on a faint tint of quiet, dashed in quiet (0.5.0). GPL-3.0-or-later. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
 	<item android:state_enabled="false" android:state_selected="true">
-		<inset android:inset="4dp"><shape android:shape="oval"><solid android:color="@color/ufg_quiet" /></shape></inset>
+		<inset android:inset="4dp"><shape android:shape="oval"><solid android:color="@color/ufg_locked_tint" />
+			<stroke android:width="@dimen/ufg_outline" android:color="@color/ufg_quiet" android:dashWidth="5dp" android:dashGap="4dp" /></shape></inset>
 	</item>
 	<item android:state_enabled="false">
 		<inset android:inset="4dp"><shape android:shape="oval"><solid android:color="@android:color/transparent" />

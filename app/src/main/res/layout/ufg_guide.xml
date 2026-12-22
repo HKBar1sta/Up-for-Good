@@ -154,7 +154,8 @@
 							<TextView style="@style/Ufg.T.Name" android:text="@string/ufg_code_inside" />
 							<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
 								android:layout_marginTop="@dimen/ufg_s4" android:textColor="@color/ufg_quiet"
-								android:text="@string/ufg_guide_inside_where" />
+								android:text="@string/ufg_guide_inside_where"
+								android:breakStrategy="balanced" tools:ignore="UnusedAttribute" />
 						</LinearLayout>
 					</LinearLayout>
 					<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -171,7 +172,8 @@
 							<TextView style="@style/Ufg.T.Name" android:text="@string/ufg_code_outside" />
 							<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
 								android:layout_marginTop="@dimen/ufg_s4" android:textColor="@color/ufg_quiet"
-								android:text="@string/ufg_guide_outside_where" />
+								android:text="@string/ufg_guide_outside_where"
+								android:breakStrategy="balanced" tools:ignore="UnusedAttribute" />
 						</LinearLayout>
 					</LinearLayout>
 				</LinearLayout>

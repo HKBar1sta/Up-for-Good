@@ -1,46 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Up for Good 0.4.0: a code's printed sheet, small, lying on a pane with its soft shadow (or,
-     with none paired, the dashed place where it will lie), and beside it what kind of code it
-     is and the two ways to change it (design/mockups/codes.html, habit.html). GPL-3.0-or-later. -->
+     with none paired, the dashed place where it will lie), and beside it the two ways to change
+     it. A sheet made here says so under itself, in its own column; what a row with no sheet has
+     to say stands over the keys (design/mockups/codes.html, habit.html). GPL-3.0-or-later. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
 	xmlns:app="http://schemas.android.com/apk/res-auto"
+	xmlns:tools="http://schemas.android.com/tools"
 	android:id="@+id/ufg_sheet_row"
 	android:layout_width="match_parent"
 	android:layout_height="wrap_content"
 	android:orientation="horizontal"
 	android:clipChildren="false">
 
-	<FrameLayout
+	<LinearLayout
+		android:id="@+id/ufg_sheet_side"
 		android:layout_width="@dimen/ufg_sheet_small"
 		android:layout_height="wrap_content"
+		android:orientation="vertical"
 		android:clipChildren="false">
 
-		<com.nfcalarmclock.stayup.UfgPaneLayout
-			android:id="@+id/ufg_sheet_paper"
+		<FrameLayout
 			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
-			android:gravity="center_horizontal"
-			android:paddingStart="@dimen/ufg_s8"
-			android:paddingEnd="@dimen/ufg_s8"
-			android:paddingTop="@dimen/ufg_s12"
-			android:paddingBottom="@dimen/ufg_s8"
-			android:importantForAccessibility="no"
-			app:ufgPaneFill="paper">
-			<ImageView android:id="@+id/ufg_sheet_qr" android:layout_width="72dp" android:layout_height="72dp"
-				android:scaleType="fitXY" android:contentDescription="@string/ufg_code_picture" />
-			<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_sheet_name"
-				android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s4"
-				android:gravity="center" android:letterSpacing="0" android:textColor="@color/ufg_paper_ink"
-				android:breakStrategy="balanced" android:maxLines="3" android:ellipsize="end" />
-		</com.nfcalarmclock.stayup.UfgPaneLayout>
+			android:clipChildren="false">
 
-		<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_sheet_none"
-			android:layout_width="match_parent" android:minHeight="100dp" android:gravity="center"
-			android:padding="@dimen/ufg_s8" android:background="@drawable/ufg_sheet_none"
-			android:breakStrategy="balanced" android:visibility="gone" />
-	</FrameLayout>
+			<com.nfcalarmclock.stayup.UfgPaneLayout
+				android:id="@+id/ufg_sheet_paper"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:gravity="center_horizontal"
+				android:paddingStart="@dimen/ufg_s8"
+				android:paddingEnd="@dimen/ufg_s8"
+				android:paddingTop="@dimen/ufg_s12"
+				android:paddingBottom="@dimen/ufg_s8"
+				android:importantForAccessibility="no"
+				app:ufgPaneFill="paper">
+				<ImageView android:id="@+id/ufg_sheet_qr" android:layout_width="72dp" android:layout_height="72dp"
+					android:scaleType="fitXY" android:contentDescription="@string/ufg_code_picture" />
+				<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_sheet_name"
+					android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s4"
+					android:gravity="center" android:letterSpacing="0" android:textColor="@color/ufg_paper_ink"
+					android:breakStrategy="balanced" android:maxLines="3" android:ellipsize="end" />
+			</com.nfcalarmclock.stayup.UfgPaneLayout>
+
+			<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_sheet_none"
+				android:layout_width="match_parent" android:minHeight="100dp" android:gravity="center"
+				android:padding="@dimen/ufg_s8" android:background="@drawable/ufg_sheet_none"
+				android:breakStrategy="balanced" android:visibility="gone" />
+		</FrameLayout>
+
+		<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_sheet_made"
+			android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s8"
+			android:text="@string/ufg_code_kind_made" android:breakStrategy="balanced"
+			android:visibility="gone" tools:ignore="UnusedAttribute" />
+	</LinearLayout>
 
 	<LinearLayout
+		android:id="@+id/ufg_sheet_keys"
 		android:layout_width="0dp"
 		android:layout_height="wrap_content"
 		android:layout_weight="1"

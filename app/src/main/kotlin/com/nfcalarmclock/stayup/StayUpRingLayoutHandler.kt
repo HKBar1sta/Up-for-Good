@@ -7,7 +7,6 @@ package com.nfcalarmclock.stayup
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -77,14 +76,7 @@ class StayUpRingLayoutHandler(
 		// stand at full size (DESIGN.md, section 5; mockups, large.html)
 		if (large)
 		{
-			val params = door.layoutParams as LinearLayout.LayoutParams
-			val res = activity.resources
-
-			params.width = ViewGroup.LayoutParams.MATCH_PARENT
-			params.height = res.getDimensionPixelSize(R.dimen.ufg_door_ring_h_large)
-			params.marginStart = -res.getDimensionPixelSize(R.dimen.ufg_margin)
-			door.layoutParams = params
-			door.leafStart = res.getDimensionPixelSize(R.dimen.ufg_margin)
+			ufgLargeDoor(door)
 		}
 
 		ufgDoorScreen(
@@ -140,13 +132,16 @@ class StayUpRingLayoutHandler(
 			when
 			{
 				isAgain -> activity.getString(if (window.typed) R.string.ufg_typed_at else R.string.ufg_scanned_at,
-					ufgTime(activity, window.openedAt))
+					// The time and its AM or PM kept on one line
+					ufgTime(activity, window.openedAt).replace(' ', '\u00A0'))
 				config.insideHash.isEmpty() -> notPaired
 				else -> config.insideLabel
-			})
+			},
+			isPaired = config.insideHash.isNotEmpty())
 		showKnobRow(activity.findViewById(R.id.ufg_ring_outside), false,
 			activity.getString(R.string.ufg_code_outside),
-			if (config.outsideHash.isEmpty()) notPaired else config.outsideLabel)
+			if (config.outsideHash.isEmpty()) notPaired else config.outsideLabel,
+			isPaired = config.outsideHash.isNotEmpty())
 
 		val button = text(R.id.ufg_ring_button)
 		val notToday = text(R.id.ufg_ring_not_today)

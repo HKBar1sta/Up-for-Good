@@ -142,11 +142,16 @@
 				android:textColor="@color/ufg_ink" android:text="@string/ufg_setup_locked" android:visibility="gone" />
 			<LinearLayout android:id="@+id/ufg_code_acts" android:layout_width="match_parent"
 				android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-				<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_code_remove"
-					android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-					android:paddingStart="0dp" android:gravity="center_vertical|start"
-					android:background="@drawable/ufg_remove_key"
-					android:text="@string/ufg_code_remove" />
+				<!-- As wide as its words, 120 dp at least, and nothing is tapped in the rest of its
+				     room; while locked its outline takes the room (0.5.0, part B) -->
+				<FrameLayout android:id="@+id/ufg_code_remove_room" android:layout_width="0dp"
+					android:layout_height="wrap_content" android:layout_weight="1">
+					<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_code_remove"
+						android:layout_width="wrap_content" android:layout_height="wrap_content"
+						android:minWidth="120dp" android:paddingStart="0dp" android:paddingEnd="0dp"
+						android:gravity="center_vertical|start" android:background="@drawable/ufg_remove_key"
+						android:text="@string/ufg_code_remove" />
+				</FrameLayout>
 				<TextView style="@style/Ufg.T.MainKey" android:id="@+id/ufg_code_test"
 					android:layout_width="wrap_content" android:layout_height="wrap_content"
 					android:minWidth="144dp" android:text="@string/ufg_code_test" />

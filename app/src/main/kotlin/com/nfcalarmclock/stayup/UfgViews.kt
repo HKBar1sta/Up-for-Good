@@ -409,6 +409,9 @@ class UfgTypingSheetLayout @JvmOverloads constructor(
 	/** The words' column's foot padding as drawn; the keys beside put a margin of their own under the hint. */
 	private var contentFoot = 0
 
+	/** The same column's end padding as drawn: part of it goes to the scroll while the keys stand beside. */
+	private var contentEnd = 0
+
 	/** The keys' height in a row, as measured the last time they stood in one. */
 	private var rowHeight = 0
 
@@ -437,6 +440,7 @@ class UfgTypingSheetLayout @JvmOverloads constructor(
 		after = findViewById(R.id.ufg_typing_after)
 		afterEnd = findViewById(R.id.ufg_typing_after_end)
 		contentFoot = content.paddingBottom
+		contentEnd = content.paddingRight
 	}
 
 	override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
@@ -558,9 +562,21 @@ class UfgTypingSheetLayout @JvmOverloads constructor(
 		// 8 dp stand under it, where the column's end allows
 		val foot = if (side && !hasAfter) dp(WORDS_GAP) else contentFoot
 
-		if (content.paddingBottom != foot)
+		// Beside, the line that shows how far the words are scrolled stood
+		// against the keys (0.5.0, part B): it is drawn inside the scroll's own
+		// padding, so 12 dp of the words' margin are the scroll's instead, and
+		// the words keep their width
+		val clear = if (side) dp(BAR_CLEAR) else 0
+		val end = contentEnd - clear
+
+		if (scroll.paddingRight != clear)
 		{
-			content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, foot)
+			scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, clear, scroll.paddingBottom)
+		}
+
+		if ((content.paddingBottom != foot) || (content.paddingRight != end))
+		{
+			content.setPadding(content.paddingLeft, content.paddingTop, end, foot)
 		}
 
 		if (beside != side)
@@ -581,7 +597,7 @@ class UfgTypingSheetLayout @JvmOverloads constructor(
 		val hasAfter = (after as? TextView)?.text?.isNotEmpty() == true
 		val parts = listOfNotNull(words, if (hasAfter) after else null, label, field)
 		val live = content.measuredWidth - content.paddingLeft - content.paddingRight
-		val inner = column - content.paddingLeft - content.paddingRight
+		val inner = column - content.paddingLeft - contentEnd
 		var total = 0
 
 		for ((i, part) in parts.withIndex())
@@ -618,6 +634,9 @@ class UfgTypingSheetLayout @JvmOverloads constructor(
 	{
 		/** Above the words to copy, at the top of what shows, in dp. */
 		const val WORDS_GAP = 8
+
+		/** Between the scroll's line and the keys beside it, in dp. */
+		const val BAR_CLEAR = 12
 	}
 
 }
@@ -736,10 +755,29 @@ fun ufgSheet(activity: Activity, layout: Int): Pair<BottomSheetDialog, View>
 }
 
 /**
- * A row with its knob (0.4.0): one of the morning's codes, or a habit. The
- * ring is plain; done, it holds a tick and the words stay as they are.
+ * A code's sheet row (ufg_sheet_row): a sheet made here says so under itself,
+ * and its keys start level with its top; otherwise what the row says stands
+ * over the keys (0.5.0, part B).
  */
-fun showKnobRow(row: View, done: Boolean, name: String, where: String)
+fun ufgShowMadeHere(sheet: View, made: Boolean)
+{
+	sheet.findViewById<View>(R.id.ufg_sheet_made).visibility = if (made) View.VISIBLE else View.GONE
+	sheet.findViewById<View>(R.id.ufg_sheet_kind).visibility = if (made) View.GONE else View.VISIBLE
+
+	val first = sheet.findViewById<View>(R.id.ufg_sheet_scan)
+
+	first.layoutParams = (first.layoutParams as ViewGroup.MarginLayoutParams).apply {
+		topMargin = if (made) 0 else sheet.resources.getDimensionPixelSize(R.dimen.ufg_s8)
+	}
+}
+
+/**
+ * A row with its knob (0.4.0): one of the morning's codes. The ring is plain;
+ * done, it holds a tick and the words stay as they are. A screen reader is
+ * told in words what the empty ring shows (0.5.0, part B), unless the code is
+ * not paired, which its line says already.
+ */
+fun showKnobRow(row: View, done: Boolean, name: String, where: String, isPaired: Boolean = true)
 {
 	val nameView = row.findViewById<TextView>(R.id.ufg_knob_name)
 	val whereView = row.findViewById<TextView>(R.id.ufg_knob_where)
@@ -748,5 +786,7 @@ fun showKnobRow(row: View, done: Boolean, name: String, where: String)
 	nameView.text = name
 	whereView.text = where
 	whereView.visibility = if (where.isBlank()) View.GONE else View.VISIBLE
-	row.contentDescription = if (where.isBlank()) name else "$name, $where"
+	row.contentDescription = listOf(name, where,
+		if (!done && isPaired) row.context.getString(R.string.ufg_not_scanned_yet) else "")
+		.filter { it.isNotBlank() }.joinToString(", ")
 }

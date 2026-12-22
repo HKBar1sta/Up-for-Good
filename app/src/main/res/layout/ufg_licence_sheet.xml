@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up for Good 0.5.0: a licence packed into the app, on a sheet in front of About: its name and its
+     text scroll, and "Close" stays under them at the sheet's foot, whatever the text's size.
+     GPL-3.0-or-later. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:tools="http://schemas.android.com/tools"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	android:orientation="vertical">
+
+	<androidx.core.widget.NestedScrollView
+		android:id="@+id/ufg_licence_scroll"
+		android:layout_width="match_parent"
+		android:layout_height="0dp"
+		android:layout_weight="1"
+		android:layout_marginTop="@dimen/ufg_lit_edge"
+		android:overScrollMode="never">
+
+		<com.nfcalarmclock.stayup.UfgColumnLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_gravity="center_horizontal"
+			android:orientation="vertical"
+			android:paddingStart="@dimen/ufg_margin"
+			android:paddingEnd="@dimen/ufg_margin"
+			android:paddingTop="@dimen/ufg_s24"
+			android:paddingBottom="@dimen/ufg_s16">
+			<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_licence_title"
+				android:layout_width="match_parent" android:accessibilityHeading="true"
+				tools:ignore="UnusedAttribute" tools:text="Jost licence" />
+			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_licence_text"
+				android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s16"
+				android:textIsSelectable="true" />
+		</com.nfcalarmclock.stayup.UfgColumnLayout>
+	</androidx.core.widget.NestedScrollView>
+
+	<com.nfcalarmclock.stayup.UfgColumnLayout
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_gravity="center_horizontal"
+		android:orientation="vertical"
+		android:paddingStart="@dimen/ufg_margin"
+		android:paddingEnd="@dimen/ufg_margin"
+		android:paddingTop="@dimen/ufg_s8"
+		android:paddingBottom="@dimen/ufg_s16">
+		<TextView style="@style/Ufg.T.TextKey" android:id="@+id/ufg_licence_close"
+			android:layout_width="wrap_content" android:layout_height="wrap_content"
+			android:layout_gravity="end" android:text="@string/ufg_close" />
+	</com.nfcalarmclock.stayup.UfgColumnLayout>
+</LinearLayout>

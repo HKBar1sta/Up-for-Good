@@ -53,13 +53,14 @@
 			</com.nfcalarmclock.stayup.UfgPaneLayout>
 
 			<!-- The morning: the typing wait (locked while an alarm rings or its window is open;
-			     unavailable with no inside code paired) and how long this morning's list stays -->
+			     unavailable until both codes are paired) and how long this morning's list stays -->
 			<com.nfcalarmclock.stayup.UfgPaneLayout android:id="@+id/ufg_settings_morning_pane" style="@style/Ufg.Pane"
 				android:layout_marginTop="@dimen/ufg_s16">
 				<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_settings_morning" android:text="@string/ufg_morning"
 					android:accessibilityHeading="true" tools:ignore="UnusedAttribute" />
 				<TextView style="@style/Ufg.T.Label" android:layout_marginTop="@dimen/ufg_s8"
-					android:text="@string/ufg_code_wait_label" />
+					android:text="@string/ufg_code_wait_label" android:accessibilityHeading="true"
+					tools:ignore="UnusedAttribute" />
 				<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
 					android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_code_wait_does" />
 				<LinearLayout android:id="@+id/ufg_settings_wait_row" android:layout_width="match_parent"
@@ -81,12 +82,13 @@
 							android:contentDescription="@string/ufg_code_wait_more" />
 					</LinearLayout>
 				</LinearLayout>
-				<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_settings_wait_no_inside"
+				<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_settings_wait_not_yet"
 					android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s4"
-					android:text="@string/ufg_settings_wait_no_inside" android:visibility="gone" />
+					android:visibility="gone" tools:text="@string/ufg_settings_wait_no_inside" />
 
 				<TextView style="@style/Ufg.T.Label" android:layout_marginTop="@dimen/ufg_s24"
-					android:text="@string/ufg_habits_stays" />
+					android:text="@string/ufg_habits_stays" android:accessibilityHeading="true"
+					tools:ignore="UnusedAttribute" />
 				<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
 					android:layout_marginTop="@dimen/ufg_s4" android:text="@string/ufg_habits_stays_does" />
 				<LinearLayout android:id="@+id/ufg_settings_list_row" android:layout_width="match_parent"

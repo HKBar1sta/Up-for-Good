@@ -47,10 +47,10 @@ class UfgTypingSheetTest
 		fun scroll(): ScrollView = sheet.findViewById(R.id.ufg_typing_scroll)
 	}
 
-	/** The sheet, filled as the app fills it, measured and laid out once in 156 dp at 800 dp wide. */
-	private fun open(): Opened
+	/** The sheet, filled as the app fills it, measured and laid out once in 156 dp, on a phone [screenDp] wide with 48 dp of keys at its side. */
+	private fun open(screenDp: Int = 800): Opened
 	{
-		RuntimeEnvironment.setQualifiers("w800dp-h360dp-land-xhdpi")
+		RuntimeEnvironment.setQualifiers("w${screenDp}dp-h360dp-land-xhdpi")
 
 		val activity = Robolectric.buildActivity(UfgBareActivity::class.java).setup().get()
 		val density = activity.resources.displayMetrics.density
@@ -65,7 +65,7 @@ class UfgTypingSheetTest
 		sheet.findViewById<TextView>(R.id.ufg_typing_state).setText(R.string.ufg_typed_words_wait)
 		sheet.findViewById<TextView>(R.id.ufg_typing_confirm).setText(R.string.ufg_ring_stop_confirm)
 
-		val opened = Opened(sheet, (752 * density).toInt(), (156 * density).toInt())
+		val opened = Opened(sheet, ((screenDp - 48) * density).toInt(), (156 * density).toInt())
 
 		lay(opened)
 		assertTrue("the keys stand beside the words", sheet.beside)
@@ -158,6 +158,31 @@ class UfgTypingSheetTest
 		again(opened)
 		opened.sheet.layout(0, 0, opened.sheet.measuredWidth, opened.sheet.measuredHeight)
 		assertEquals(own, scroll.scrollY)
+	}
+
+	/**
+	 * 0.5.0, part B: the line that shows how far the words are scrolled stands
+	 * 12 dp clear of the keys beside them. It is drawn inside the scroll's own
+	 * padding, at its end.
+	 */
+	@Test
+	fun theScrollsLineStandsClearOfTheKeys()
+	{
+		for (screenDp in listOf(640, 720, 800))
+		{
+			val opened = open(screenDp)
+
+			settled(opened)
+
+			val density = opened.sheet.resources.displayMetrics.density
+			val scroll = opened.scroll()
+			val keys = opened.sheet.findViewById<View>(R.id.ufg_typing_keys)
+			val clear = (keys.left - (scroll.right - scroll.paddingRight)) / density
+
+			println("theScrollsLineStandsClearOfTheKeys: $clear dp at $screenDp dp")
+			assertTrue("the words do not scroll at $screenDp dp", scroll.getChildAt(0).height > scroll.height)
+			assertTrue("$clear dp between the line and the keys at $screenDp dp", clear >= 12f)
+		}
 	}
 
 }

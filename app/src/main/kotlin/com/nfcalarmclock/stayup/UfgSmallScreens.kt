@@ -5,15 +5,18 @@
 package com.nfcalarmclock.stayup
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.widget.EditText
-import android.widget.ScrollView
+import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.viewModels
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.nfcalarmclock.BuildConfig
 import com.nfcalarmclock.R
 import com.nfcalarmclock.alarm.NacAlarmViewModel
@@ -22,6 +25,8 @@ import com.nfcalarmclock.system.NacCalendar
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.io.IOException
+import kotlin.math.roundToInt
 
 /**
  * The morning plan: something to look forward to, and the first small step.
@@ -35,6 +40,8 @@ class UfgPlanActivity
 
 	private val alarmViewModel: NacAlarmViewModel by viewModels()
 	private lateinit var store: StayUpStore
+	private val handler = Handler(Looper.getMainLooper())
+	private val saveLater = Runnable { savePlan() }
 
 	override fun onCreate(savedInstanceState: Bundle?)
 	{
@@ -62,9 +69,16 @@ class UfgPlanActivity
 			step.setText(store.config.firstStep)
 		}
 
-		// The door shows the two lines as they are typed
-		wanted.doAfterTextChanged { showPreview() }
-		step.doAfterTextChanged { showPreview() }
+		// The door shows the two lines as they are typed, and they are kept as
+		// typing stops: an alarm that rings now shows them too (0.5.0, part B)
+		for (field in listOf(wanted, step))
+		{
+			field.doAfterTextChanged {
+				showPreview()
+				saveSoon()
+			}
+		}
+
 		hintOnlyWhileEmpty(wanted)
 		hintOnlyWhileEmpty(step)
 		showPreview()
@@ -103,12 +117,40 @@ class UfgPlanActivity
 	override fun onPause()
 	{
 		super.onPause()
+		savePlan()
+	}
 
-		if (!isLocked())
+	override fun onDestroy()
+	{
+		handler.removeCallbacks(saveLater)
+		super.onDestroy()
+	}
+
+	/** Keep the plan once nothing more has been typed for a moment. */
+	private fun saveSoon()
+	{
+		handler.removeCallbacks(saveLater)
+		handler.postDelayed(saveLater, SAVE_AFTER_MS)
+	}
+
+	/** Keep the two lines as they stand, unless an alarm rings or a window is open: the plan in use is theirs. */
+	private fun savePlan()
+	{
+		handler.removeCallbacks(saveLater)
+
+		if (isLocked())
 		{
-			store.config = store.config.copy(
-				wantedThing = findViewById<EditText>(R.id.ufg_plan_wanted).text.toString().trim(),
-				firstStep = findViewById<EditText>(R.id.ufg_plan_first_step).text.toString().trim())
+			return
+		}
+
+		val config = store.config
+		val typed = config.copy(
+			wantedThing = findViewById<EditText>(R.id.ufg_plan_wanted).text.toString().trim(),
+			firstStep = findViewById<EditText>(R.id.ufg_plan_first_step).text.toString().trim())
+
+		if (typed != config)
+		{
+			store.config = typed
 		}
 	}
 
@@ -193,6 +235,12 @@ class UfgPlanActivity
 
 	private fun isLocked(): Boolean = store.window.isOpen || StayUp.isRinging
 
+	companion object
+	{
+		/** How long after the last letter the plan is kept. */
+		private const val SAVE_AFTER_MS = 500L
+	}
+
 }
 
 /**
@@ -216,15 +264,15 @@ class UfgAboutActivity
 		findViewById<TextView>(R.id.ufg_about_source).text =
 			getString(R.string.ufg_about_source, BuildConfig.VERSION_NAME)
 
-		for ((id, file) in listOf(
-			R.id.ufg_about_gpl to "GPL-3.0.txt",
-			R.id.ufg_about_apache to "Apache-2.0.txt",
-			R.id.ufg_about_ofl_serif to "instrument-serif-OFL.txt",
-			R.id.ufg_about_ofl_sans to "jost-OFL.txt"))
+		for ((id, name, file) in listOf(
+			Triple(R.id.ufg_about_gpl, R.string.ufg_about_gpl, "GPL-3.0.txt"),
+			Triple(R.id.ufg_about_apache, R.string.ufg_about_apache, "Apache-2.0.txt"),
+			Triple(R.id.ufg_about_ofl_serif, R.string.ufg_about_ofl_serif, "instrument-serif-OFL.txt"),
+			Triple(R.id.ufg_about_ofl_sans, R.string.ufg_about_ofl_sans, "jost-OFL.txt")))
 		{
 			findViewById<TextView>(id).apply {
 				ufgPressRow(this)
-				setOnClickListener { showLicence(file) }
+				setOnClickListener { showLicence(name, file) }
 				setCompoundDrawablesRelativeWithIntrinsicBounds(null, null,
 					UfgMarkDrawable(context, ufgColor(context, R.color.ufg_ctl)), null)
 			}
@@ -232,30 +280,78 @@ class UfgAboutActivity
 	}
 
 	/**
-	 * Show a licence that is packed into the app.
+	 * A licence that is packed into the app, on a sheet in front of the page
+	 * (0.5.0, part B): its text scrolls and can be selected, and "Close"
+	 * stays at the sheet's foot.
 	 */
-	private fun showLicence(file: String)
+	private fun showLicence(name: Int, file: String)
 	{
 		val words = try
 		{
 			assets.open("licenses/$file").bufferedReader().use { it.readText() }
 		}
-		catch (_: Exception)
+		catch (e: IOException)
 		{
+			NacLog.w("Up for Good: could not read the licence $file: $e")
 			return
 		}
-		val pad = (20 * resources.displayMetrics.density).toInt()
-		val view = TextView(this).apply {
-			text = words
-			textSize = 12f
-			setTextIsSelectable(true)
-			setPadding(pad, pad, pad, pad)
-		}
+		val sheet = BottomSheetDialog(this)
+		val view = layoutInflater.inflate(R.layout.ufg_licence_sheet, FrameLayout(this), false)
 
-		AlertDialog.Builder(this)
-			.setView(ScrollView(this).apply { addView(view) })
-			.setPositiveButton(R.string.ufg_close, null)
-			.show()
+		view.background = UfgRaisedDrawable(this)
+		view.findViewById<TextView>(R.id.ufg_licence_title).setText(name)
+		view.findViewById<TextView>(R.id.ufg_licence_text).text = ufgLicenceText(words)
+		view.findViewById<View>(R.id.ufg_licence_close).setOnClickListener { sheet.dismiss() }
+
+		sheet.setContentView(view)
+		sheet.behavior.maxHeight = resources.displayMetrics.heightPixels -
+			(PAGE_ABOVE_DP * resources.displayMetrics.density).roundToInt()
+		sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+		sheet.behavior.skipCollapsed = true
+		sheet.show()
 	}
 
+	companion object
+	{
+		/** How much of the page still shows above a licence's sheet, in dp. */
+		private const val PAGE_ABOVE_DP = 56
+	}
+
+}
+
+/** A line this long in a licence's file was broken by the file's width, not by its writer. */
+private const val WRAPPED_LINE = 55
+
+/** A numbered or lettered item, which keeps a line of its own. */
+private val LICENCE_ITEM = Regex("""(\d+[.)]|\(?[a-z]\)|[-*])\s.*""")
+
+/**
+ * A licence as it reads on a narrow screen: the file's own line breaks inside a
+ * paragraph, and its indents, are taken out; every word stays as it is, in its
+ * order, and the packed file is unchanged.
+ */
+fun ufgLicenceText(file: String): String
+{
+	val lines = mutableListOf<String>()
+	var before = ""
+
+	for (raw in file.lines())
+	{
+		val line = raw.trim()
+		val goesOn = (before.length >= WRAPPED_LINE) && before.any { it.isLetter() } &&
+			line.any { it.isLetter() } && !LICENCE_ITEM.matches(line)
+
+		if (goesOn)
+		{
+			lines[lines.lastIndex] = "${lines.last()} $line"
+		}
+		else
+		{
+			lines.add(line)
+		}
+
+		before = raw.trimEnd()
+	}
+
+	return lines.joinToString("\n").trim()
 }

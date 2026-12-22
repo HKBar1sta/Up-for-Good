@@ -122,6 +122,10 @@ data class Viewport(
 
 }
 
+/** A plan of 120 characters, the most the page takes. */
+const val LONGEST_PLAN = "Coffee on the balcony, then the long walk down to the river and back before the bus, " +
+	"with loaves from the corner bakery."
+
 /**
  * Robolectric has no switch for whether full-screen alarms are allowed.
  */
@@ -1483,6 +1487,9 @@ class UfgScreensTest
 			this.name = name
 			this.isEnabled = on
 			this.shouldVibrate = true
+			// The phone's own tone, as a new alarm has on a phone (0.5.0, part B)
+			this.mediaPath = "content://settings/system/alarm_alert"
+			this.mediaTitle = ""
 			UfgAlarms.normalise(this)
 		}
 	}
@@ -1809,6 +1816,21 @@ class UfgScreensTest
 				.let { it.getChildAt(it.childCount - 1).performClick() }
 			viewport = Viewport.STANDARD.copy(keyboard = 264)
 			snapOver(habitsPage, "dialog-habit-name-$mode", typed = "Stretch")
+
+			// 0.5.0, part B: a name that is on the list already, refused
+			habitsPage.findViewById<View>(R.id.ufg_habits_add).performClick()
+			settle()
+			ShadowDialog.getLatestDialog().window!!.decorView.findViewById<LinearLayout>(R.id.ufg_habit_add_list)
+				.let { it.getChildAt(it.childCount - 1).performClick() }
+			settle()
+			ShadowDialog.getLatestDialog().window!!.decorView.let { sheet ->
+				sheet.findViewById<android.widget.EditText>(R.id.ufg_habit_name_field).apply {
+					setText(coded[2].name)
+					setSelection(text.length)
+				}
+				sheet.findViewById<View>(R.id.ufg_habit_name_add).performClick()
+			}
+			snapOver(habitsPage, "dialog-habit-name-taken-$mode")
 			viewport = Viewport.STANDARD
 			snap(open(UfgHabitActivity::class.java, UfgHabitActivity.intent(app, coded[0].id)), "habit-hand-$mode")
 			snap(open(UfgHabitActivity::class.java, UfgHabitActivity.intent(app, coded[1].id)), "habit-code-$mode")
@@ -1864,7 +1886,27 @@ class UfgScreensTest
 
 			// One alarm
 			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-$mode")
-			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, 0)), "alarm-new-$mode")
+
+			// Change the alarm an alarm's page holds, and draw the page again
+			fun change(page: UfgAlarmActivity, how: NacAlarm.() -> Unit): UfgAlarmActivity
+			{
+				(UfgAlarmActivity::class.java.getDeclaredField("alarm").apply { isAccessible = true }
+					.get(page) as NacAlarm).how()
+				UfgAlarmActivity::class.java.getDeclaredMethod("show").apply { isAccessible = true }.invoke(page)
+				settle()
+				return page
+			}
+
+			// A new alarm has the phone's own tone; the simulated phone has none to give it
+			snap(change(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, 0))) {
+				mediaPath = alarms[0].mediaPath
+			}, "alarm-new-$mode")
+
+			// 0.5.0, part B: an alarm with no sound; it vibrates, whatever was chosen
+			snap(change(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id))) {
+				mediaPath = ""
+				shouldVibrate = false
+			}, "alarm-no-sound-$mode")
 
 			// The codes' pages: paired, not yet paired, a code the person had,
 			// and a sheet made for another code refused
@@ -1882,6 +1924,7 @@ class UfgScreensTest
 			settle()
 			assertEquals(paired, store.config)
 			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.OUTSIDE)), "code-outside-$mode")
+			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.BACKUP)), "code-backup-$mode")
 			store.config = paired.with(StayUpSlot.INSIDE, "", "", "")
 			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-unpaired-$mode")
 			store.config = paired.with(StayUpSlot.INSIDE, StayUpLogic.hash("5000112637922"), "Kitchen cupboard", "")
@@ -1905,6 +1948,13 @@ class UfgScreensTest
 			refuse(wrongSheet, R.string.ufg_make_wrong_sheet, "show")
 			snap(wrongSheet, "make-wrong-$mode")
 			store.setDraft(StayUpSlot.INSIDE, "")
+
+			// 0.5.0, part B: no subtitle written, so neither key can go on
+			val unwritten = open(UfgMakeCodeActivity::class.java, UfgMakeCodeActivity.intent(app, StayUpSlot.INSIDE))
+
+			unwritten.findViewById<android.widget.EditText>(R.id.ufg_make_subtitle).setText("")
+			settle()
+			snap(unwritten, "make-empty-$mode")
 
 			val pairedPage = open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE))
 
@@ -1957,16 +2007,26 @@ class UfgScreensTest
 			// The plan, written and empty; About
 			snap(open(UfgPlanActivity::class.java), "plan-$mode")
 
-			val plan = open(UfgPlanActivity::class.java)
+			// Left as a phone leaves it: the page keeps what is typed as typing
+			// stops (0.5.0, part B), and nothing of it may come later
+			val planPage = Robolectric.buildActivity(UfgPlanActivity::class.java).setup()
+			val plan = planPage.get()
 
+			settle()
 			plan.findViewById<android.widget.EditText>(R.id.ufg_plan_wanted).setText("")
 			plan.findViewById<android.widget.EditText>(R.id.ufg_plan_first_step).setText("")
 			settle()
 			snap(plan, "plan-empty-$mode")
-			plan.finish()
+			planPage.pause().stop().destroy()
 			settle()
 			store.config = paired
 			snap(open(UfgAboutActivity::class.java), "about-top-$mode", end = "about-end-$mode")
+
+			// 0.5.0, part B: a licence, on a sheet over About
+			val about = open(UfgAboutActivity::class.java)
+
+			about.findViewById<View>(R.id.ufg_about_ofl_serif).performClick()
+			snapOver(about, "about-licence-$mode")
 			snap(open(UfgSettingsActivity::class.java), "settings-top-$mode", end = "settings-end-$mode")
 
 			// 0.5.0, run 2b: with no inside code paired the typing wait is
@@ -1976,7 +2036,7 @@ class UfgScreensTest
 			val noInside = open(UfgSettingsActivity::class.java)
 
 			snap(noInside, "settings-no-inside-top-$mode", end = "settings-no-inside-end-$mode")
-			assertEquals(View.VISIBLE, noInside.findViewById<View>(R.id.ufg_settings_wait_no_inside).visibility)
+			assertEquals(View.VISIBLE, noInside.findViewById<View>(R.id.ufg_settings_wait_not_yet).visibility)
 			assertEquals(View.GONE, noInside.findViewById<View>(R.id.ufg_settings_bar_column).visibility)
 			store.config = paired
 
@@ -2048,6 +2108,17 @@ class UfgScreensTest
 				snap(refused, "$view-$mode")
 			}
 
+			// 0.5.0, part B: the camera allowed, but it does not start
+			StayUp.ringingSince = SystemClock.elapsedRealtime() - 60_000L
+
+			val notStarted = open(StayUpScanActivity::class.java,
+				StayUpScanActivity.intent(app, StayUpScanActivity.MODE_INSIDE))
+
+			StayUpScanActivity::class.java.getDeclaredMethod("onNoCamera", Boolean::class.javaPrimitiveType)
+				.apply { isAccessible = true }
+				.invoke(notStarted, true)
+			settle()
+			snap(notStarted, "scan-no-camera-start-$mode")
 			StayUp.ringingSince = 0
 
 			// The first ring, while typing is not yet offered, and once it is,
@@ -2534,6 +2605,11 @@ class UfgScreensTest
 			RuntimeEnvironment.setFontScale(2f)
 			StayUp.ringingSince = SystemClock.elapsedRealtime()
 			snap(ring(StayUpGate.INSIDE), "ring-200-top-$mode", end = "ring-200-end-$mode")
+
+			// 0.5.0, part B: the longest plan, whole on the ringing door too
+			store.config = paired.copy(wantedThing = LONGEST_PLAN)
+			snap(ring(StayUpGate.INSIDE), "ring-200-long-top-$mode", end = "ring-200-long-end-$mode")
+			store.config = paired
 			StayUp.ringingSince = 0
 			snap(main(), "main-200-top-$mode", end = "main-200-end-$mode")
 			assertMainTimeFits(main())
@@ -2544,6 +2620,13 @@ class UfgScreensTest
 
 			openWindow(late = false)
 			snap(open(StayUpWindowActivity::class.java), "window-200-top-$mode", end = "window-200-end-$mode")
+
+			// 0.5.0, part B: the longest plan the page takes, 120 characters,
+			// stands whole on the door
+			store.config = paired.copy(wantedThing = LONGEST_PLAN)
+			assertEquals(120, LONGEST_PLAN.length)
+			snap(open(StayUpWindowActivity::class.java), "window-200-long-top-$mode", end = "window-200-long-end-$mode")
+			store.config = paired
 
 			// 0.5.0, run 2b: the main screen with every notice, a window open,
 			// and three mornings of typing: "Pair again" under its sentence;
@@ -3529,8 +3612,10 @@ class UfgScreensTest
 		val app = storeAlarms()
 		val store = StayUpStore(app)
 		val inside = madeCode(StayUpSlot.INSIDE, "Bathroom mirror")
+		val outside = madeCode(StayUpSlot.OUTSIDE, "Letterbox")
 
 		assertEquals(null, UfgCodes.pair(app, StayUpSlot.INSIDE, StayUpLogic.hash(inside), inside))
+		assertEquals(null, UfgCodes.pair(app, StayUpSlot.OUTSIDE, StayUpLogic.hash(outside), outside))
 
 		val paired = store.config
 		val waitAtFirst = store.typingWaitMinutes
@@ -3557,6 +3642,8 @@ class UfgScreensTest
 			plusAfter("an alarm ringing", { StayUp.isRinging = true }, { StayUp.isRinging = false })
 			plusAfter("a window open", { store.window = windowOpenNow() }, { store.window = StayUpWindow() })
 			plusAfter("the inside code removed", { store.config = paired.with(StayUpSlot.INSIDE, "", "", "") },
+				{ store.config = paired })
+			plusAfter("the outside code gone", { store.config = paired.with(StayUpSlot.OUTSIDE, "", "", "") },
 				{ store.config = paired })
 
 			open(UfgSettingsActivity::class.java).findViewById<View>(R.id.ufg_settings_wait_more).performClick()
@@ -3587,8 +3674,10 @@ class UfgScreensTest
 		val app = storeAlarms()
 		val store = StayUpStore(app)
 		val inside = madeCode(StayUpSlot.INSIDE, "Bathroom mirror")
+		val outside = madeCode(StayUpSlot.OUTSIDE, "Letterbox")
 
 		assertEquals(null, UfgCodes.pair(app, StayUpSlot.INSIDE, StayUpLogic.hash(inside), inside))
+		assertEquals(null, UfgCodes.pair(app, StayUpSlot.OUTSIDE, StayUpLogic.hash(outside), outside))
 
 		val paired = store.config
 
@@ -3612,7 +3701,7 @@ class UfgScreensTest
 		{
 			// As set: open, no bar, no line under the wait
 			assertTrue(on(R.id.ufg_settings_wait_less) && on(R.id.ufg_settings_wait_more))
-			assertFalse(shown(R.id.ufg_settings_wait_no_inside))
+			assertFalse(shown(R.id.ufg_settings_wait_not_yet))
 			assertFalse(shown(R.id.ufg_settings_bar_column))
 			assertTrue(on(R.id.ufg_settings_guide) && shown(R.id.ufg_settings_guide_mark))
 			assertFalse(shown(R.id.ufg_settings_guide_locked))
@@ -3639,7 +3728,7 @@ class UfgScreensTest
 			assertTrue(shown(R.id.ufg_settings_bar_column))
 			assertEquals(app.getString(R.string.ufg_settings_wait_locked),
 				settings.findViewById<TextView>(R.id.ufg_settings_wait_locked).text.toString())
-			assertFalse(shown(R.id.ufg_settings_wait_no_inside))
+			assertFalse(shown(R.id.ufg_settings_wait_not_yet))
 			assertEquals(ufgColor(settings, R.color.ufg_quiet),
 				settings.findViewById<TextView>(R.id.ufg_settings_wait).currentTextColor)
 			assertFalse(on(R.id.ufg_settings_guide) || shown(R.id.ufg_settings_guide_mark))
@@ -3668,13 +3757,25 @@ class UfgScreensTest
 			store.config = paired.with(StayUpSlot.INSIDE, "", "", "")
 			again()
 			assertFalse(on(R.id.ufg_settings_wait_less) || on(R.id.ufg_settings_wait_more))
-			assertTrue(shown(R.id.ufg_settings_wait_no_inside))
+			assertTrue(shown(R.id.ufg_settings_wait_not_yet))
+			assertEquals(app.getString(R.string.ufg_settings_wait_no_inside),
+				settings.findViewById<TextView>(R.id.ufg_settings_wait_not_yet).text.toString())
 			assertFalse(shown(R.id.ufg_settings_bar_column))
+
+			// An inside code and no outside code: the same, with a line of its own (0.5.0, part B)
+			store.config = paired.with(StayUpSlot.OUTSIDE, "", "", "")
+			again()
+			assertFalse(on(R.id.ufg_settings_wait_less) || on(R.id.ufg_settings_wait_more))
+			assertTrue(shown(R.id.ufg_settings_wait_not_yet))
+			assertEquals(app.getString(R.string.ufg_settings_wait_no_outside),
+				settings.findViewById<TextView>(R.id.ufg_settings_wait_not_yet).text.toString())
+			assertFalse(shown(R.id.ufg_settings_bar_column))
+			store.config = paired.with(StayUpSlot.INSIDE, "", "", "")
 
 			// No inside code and an alarm ringing: one line, the lock's
 			StayUp.isRinging = true
 			again()
-			assertFalse(shown(R.id.ufg_settings_wait_no_inside))
+			assertFalse(shown(R.id.ufg_settings_wait_not_yet))
 			assertTrue(shown(R.id.ufg_settings_bar_column))
 		}
 		finally

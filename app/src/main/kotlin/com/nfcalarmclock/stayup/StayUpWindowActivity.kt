@@ -242,6 +242,13 @@ class StayUpWindowActivity
 		}
 		else
 		{
+			// At the largest text, the ringing screen's door, which grows with
+			// a long plan: the room scrolls to the rest of it (0.5.0, part B)
+			if (ufgLargeText(this))
+			{
+				ufgLargeDoor(door)
+			}
+
 			ufgDoorScreen(
 				root = findViewById(R.id.ufg_window_root),
 				scroll = findViewById(R.id.ufg_window_scroll),
@@ -390,7 +397,7 @@ class StayUpWindowActivity
 		showKnobRow(findViewById(R.id.ufg_window_inside), true,
 			getString(R.string.ufg_code_inside),
 			getString(if (window.typed) R.string.ufg_typed_at else R.string.ufg_scanned_at,
-				ufgTime(this, window.openedAt)))
+				ufgTime(this, window.openedAt).replace(' ', '\u00A0')))
 		showKnobRow(findViewById(R.id.ufg_window_outside), false,
 			getString(R.string.ufg_code_outside), config.outsideLabel)
 

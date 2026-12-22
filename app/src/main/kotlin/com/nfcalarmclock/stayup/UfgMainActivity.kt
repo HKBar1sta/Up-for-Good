@@ -152,6 +152,9 @@ class UfgMainActivity
 		val door = findViewById<UfgDoorView>(R.id.ufg_door)
 
 		door.runsOffTop = true
+
+		// In dark, "Alarms" is read across the shaft while the door is ajar
+		findViewById<UfgRoomLayout>(R.id.ufg_main_room).room.ajarShaft = UfgRoomDrawable.AJAR_SHAFT_MAIN
 		ufgDoorScreen(
 			root = findViewById(R.id.ufg_main_root),
 			scroll = findViewById(R.id.ufg_main_scroll),
@@ -183,7 +186,17 @@ class UfgMainActivity
 		findViewById<ImageView>(R.id.ufg_main_habits_mark).setImageDrawable(
 			UfgMarkDrawable(this, ufgColor(this, R.color.ufg_ctl)))
 		findViewById<View>(R.id.ufg_main_typed_pair).setOnClickListener {
-			startActivity(UfgCodeActivity.intent(this, StayUpSlot.INSIDE))
+			// Checked again here: an alarm may have started ringing, or a
+			// window opened, since the key was drawn
+			if (codesLocked())
+			{
+				Toast.makeText(this, R.string.ufg_setup_locked, Toast.LENGTH_LONG).show()
+				showTypedPair()
+			}
+			else
+			{
+				startActivity(UfgCodeActivity.intent(this, StayUpSlot.INSIDE))
+			}
 		}
 		findViewById<View>(R.id.ufg_main_notice_later).setOnClickListener {
 			// Every kind at once; they come back when an alarm is next set
@@ -791,6 +804,7 @@ class UfgMainActivity
 		// UfgScreensTest.anOffAlarmIsQuietInEitherLook)
 		val quiet = getColorStateList(R.color.ufg_quiet_pressable)
 		val ctl = ufgColor(this, R.color.ufg_ctl)
+		val outsidePaired = store.config.isActive
 
 		for (alarm in shown.rows)
 		{
@@ -800,11 +814,15 @@ class UfgMainActivity
 			val days = UfgMainLogic.daysInWords(order.map { alarm.days.contains(it) }, names, words)
 			val minutes = store.minutesFor(alarm.id)
 			val name = alarm.name.trim()
-			val label = when
+			val line = UfgMainLogic.alarmLine(isOn = alarm.isEnabled, isNamed = name.isNotEmpty(),
+				outsidePaired = outsidePaired)
+			val label = when (line)
 			{
-				!alarm.isEnabled -> getString(R.string.ufg_alarm_off)
-				name.isNotEmpty() -> getString(R.string.ufg_alarm_named_stay_up, name, minutes)
-				else -> getString(R.string.ufg_alarm_stay_up_only, minutes)
+				UfgAlarmLine.OFF -> getString(R.string.ufg_alarm_off)
+				UfgAlarmLine.NAME_AND_STAY_UP -> getString(R.string.ufg_alarm_named_stay_up, name, minutes)
+				UfgAlarmLine.STAY_UP -> getString(R.string.ufg_alarm_stay_up_only, minutes)
+				UfgAlarmLine.NAME -> name
+				UfgAlarmLine.NONE -> ""
 			}
 			val on = row.findViewById<UfgSwitchView>(R.id.ufg_row_on)
 
@@ -833,22 +851,23 @@ class UfgMainActivity
 			// the label whole on the first where it fits (0.5.0); the whole
 			// label is still spoken, from the row's description below
 			row.findViewById<UfgAlarmLabelView>(R.id.ufg_row_label).apply {
-				if (alarm.isEnabled && name.isNotEmpty())
+				when (line)
 				{
-					showLabel(label, name, getString(R.string.ufg_alarm_named_head, name),
+					UfgAlarmLine.NAME_AND_STAY_UP -> showLabel(label, name,
+						getString(R.string.ufg_alarm_named_head, name),
 						getString(R.string.ufg_alarm_stay_up_tail, minutes))
+					UfgAlarmLine.NAME -> showName(label)
+					UfgAlarmLine.OFF, UfgAlarmLine.STAY_UP, UfgAlarmLine.NONE -> showPlain(label)
 				}
-				else
-				{
-					showPlain(label)
-				}
+
+				visibility = if (label.isEmpty()) View.GONE else View.VISIBLE
 			}
 			row.findViewById<ImageView>(R.id.ufg_row_mark).setImageDrawable(UfgMarkDrawable(this, ctl))
 			ufgPressRow(row, switchArea = on)
 
 			val spoken = ufgTime(this, alarm.hour, alarm.minute)
 
-			row.contentDescription = "$spoken, $days, $label"
+			row.contentDescription = listOf(spoken, days, label).filter { it.isNotEmpty() }.joinToString(", ")
 			on.isChecked = alarm.isEnabled
 
 			// An alarm that cannot be changed now shows its switch unavailable
@@ -861,6 +880,7 @@ class UfgMainActivity
 		}
 
 		alignTimes(list)
+		showTypedPair()
 		showDoorWords(doorState)
 
 		// Which notices show depends on whether an alarm is on
@@ -1160,6 +1180,21 @@ class UfgMainActivity
 			typedPanel.setPadding(typedPanel.paddingLeft, resources.getDimensionPixelSize(R.dimen.ufg_s12),
 				typedPanel.paddingRight, resources.getDimensionPixelSize(R.dimen.ufg_s8))
 		}
+
+		showTypedPair()
+	}
+
+	/** No code can be changed while a window is open or an alarm rings, as on the codes' own pages. */
+	private fun codesLocked(): Boolean = store.window.isOpen || StayUp.isRinging
+
+	/**
+	 * "Pair again" shows itself unavailable while its page would refuse it
+	 * (0.5.0, part B). Drawn with the notice and, as a window or a ring
+	 * starts or ends in front, with the alarms' own switches ([showAlarms]).
+	 */
+	private fun showTypedPair()
+	{
+		findViewById<View>(R.id.ufg_main_typed_pair).isEnabled = !codesLocked()
 	}
 
 	/** What a notice says. */

@@ -13,6 +13,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -111,19 +112,25 @@ class UfgCodeActivity
 		ufgBackKey(this, R.id.ufg_code_back)
 		findViewById<TextView>(R.id.ufg_code_title).setText(UfgMainActivity.slotName(slot))
 		findViewById<UfgPlaceView>(R.id.ufg_code_place).isOutside = (slot != StayUpSlot.INSIDE)
-		findViewById<TextView>(R.id.ufg_code_does).setText(when (slot)
+
+		// The backup's page is opened from the outside code's, and returns to it
+		if (slot == StayUpSlot.BACKUP)
 		{
-			StayUpSlot.INSIDE -> R.string.ufg_code_inside_does
-			StayUpSlot.OUTSIDE -> R.string.ufg_code_outside_does
-			StayUpSlot.BACKUP -> R.string.ufg_code_backup_does
-		})
-		findViewById<EditText>(R.id.ufg_code_where_field).setText(store.config.label(slot))
+			findViewById<TextView>(R.id.ufg_code_back).setText(R.string.ufg_code_outside)
+		}
+
+		findViewById<EditText>(R.id.ufg_code_where_field).apply {
+			setText(store.config.label(slot))
+			setHint(placeHint(slot))
+		}
 		shownHash = savedInstanceState?.getString(STATE_HASH) ?: store.config.hash(slot)
 		problem = savedInstanceState?.getInt(STATE_PROBLEM) ?: 0
 
 		findViewById<View>(R.id.ufg_code_test).setOnClickListener {
 			testLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_TEST))
 		}
+
+		ufgShowMadeHere(findViewById(R.id.ufg_code_sheet), made = true)
 
 		// The two ways to change it stand in three places, by state: beside the
 		// sheet, under a code the person had, and at the foot when none is paired
@@ -332,6 +339,16 @@ class UfgCodeActivity
 			visibility = if (problem != 0) View.VISIBLE else View.GONE
 		}
 
+		// With no outside code paired, no window opens whatever is scanned
+		// (0.5.0, part B)
+		findViewById<TextView>(R.id.ufg_code_does).setText(when (slot)
+		{
+			StayUpSlot.INSIDE ->
+				if (config.isActive) R.string.ufg_code_inside_does else R.string.ufg_ring_note_no_outside
+			StayUpSlot.OUTSIDE -> R.string.ufg_code_outside_does
+			StayUpSlot.BACKUP -> R.string.ufg_code_backup_does
+		})
+
 		// Paired: where it is, and its sheet or why there is none
 		findViewById<View>(R.id.ufg_code_where_pane).visibility = if (paired) View.VISIBLE else View.GONE
 		findViewById<View>(R.id.ufg_code_unpaired).visibility = if (paired) View.GONE else View.VISIBLE
@@ -347,7 +364,6 @@ class UfgCodeActivity
 				UfgCodes.bitmap(this, text, resources.getDimensionPixelSize(R.dimen.ufg_sheet_qr_small)))
 			sheet.findViewById<TextView>(R.id.ufg_sheet_name).text =
 				StayUpLogic.subtitleOf(text) ?: config.label(slot)
-			sheet.findViewById<TextView>(R.id.ufg_sheet_kind).setText(R.string.ufg_code_kind_made)
 		}
 
 		for (id in listOf(R.id.ufg_code_had_scan, R.id.ufg_code_had_make, R.id.ufg_code_first_scan,
@@ -401,13 +417,22 @@ class UfgCodeActivity
 		val sixteen = resources.getDimensionPixelSize(R.dimen.ufg_s16)
 
 		findViewById<TextView>(R.id.ufg_code_remove).apply {
-			visibility = if (canRemove) View.VISIBLE else View.GONE
 			isEnabled = !locked
 			typeface = ResourcesCompat.getFont(context, if (locked) R.font.ufg_sans else R.font.ufg_sans_medium)
 			gravity = if (locked) Gravity.CENTER else (Gravity.START or Gravity.CENTER_VERTICAL)
-			setPaddingRelative(if (locked) sixteen else 0, paddingTop,
-				if (locked) sixteen else resources.getDimensionPixelSize(R.dimen.ufg_s12), paddingBottom)
-			(layoutParams as LinearLayout.LayoutParams).marginEnd = if (locked) sixteen else 0
+
+			val side = if (locked) sixteen else 0
+
+			setPaddingRelative(side, paddingTop, side, paddingBottom)
+			layoutParams = layoutParams.apply {
+				width = if (locked) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+			}
+		}
+		findViewById<View>(R.id.ufg_code_remove_room).apply {
+			visibility = if (canRemove) View.VISIBLE else View.GONE
+			layoutParams = (layoutParams as LinearLayout.LayoutParams).apply {
+				marginEnd = if (locked) sixteen else 0
+			}
 		}
 		test.layoutParams = (test.layoutParams as LinearLayout.LayoutParams).apply {
 			width = if (canRemove) LinearLayout.LayoutParams.WRAP_CONTENT else 0
@@ -461,8 +486,7 @@ class UfgMakeCodeActivity
 	/**
 	 * 0.4.0, part B: the code this page has sent to the print screen, and the
 	 * code kept from before when the page opened. "Print again" stands only
-	 * for one of these: a scan begun and given up writes the code down too,
-	 * and is not a print. Kept across a turn; nothing new is stored.
+	 * for one of these. Kept across a turn; nothing new is stored.
 	 */
 	private var printedHere = ""
 	private var draftAtOpen = ""
@@ -541,6 +565,11 @@ class UfgMakeCodeActivity
 
 		// The back key names the page it returns to
 		val place = slot
+
+		if (place != null)
+		{
+			field.setHint(placeHint(place))
+		}
 
 		findViewById<TextView>(R.id.ufg_make_back).text =
 			if (place == null) habit?.name ?: "" else getString(UfgMainActivity.slotName(place))
@@ -669,8 +698,10 @@ class UfgMakeCodeActivity
 		}
 		else
 		{
+			// The code is not written down as the draft here (0.5.0, part B): a
+			// scan given up would leave a code that is on no paper, and drop one
+			// that is. This page keeps it across a turn, and pairing needs none
 			problem = 0
-			setDraft(text())
 			show()
 			pairLauncher.launch(StayUpScanActivity.intent(this, StayUpScanActivity.MODE_PAIR, text()))
 		}
@@ -697,6 +728,14 @@ class UfgMakeCodeActivity
 		{
 			ufgChoose(findViewById(id), size == centimetres)
 		}
+
+		// With no subtitle neither key can go on, and the line under the field
+		// says why (0.5.0, part B)
+		val hasSubtitle = subtitle().isNotEmpty()
+
+		first.isEnabled = hasSubtitle
+		second.isEnabled = hasSubtitle
+		findViewById<View>(R.id.ufg_make_need).visibility = if (hasSubtitle) View.GONE else View.VISIBLE
 
 		// Once this code has gone to the print screen, scanning its sheet is
 		// the next step, and printing again the other
@@ -727,6 +766,9 @@ class UfgMakeCodeActivity
 		// From here on this is the code on paper: keep it, so that the sheet
 		// can still be paired, or printed again, after the app has been closed;
 		// and "Print again" stands, whatever the print screen does
+		val draftBefore = draft()
+		val printedBefore = printedHere
+
 		setDraft(text())
 		printedHere = text()
 		problem = 0
@@ -743,7 +785,11 @@ class UfgMakeCodeActivity
 		}
 		catch (e: Exception)
 		{
+			// No print screen opened, so nothing is on paper: as before the tap
 			NacLog.w("Up for Good: could not print: $e")
+			setDraft(draftBefore)
+			printedHere = printedBefore
+			show()
 			toast(R.string.ufg_make_no_print)
 		}
 	}
@@ -782,6 +828,13 @@ class UfgMakeCodeActivity
 
 }
 
+/** An example of where a code may be: the inside code's is in the home (0.5.0, part B). */
+private fun placeHint(slot: StayUpSlot): Int = when (slot)
+{
+	StayUpSlot.INSIDE -> R.string.ufg_code_where_hint_inside
+	StayUpSlot.OUTSIDE, StayUpSlot.BACKUP -> R.string.ufg_code_where_hint
+}
+
 /** The making page's rules, kept apart so that they can be tested. */
 object UfgMakeLogic
 {
@@ -789,8 +842,7 @@ object UfgMakeLogic
 	/**
 	 * The code on the page has gone to the print screen: it is the draft kept,
 	 * unchanged since, and either this page sent it to the print screen or it
-	 * was the draft already kept when the page opened. A draft written only
-	 * because a scan of its sheet was begun is not a print (0.4.0, part B).
+	 * was the draft already kept when the page opened (0.4.0, part B).
 	 *
 	 * @param printedHere The code this page sent to the print screen, or "".
 	 * @param draftAtOpen The draft kept when the page opened, or "".

@@ -194,7 +194,31 @@ enum class UfgTypingWait
 	LOCKED,
 
 	/** No inside code is paired: a typed sentence stops the alarm at once, so it means nothing yet. */
-	NO_INSIDE
+	NO_INSIDE,
+
+	/** An inside code is paired but no outside code: the same, until the outside code is paired. */
+	NO_OUTSIDE
+
+}
+
+/** What an alarm row on the main screen says under its days (0.5.0, part B). */
+enum class UfgAlarmLine
+{
+
+	/** The alarm is off. */
+	OFF,
+
+	/** Its name, and how long to stay up. */
+	NAME_AND_STAY_UP,
+
+	/** How long to stay up; it has no name. */
+	STAY_UP,
+
+	/** Its name alone: with no outside code paired, no window opens. */
+	NAME,
+
+	/** Nothing: no name, and no window opens. */
+	NONE
 
 }
 
@@ -507,13 +531,30 @@ object UfgMainLogic
 	 * whether or not an inside code is paired (one line then, the lock's,
 	 * plan 10.9); otherwise unavailable with no inside code paired.
 	 */
-	fun typingWait(insidePaired: Boolean, ringing: Boolean, windowOpen: Boolean): UfgTypingWait
+	fun typingWait(insidePaired: Boolean, outsidePaired: Boolean, ringing: Boolean, windowOpen: Boolean): UfgTypingWait
 	{
 		return when
 		{
 			ringing || windowOpen -> UfgTypingWait.LOCKED
 			!insidePaired -> UfgTypingWait.NO_INSIDE
+			!outsidePaired -> UfgTypingWait.NO_OUTSIDE
 			else -> UfgTypingWait.OPEN
+		}
+	}
+
+	/**
+	 * What an alarm row says under its days. How long to stay up is said only
+	 * where a window would open: once an outside code is paired.
+	 */
+	fun alarmLine(isOn: Boolean, isNamed: Boolean, outsidePaired: Boolean): UfgAlarmLine
+	{
+		return when
+		{
+			!isOn -> UfgAlarmLine.OFF
+			isNamed && outsidePaired -> UfgAlarmLine.NAME_AND_STAY_UP
+			outsidePaired -> UfgAlarmLine.STAY_UP
+			isNamed -> UfgAlarmLine.NAME
+			else -> UfgAlarmLine.NONE
 		}
 	}
 

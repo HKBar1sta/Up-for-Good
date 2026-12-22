@@ -447,6 +447,7 @@
 	<string name="ufg_morning">The morning</string>
 	<string name="ufg_settings_wait_locked">While an alarm rings or its window is open, the typing wait cannot be changed.</string>
 	<string name="ufg_settings_wait_no_inside">No inside code is paired, so a typed sentence stops the alarm at once. This wait counts once one is paired.</string>
+	<string name="ufg_settings_wait_no_outside">The outside code is not paired yet, so a typed sentence stops the alarm at once. This wait counts once it is paired.</string>
 	<string name="ufg_about">About</string>
 		<string name="ufg_notice_notifications">Notifications are off, so an alarm cannot show.</string>
 	<string name="ufg_notice_channel">One kind of notification is off, so an alarm or its window may not show.</string>
@@ -516,6 +517,7 @@
 	<string name="ufg_code_backup_does">A second outside code, for the day the first is covered or gone.</string>
 	<string name="ufg_code_where">Where it is</string>
 	<string name="ufg_code_where_hint">For example: front gate, on the letterbox</string>
+	<string name="ufg_code_where_hint_inside">For example: bathroom mirror</string>
 	<string name="ufg_code_kind_made">QR code, made here</string>
 	<string name="ufg_code_kind_other">A code you already had</string>
 	<string name="ufg_code_test">Test it</string>
@@ -594,6 +596,8 @@
 	<string name="ufg_ring_stop_sentence">I am awake and out of bed</string>
 	<string name="ufg_ring_stop_confirm">Stop the alarm</string>
 	<string name="ufg_scanned_at">Scanned %1$s</string>
+	<!-- Spoken only, after a code's name and place, while its ring holds no tick -->
+	<string name="ufg_not_scanned_yet">not scanned yet</string>
 	<string name="ufg_typed_at">Stopped by typing %1$s</string>
 	<string name="ufg_time_is_up">Time is up</string>
 	<string name="ufg_window_by">Scan the outside code by</string>
@@ -679,7 +683,7 @@
 	<string name="ufg_not_today">Not today</string>
 	<string name="ufg_not_today_sentence">I am choosing not to go out this morning</string>
 	<string name="ufg_not_today_lead">Some mornings it is the right call. To close the window without the outside code, type this sentence:</string>
-	<string name="ufg_not_today_after">The diary will say “Not today”. Nothing else happens.</string>
+	<string name="ufg_not_today_after">The diary will say “Not&#160;today”. Nothing else happens.</string>
 	<string name="ufg_not_today_confirm">Close the window</string>
 	<string name="ufg_not_today_back">Go back</string>
 
@@ -703,7 +707,7 @@
 	<string name="ufg_scan_stops">The alarm stops when the code is scanned.</string>
 	<string name="ufg_scan_closes">The window closes when the code is scanned.</string>
 	<string name="ufg_scan_typing_now">Words can be typed in place of the code.</string>
-	<string name="ufg_scan_sentence_note">A sentence can be typed in place of the outside code. The diary will then say “Not today”.</string>
+	<string name="ufg_scan_sentence_note">A sentence can be typed in place of the outside code. The diary will then say “Not&#160;today”.</string>
 	<plurals name="ufg_scan_typing_after">
 		<item quantity="one">Words can be typed in place of the code once the alarm has rung for %1$d&#160;minute.</item>
 		<item quantity="other">Words can be typed in place of the code once the alarm has rung for %1$d&#160;minutes.</item>
@@ -711,7 +715,7 @@
 	<string name="ufg_scan_cancel">Back</string>
 	<string name="ufg_scan_type">Type a sentence instead</string>
 	<string name="ufg_scan_type_lead">The camera cannot be used, so the code cannot be scanned. Type this sentence instead:</string>
-	<string name="ufg_scan_type_after">In place of the outside code, the diary will say “Not today”.</string>
+	<string name="ufg_scan_type_after">In place of the outside code, the diary will say “Not&#160;today”.</string>
 
 	<!-- Morning habits (0.3.0). Plain names, and no sentence that says a habit
 	     is good for anything -->

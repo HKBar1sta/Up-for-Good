@@ -216,6 +216,11 @@ class UfgHabitsActivity
 		val (sheet, view) = ufgSheet(this, R.layout.ufg_habit_name_sheet)
 		val field = view.findViewById<EditText>(R.id.ufg_habit_name_field)
 		val problem = view.findViewById<TextView>(R.id.ufg_habit_name_problem)
+		val add = view.findViewById<View>(R.id.ufg_habit_name_add)
+
+		// "Add", and the keyboard's Done, do nothing while the name is blank
+		fun hasName() = StayUpHabitLogic.tidyName(field.text.toString()).isNotEmpty()
+
 		val confirm = {
 			val refusal = store.addHabit(field.text.toString())
 
@@ -233,9 +238,11 @@ class UfgHabitsActivity
 
 		field.filters = arrayOf(InputFilter.LengthFilter(StayUpHabitLogic.MAX_NAME))
 		field.setOnEditorActionListener { _, action, _ ->
-			(action == EditorInfo.IME_ACTION_DONE).also { if (it) confirm() }
+			(action == EditorInfo.IME_ACTION_DONE).also { if (it && hasName()) confirm() }
 		}
-		view.findViewById<View>(R.id.ufg_habit_name_add).setOnClickListener { confirm() }
+		add.isEnabled = hasName()
+		field.doAfterTextChanged { add.isEnabled = hasName() }
+		add.setOnClickListener { confirm() }
 		view.findViewById<View>(R.id.ufg_habit_name_back).setOnClickListener { sheet.dismiss() }
 
 		// The window is resized above the keyboard, so the sheet stands on it
@@ -369,8 +376,11 @@ class UfgHabitActivity
 			problem = 0
 			startActivity(UfgMakeCodeActivity.habitIntent(this, habitId))
 		}
-		// It goes at once; the habits page says so, with "Undo"
+		// It goes at once; the habits page says so, with "Undo". The name typed
+		// is kept first, so that "Undo" brings it back; one that is refused
+		// does not keep the habit (0.5.0, part B)
 		findViewById<View>(R.id.ufg_habit_remove).setOnClickListener {
+			saveName()
 			store.removeHabit(habitId)?.let { setResult(RESULT_OK, removedResult(it)) }
 			finish()
 		}
@@ -532,8 +542,9 @@ class UfgHabitActivity
 		val paper = sheet.findViewById<View>(R.id.ufg_sheet_paper)
 
 		sheet.visibility = if (byCode) View.VISIBLE else View.GONE
-		(paper.parent as View).visibility = if (had) View.GONE else View.VISIBLE
-		(sheet.findViewById<View>(R.id.ufg_sheet_kind).parent as View).layoutParams.let {
+		ufgShowMadeHere(sheet, made)
+		sheet.findViewById<View>(R.id.ufg_sheet_side).visibility = if (had) View.GONE else View.VISIBLE
+		sheet.findViewById<View>(R.id.ufg_sheet_keys).layoutParams.let {
 			(it as ViewGroup.MarginLayoutParams).marginStart =
 				if (had) 0 else resources.getDimensionPixelSize(R.dimen.ufg_s24)
 		}
@@ -542,12 +553,8 @@ class UfgHabitActivity
 			visibility = if (habit.hasCode) View.GONE else View.VISIBLE
 			setText(R.string.ufg_habit_no_code)
 		}
-		sheet.findViewById<TextView>(R.id.ufg_sheet_kind).setText(when
-		{
-			made -> R.string.ufg_code_kind_made
-			had -> R.string.ufg_code_kind_other
-			else -> R.string.ufg_habit_until
-		})
+		sheet.findViewById<TextView>(R.id.ufg_sheet_kind).setText(
+			if (had) R.string.ufg_code_kind_other else R.string.ufg_habit_until)
 		sheet.findViewById<TextView>(R.id.ufg_sheet_says).apply {
 			visibility = if (had) View.VISIBLE else View.GONE
 			setText(R.string.ufg_code_had_note)

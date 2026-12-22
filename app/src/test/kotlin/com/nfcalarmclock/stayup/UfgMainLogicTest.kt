@@ -115,7 +115,7 @@ class UfgMainLogicTest
 		// Kept from before: the page opened on it
 		assertTrue(UfgMakeLogic.printed(code, code, printedHere = "", draftAtOpen = code))
 
-		// A scan of its sheet begun and given up writes the draft too, but is not a print
+		// Kept, but neither from before nor sent from this page: not known to be on paper
 		assertFalse(UfgMakeLogic.printed(code, code, printedHere = "", draftAtOpen = ""))
 		assertFalse(UfgMakeLogic.printed(code, code, printedHere = "", draftAtOpen = "UFG:inside:Q9X1"))
 
@@ -466,19 +466,59 @@ class UfgMainLogicTest
 	@Test
 	fun theTypingWaitIsLockedWhileAnAlarmRingsOrAWindowIsOpen()
 	{
-		assertEquals(UfgTypingWait.LOCKED, UfgMainLogic.typingWait(insidePaired = true, ringing = true, windowOpen = false))
-		assertEquals(UfgTypingWait.LOCKED, UfgMainLogic.typingWait(insidePaired = true, ringing = false, windowOpen = true))
+		assertEquals(UfgTypingWait.LOCKED, UfgMainLogic.typingWait(insidePaired = true, outsidePaired = true, ringing = true, windowOpen = false))
+		assertEquals(UfgTypingWait.LOCKED, UfgMainLogic.typingWait(insidePaired = true, outsidePaired = true, ringing = false, windowOpen = true))
 
 		// With no inside code as well: one line, the lock's
-		assertEquals(UfgTypingWait.LOCKED, UfgMainLogic.typingWait(insidePaired = false, ringing = true, windowOpen = false))
-		assertEquals(UfgTypingWait.LOCKED, UfgMainLogic.typingWait(insidePaired = false, ringing = false, windowOpen = true))
+		assertEquals(UfgTypingWait.LOCKED, UfgMainLogic.typingWait(insidePaired = false, outsidePaired = true, ringing = true, windowOpen = false))
+		assertEquals(UfgTypingWait.LOCKED, UfgMainLogic.typingWait(insidePaired = false, outsidePaired = true, ringing = false, windowOpen = true))
 	}
 
 	@Test
 	fun theTypingWaitIsUnavailableWithNoInsideCodeAndOpenOtherwise()
 	{
-		assertEquals(UfgTypingWait.NO_INSIDE, UfgMainLogic.typingWait(insidePaired = false, ringing = false, windowOpen = false))
-		assertEquals(UfgTypingWait.OPEN, UfgMainLogic.typingWait(insidePaired = true, ringing = false, windowOpen = false))
+		assertEquals(UfgTypingWait.NO_INSIDE, UfgMainLogic.typingWait(insidePaired = false, outsidePaired = true, ringing = false, windowOpen = false))
+		assertEquals(UfgTypingWait.OPEN, UfgMainLogic.typingWait(insidePaired = true, outsidePaired = true, ringing = false, windowOpen = false))
+	}
+
+	/** 0.5.0, part B: with no outside code paired a sentence stops the alarm at once, so there is nothing to wait for. */
+	@Test
+	fun theTypingWaitIsUnavailableWithNoOutsideCodeToo()
+	{
+		assertEquals(UfgTypingWait.NO_OUTSIDE,
+			UfgMainLogic.typingWait(insidePaired = true, outsidePaired = false, ringing = false, windowOpen = false))
+
+		// Neither code: the inside code's line, as before
+		assertEquals(UfgTypingWait.NO_INSIDE,
+			UfgMainLogic.typingWait(insidePaired = false, outsidePaired = false, ringing = false, windowOpen = false))
+
+		// Locked: one line, the lock's
+		assertEquals(UfgTypingWait.LOCKED,
+			UfgMainLogic.typingWait(insidePaired = true, outsidePaired = false, ringing = true, windowOpen = false))
+		assertEquals(UfgTypingWait.LOCKED,
+			UfgMainLogic.typingWait(insidePaired = true, outsidePaired = false, ringing = false, windowOpen = true))
+	}
+
+	/** 0.5.0, part B: how long to stay up is said only where a window would open. */
+	@Test
+	fun anAlarmRowSaysHowLongToStayUpOnlyWithAnOutsideCodePaired()
+	{
+		fun line(on: Boolean, named: Boolean, paired: Boolean) =
+			UfgMainLogic.alarmLine(isOn = on, isNamed = named, outsidePaired = paired)
+
+		assertEquals(UfgAlarmLine.NAME_AND_STAY_UP, line(on = true, named = true, paired = true))
+		assertEquals(UfgAlarmLine.STAY_UP, line(on = true, named = false, paired = true))
+		assertEquals(UfgAlarmLine.NAME, line(on = true, named = true, paired = false))
+		assertEquals(UfgAlarmLine.NONE, line(on = true, named = false, paired = false))
+
+		// Off says so, whatever is paired
+		for (named in listOf(true, false))
+		{
+			for (paired in listOf(true, false))
+			{
+				assertEquals(UfgAlarmLine.OFF, line(on = false, named = named, paired = paired))
+			}
+		}
 	}
 
 	@Test

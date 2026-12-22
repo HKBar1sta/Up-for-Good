@@ -314,6 +314,13 @@ class StayUpScanActivity
 		findViewById<View>(R.id.ufg_scan_camera).visibility = View.VISIBLE
 		findViewById<View>(R.id.ufg_scan_main).visibility = View.GONE
 		findViewById<View>(R.id.ufg_scan_type).visibility = View.GONE
+		showCameraNote()
+		setBackWidth(narrow = false)
+	}
+
+	/** What scanning does, under the camera, where the mode has such a line. */
+	private fun showCameraNote()
+	{
 		findViewById<TextView>(R.id.ufg_scan_note).apply {
 			when (mode)
 			{
@@ -322,13 +329,16 @@ class StayUpScanActivity
 			}
 			visibility = if ((mode == MODE_INSIDE) || (mode == MODE_OUTSIDE)) View.VISIBLE else View.GONE
 		}
-		setBackWidth(narrow = false)
 	}
 
-	/** A code that is not the one asked for: said in front, under the camera, until the next. */
+	/**
+	 * A code that is not the one asked for: said in front, under the camera,
+	 * until the next, in the place of the camera's own line (0.5.0, part B).
+	 */
 	private fun showWrong(words: Int)
 	{
 		wrong = words
+		findViewById<View>(R.id.ufg_scan_note).visibility = View.GONE
 		findViewById<TextView>(R.id.ufg_scan_wrong).apply {
 			setText(words)
 			visibility = View.VISIBLE
@@ -525,6 +535,7 @@ class StayUpScanActivity
 	private fun startScanning()
 	{
 		findViewById<View>(R.id.ufg_scan_wrong).visibility = View.GONE
+		showCameraNote()
 		isScanning = true
 		scanner.visibility = View.VISIBLE
 		scanner.decodeContinuous(callback)

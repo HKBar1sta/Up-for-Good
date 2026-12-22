@@ -74,8 +74,13 @@
 					android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
 					android:hint="@string/ufg_code_where_hint" android:inputType="textCapSentences"
 					android:maxLength="60" android:singleLine="true" android:importantForAutofill="no" />
+				<!-- While the subtitle is empty: why both keys are unavailable (0.5.0, part B) -->
+				<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_make_need" android:layout_width="match_parent"
+					android:layout_marginTop="@dimen/ufg_s8" android:text="@string/ufg_make_need_subtitle"
+					android:accessibilityLiveRegion="polite" android:visibility="gone" />
 				<TextView style="@style/Ufg.T.Label" android:layout_marginTop="@dimen/ufg_s12"
-					android:text="@string/ufg_make_size" />
+					android:text="@string/ufg_make_size" android:accessibilityHeading="true"
+					tools:ignore="UnusedAttribute" />
 				<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
 					android:layout_marginTop="@dimen/ufg_s4" android:orientation="horizontal">
 					<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_make_size_a" android:layout_width="0dp"
@@ -89,7 +94,8 @@
 						android:paddingStart="@dimen/ufg_s8" android:paddingEnd="@dimen/ufg_s8" />
 				</LinearLayout>
 				<TextView style="@style/Ufg.T.Label" android:layout_marginTop="@dimen/ufg_s12"
-					android:text="@string/ufg_make_reads" />
+					android:text="@string/ufg_make_reads" android:accessibilityHeading="true"
+					tools:ignore="UnusedAttribute" />
 				<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_make_reads_1" android:layout_width="match_parent"
 					android:layout_marginTop="@dimen/ufg_s4" />
 				<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_make_reads_2" android:layout_width="match_parent" />
@@ -117,9 +123,11 @@
 			android:paddingStart="@dimen/ufg_margin"
 			android:paddingEnd="@dimen/ufg_margin">
 			<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_make_first"
-				android:layout_width="match_parent" android:layout_height="wrap_content" />
+				android:layout_width="match_parent" android:layout_height="wrap_content"
+				android:textColor="@color/ufg_control_text_unlit" />
 			<TextView style="@style/Ufg.T.MainKey" android:id="@+id/ufg_make_second"
-				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s8" />
+				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s8"
+				android:textColor="@color/ufg_key_text_unlit" />
 		</com.nfcalarmclock.stayup.UfgColumnLayout>
 	</FrameLayout>
 </com.nfcalarmclock.stayup.UfgRoomLayout>

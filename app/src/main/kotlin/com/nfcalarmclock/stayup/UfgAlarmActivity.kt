@@ -260,7 +260,11 @@ class UfgAlarmActivity
 		// screen reader reads as a switch with its state (0.4.0, part B)
 		findViewById<View>(R.id.ufg_alarm_vibrate_row).apply {
 			setOnClickListener {
-				alarm.shouldVibrate = !alarm.shouldVibrate
+				if (!onlyVibrates(alarm))
+				{
+					alarm.shouldVibrate = !alarm.shouldVibrate
+				}
+
 				show()
 			}
 			androidx.core.view.ViewCompat.setAccessibilityDelegate(this, object : androidx.core.view.AccessibilityDelegateCompat()
@@ -271,7 +275,7 @@ class UfgAlarmActivity
 					super.onInitializeAccessibilityNodeInfo(host, info)
 					info.className = android.widget.Switch::class.java.name
 					info.isCheckable = true
-					info.isChecked = alarm.shouldVibrate
+					info.isChecked = alarm.shouldVibrate || onlyVibrates(alarm)
 				}
 			})
 		}
@@ -290,6 +294,13 @@ class UfgAlarmActivity
 	}
 
 	private fun isLocked(alarm: NacAlarm): Boolean = isLocked(alarm, store, isNew = isNew)
+
+	/**
+	 * With no sound the alarm vibrates whatever was chosen (0.5.0, part B):
+	 * the page shows it on and unavailable. The choice itself is not written,
+	 * so that it stands again once a sound is chosen.
+	 */
+	private fun onlyVibrates(alarm: NacAlarm): Boolean = alarm.mediaPath.isEmpty()
 
 	/**
 	 * Draw the alarm as it stands. While it is locked, every control is drawn
@@ -332,7 +343,7 @@ class UfgAlarmActivity
 		findViewById<TextView>(R.id.ufg_alarm_sound).apply {
 			text = when
 			{
-				alarm.mediaPath.isEmpty() -> getString(R.string.ufg_alarm_sound_none)
+				onlyVibrates(alarm) -> getString(R.string.ufg_alarm_sound_none)
 				else -> alarm.mediaTitle.ifBlank { getString(R.string.ufg_alarm_sound_default) }
 			}
 			setTextColor(if (locked) quiet else ink)
@@ -344,11 +355,13 @@ class UfgAlarmActivity
 		}
 		showSoundLocked(locked)
 
-		findViewById<View>(R.id.ufg_alarm_vibrate_row).isEnabled = !locked
-		findViewById<TextView>(R.id.ufg_alarm_vibrate_label).setTextColor(if (locked) quiet else ink)
+		val vibrationSet = locked || onlyVibrates(alarm)
+
+		findViewById<View>(R.id.ufg_alarm_vibrate_row).isEnabled = !vibrationSet
+		findViewById<TextView>(R.id.ufg_alarm_vibrate_label).setTextColor(if (vibrationSet) quiet else ink)
 		findViewById<UfgSwitchView>(R.id.ufg_alarm_vibrate).apply {
-			isChecked = alarm.shouldVibrate
-			isEnabled = !locked
+			isChecked = alarm.shouldVibrate || onlyVibrates(alarm)
+			isEnabled = !vibrationSet
 		}
 
 		// One step of five minutes; an end that cannot go further is unavailable

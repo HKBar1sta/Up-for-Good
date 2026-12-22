@@ -414,16 +414,17 @@ class UfgSettingsActivity
 		}
 	}
 
-	/** The typing wait as it stands now: open, locked, or unavailable with no inside code. */
+	/** The typing wait as it stands now: open, locked, or unavailable while a code is not paired. */
 	private fun typingWait(): UfgTypingWait = UfgMainLogic.typingWait(
 		insidePaired = store.config.insideHash.isNotEmpty(),
+		outsidePaired = store.config.isActive,
 		ringing = StayUp.isRinging,
 		windowOpen = store.window.isOpen)
 
 	/**
 	 * A minute more or less before typing may stand in for the inside code.
 	 * Checked again here, not only when the page was drawn: an alarm may have
-	 * started ringing, a window opened or the inside code gone since, and a
+	 * started ringing, a window opened or a code gone since, and a
 	 * ringing alarm's wait must not be shortened (0.4.0's check, extended).
 	 */
 	private fun changeWait(by: Int)
@@ -468,9 +469,19 @@ class UfgSettingsActivity
 		findViewById<View>(R.id.ufg_settings_wait_more).isEnabled =
 			waitOpen && (StayUpLogic.clampTypingWait(wait + 1) != wait)
 
-		// Locked and with no inside code at once: one line, the lock's
-		findViewById<View>(R.id.ufg_settings_wait_no_inside).visibility =
-			if (state == UfgTypingWait.NO_INSIDE) View.VISIBLE else View.GONE
+		// Why it means nothing yet. Locked and with a code not paired at once:
+		// one line, the lock's
+		findViewById<TextView>(R.id.ufg_settings_wait_not_yet).apply {
+			val why = when (state)
+			{
+				UfgTypingWait.NO_INSIDE -> R.string.ufg_settings_wait_no_inside
+				UfgTypingWait.NO_OUTSIDE -> R.string.ufg_settings_wait_no_outside
+				UfgTypingWait.OPEN, UfgTypingWait.LOCKED -> null
+			}
+
+			why?.let { setText(it) }
+			visibility = if (why != null) View.VISIBLE else View.GONE
+		}
 
 		findViewById<TextView>(R.id.ufg_settings_list).text = ufgHoursMinutes(this, list)
 		findViewById<View>(R.id.ufg_settings_list_less).isEnabled =
