@@ -7,6 +7,8 @@ package com.nfcalarmclock.stayup
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -26,6 +28,7 @@ import com.nfcalarmclock.log.NacLog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * The rows of this morning's list, the closing sentence and "Done". The same
@@ -78,6 +81,7 @@ class UfgMorningPart(
 
 			row.minimumHeight = activity.resources.getDimensionPixelSize(rowHeight)
 			ufgPressRow(row)
+			ufgSpaceRow(row)
 			drawRow(row, item, list.openedAt)
 			holder.addView(row)
 		}
@@ -162,7 +166,7 @@ class UfgMorningPart(
 		}
 
 		// Read out as the tick-box it looks like
-		row.contentDescription = item.name
+		row.contentDescription = if (item.hash.isEmpty()) item.name else "${item.name}, ${line.text}"
 		row.accessibilityDelegate = object : View.AccessibilityDelegate()
 		{
 			override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo)
@@ -234,6 +238,16 @@ class UfgMorningActivity
 
 	private lateinit var part: UfgMorningPart
 
+	/** The phone is turned on its side: the shorter sky ([turnYard]). */
+	private val isTurned: Boolean
+		get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+	/** How much of its drawn height the yard has given up, in px ([fitYard]). */
+	private var yardGivenUp = 0
+
+	/** The yard's height is settled: a habit was touched. */
+	private var yardStands = false
+
 	private val scanLauncher =
 		registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
 			part.onScanResult(it)
@@ -259,9 +273,15 @@ class UfgMorningActivity
 		ufgPageScreen(findViewById(R.id.ufg_morning_root), findViewById(R.id.ufg_morning_column),
 			findViewById(R.id.ufg_morning_bar))
 
+		// Turned on its side, the sky is shorter and the doorway stands beside
+		// the column; at the largest text there is none
+		if (isTurned)
+		{
+			turnYard()
+		}
 		// At the largest text the doorway is left out, so as not to crowd the
 		// title, and the title stands higher above the ground line
-		if (ufgLargeText(this))
+		else if (ufgLargeText(this))
 		{
 			findViewById<UfgRoomLayout>(R.id.ufg_morning_room).isLarge = true
 			findViewById<View>(R.id.ufg_morning_doorway).visibility = View.GONE
@@ -271,7 +291,6 @@ class UfgMorningActivity
 				setPadding(paddingLeft, paddingTop, paddingRight, resources.getDimensionPixelSize(R.dimen.ufg_s32))
 				(layoutParams as ViewGroup.MarginLayoutParams).marginEnd = 0
 			}
-
 		}
 
 		fitTitle(findViewById(R.id.ufg_morning_title))
@@ -287,8 +306,22 @@ class UfgMorningActivity
 					NacLog.w("Up for Good: could not start the scanner: $e")
 				}
 			},
-			changed = { refresh() },
+			changed = {
+				// Nothing moves under a finger: once a habit is touched the yard stands
+				yardStands = true
+				refresh()
+			},
 			rowHeight = R.dimen.ufg_row)
+
+		if (!isTurned)
+		{
+			findViewById<View>(R.id.ufg_morning_bar).addOnLayoutChangeListener { bar, _, _, _, _, _, _, _, _ ->
+				bar.post { fitYard() }
+			}
+			findViewById<View>(R.id.ufg_morning_rows).addOnLayoutChangeListener { rows, _, _, _, _, _, _, _, _ ->
+				rows.post { fitYard() }
+			}
+		}
 
 		findViewById<View>(R.id.ufg_morning_later).setOnClickListener { finish() }
 	}
@@ -325,6 +358,128 @@ class UfgMorningActivity
 						}
 					}) }
 			}
+		}
+	}
+
+	/**
+	 * The yard on a phone turned on its side (0.5.0, part B; DESIGN.md, line
+	 * "Turned on its side"): the ground line 164 dp from the top, the title on
+	 * one line, and the doorway on the ground line just right of the column,
+	 * with the horizon's glow behind it. At the largest text the doorway is
+	 * left out, and the yard grows with the title; the page scrolls.
+	 */
+	private fun turnYard()
+	{
+		val room = findViewById<UfgRoomLayout>(R.id.ufg_morning_room)
+		val yard = findViewById<ViewGroup>(R.id.ufg_morning_yard)
+		val doorway = findViewById<View>(R.id.ufg_morning_doorway)
+
+		yard.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
+		yard.minimumHeight = resources.getDimensionPixelSize(R.dimen.ufg_yard_turned)
+		findViewById<View>(R.id.ufg_morning_title_block).apply {
+			setPadding(paddingLeft, paddingTop, paddingRight, resources.getDimensionPixelSize(R.dimen.ufg_s32))
+			(layoutParams as ViewGroup.MarginLayoutParams).marginEnd = 0
+		}
+
+		if (ufgLargeText(this))
+		{
+			room.isLarge = true
+			doorway.visibility = View.GONE
+			return
+		}
+
+		// It stands past the column's edge, where its parents would cut it
+		for (parent in listOf<ViewGroup>(room, findViewById(R.id.ufg_morning_column), yard))
+		{
+			parent.clipChildren = false
+		}
+
+		room.glowBehind = doorway
+		(doorway.layoutParams as ViewGroup.MarginLayoutParams).apply {
+			height = resources.getDimensionPixelSize(R.dimen.ufg_doorway_turned)
+
+			// Taller than the yard: it reaches up beside the status bar
+			topMargin = yard.minimumHeight - height
+		}
+		placeDoorway(doorway, resources.getDimensionPixelSize(R.dimen.ufg_margin))
+
+		// On a narrow phone it keeps clear of a bar at the side, over the
+		// column's end, where the title leaves room; or goes where it does not
+		findViewById<View>(R.id.ufg_morning_bar).let { bar ->
+			bar.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+				bar.post {
+					val title = findViewById<TextView>(R.id.ufg_morning_title)
+					val clear = resources.getDimensionPixelSize(R.dimen.ufg_s8)
+					val start = (right - left - bar.paddingRight - clear - doorway.layoutParams.width -
+						startOf(yard, room) - yard.width).coerceAtMost(resources.getDimensionPixelSize(R.dimen.ufg_margin))
+					val words = title.paint.measureText(title.text.toString()).roundToInt()
+
+					doorway.visibility = if (yard.width + start - 2 * clear >= words) View.VISIBLE else View.GONE
+					placeDoorway(doorway, start)
+				}
+			}
+		}
+	}
+
+	/** Stand the doorway [start] px past the column's end; it takes nothing of the title's width. */
+	private fun placeDoorway(doorway: View, start: Int)
+	{
+		val params = doorway.layoutParams as ViewGroup.MarginLayoutParams
+
+		if ((params.marginStart != start) || (params.marginEnd != -start - params.width))
+		{
+			params.marginStart = start
+			params.marginEnd = -start - params.width
+			doorway.layoutParams = params
+		}
+	}
+
+	/** Where [view] starts across, inside [parent]. */
+	private fun startOf(view: View, parent: ViewGroup): Int = Rect().let {
+		parent.offsetDescendantRectToMyCoords(view, it)
+		it.left
+	}
+
+	/**
+	 * A list that runs on under the bar shows that it does (0.5.0, part B):
+	 * where the bar's top falls between two habits, so that the list looks
+	 * whole, the yard gives up a little height and the next habit is cut by
+	 * the bar. Only as the page opens.
+	 */
+	private fun fitYard()
+	{
+		val scroll = findViewById<View>(R.id.ufg_morning_scroll)
+		val bar = findViewById<View>(R.id.ufg_morning_bar)
+		val rows = findViewById<LinearLayout>(R.id.ufg_morning_rows)
+		val room = findViewById<ViewGroup>(R.id.ufg_morning_room)
+		val yard = findViewById<View>(R.id.ufg_morning_yard)
+
+		if (yardStands || (scroll.height == 0) || (scroll.scrollY != 0) || (rows.childCount == 0))
+		{
+			return
+		}
+
+		val density = resources.displayMetrics.density
+		val names = (0 until rows.childCount).map { i ->
+			val name = rows.getChildAt(i).findViewById<View>(R.id.ufg_knob_name)
+			val at = Rect(0, 0, name.width, name.height)
+
+			room.offsetDescendantRectToMyCoords(name, at)
+			at.top + yardGivenUp to at.bottom + yardGivenUp
+		}
+
+		// Never more than the title leaves over
+		val block = findViewById<View>(R.id.ufg_morning_title_block)
+		val spare = (yard.height + yardGivenUp - block.height).coerceAtLeast(0)
+		val step = (YARD_STEP * density).roundToInt()
+		val give = UfgMainLogic.yardGivesUp(names, bar.top, least = (NAME_CUT * density).roundToInt(),
+			step = step, most = minOf((YARD_GIVES * density).roundToInt(), spare))
+
+		if (give != yardGivenUp)
+		{
+			yard.layoutParams.height += yardGivenUp - give
+			yardGivenUp = give
+			yard.requestLayout()
 		}
 	}
 
@@ -365,6 +520,13 @@ class UfgMorningActivity
 
 	companion object
 	{
+		/** The most the yard gives up so that a habit is cut by the bar, and its step, in dp. */
+		private const val YARD_GIVES = 48f
+		private const val YARD_STEP = 4f
+
+		/** How much of a name shows over the bar, and is hidden under it, for it to read as cut, in dp. */
+		private const val NAME_CUT = 8f
+
 		fun intent(context: Context): Intent
 		{
 			return Intent(context, UfgMorningActivity::class.java)

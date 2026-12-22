@@ -134,7 +134,7 @@
 	<!-- A sheet in front of the room: the raised tone, square, flat (DESIGN.md, section 2) -->
 	<style name="ThemeOverlay.UpForGood.Sheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
 		<item name="bottomSheetStyle">@style/Widget.UpForGood.Sheet</item>
-		<item name="android:backgroundDimAmount">0.46</item>
+		<item name="android:backgroundDimAmount">@dimen/ufg_scrim_dim</item>
 	</style>
 
 	<style name="Widget.UpForGood.Sheet" parent="Widget.Material3.BottomSheet.Modal">
@@ -318,6 +318,7 @@
 		<item name="android:paddingEnd">20dp</item>
 		<item name="android:paddingTop">14dp</item>
 		<item name="android:paddingBottom">14dp</item>
+		<item name="android:textColor">@color/ufg_field_text</item>
 		<item name="android:textColorHint">@color/ufg_hint</item>
 		<item name="android:background">@drawable/ufg_text_field</item>
 	</style>
@@ -467,7 +468,7 @@
 		<item quantity="other">%d to allow</item>
 	</plurals>
 	<string name="ufg_notice_not_yet">Not allowed yet</string>
-	<string name="ufg_notice_no_page">This can be allowed in the phone\'s settings, under Apps, Up for Good.</string>
+	<string name="ufg_notice_no_page">This can be allowed in the phone’s settings, under Apps, Up for Good.</string>
 	<string name="ufg_notice_pair_again">Pair again</string>
 	<string name="ufg_main_empty_what">An alarm that stops for one code inside the home, and asks for a second code outside it.</string>
 	<string name="ufg_alarm_days_range">%1$s to %2$s</string>
@@ -485,10 +486,12 @@
 
 	<!-- An alarm -->
 	<string name="ufg_back_alarms">Alarms</string>
+	<!-- 0.5.0, part B: spoken for the key at a page's top, which shows the name of the page it returns to -->
+	<string name="ufg_back_to">Back to %1$s</string>
 	<string name="ufg_back_home">Up for Good</string>
 	<string name="ufg_alarm_label">Label</string>
 	<string name="ufg_alarm_sound">Sound</string>
-	<string name="ufg_alarm_sound_default">Phone\'s alarm tone</string>
+	<string name="ufg_alarm_sound_default">Phone’s alarm tone</string>
 	<string name="ufg_alarm_sound_none">No sound; it will vibrate</string>
 	<string name="ufg_alarm_sound_unreadable">The app cannot read that sound, so the alarm keeps the one it had.</string>
 	<string name="ufg_alarm_sound_pick">Sound for this alarm</string>
@@ -506,7 +509,7 @@
 	<string name="ufg_alarm_change_time">Rings at %1$s. Change the time</string>
 	<string name="ufg_alarm_delete">Delete</string>
 	<string name="ufg_alarm_save">Save</string>
-	<string name="ufg_alarm_not_saved">The alarm could not be saved.</string>
+	<string name="ufg_alarm_not_saved">The alarm could not be saved. Try again.</string>
 	<string name="ufg_alarm_deleted">Alarm deleted.</string>
 	<string name="ufg_alarm_ringing">This alarm is ringing or its window is open, so it cannot be changed for now.</string>
 	<string name="ufg_alarm_other_ringing">An alarm is ringing, so alarms cannot be changed for now.</string>
@@ -586,6 +589,8 @@
 	<string name="ufg_code_wait_more">One minute more</string>
 	<string name="ufg_outcome_typed">Stopped by typing</string>
 	<string name="ufg_notice_typed">The alarm was stopped by typing on several mornings. The inside code can be paired again.</string>
+	<!-- 0.5.0, part B: the same while a window is open or an alarm rings, when no code can be changed -->
+	<string name="ufg_notice_typed_locked">The alarm was stopped by typing on several mornings. The inside code can be paired again once the window is closed.</string>
 	<string name="ufg_ring_stop_lead">No inside code is paired, so the alarm stops when this sentence is typed:</string>
 	<string name="ufg_ring_stop_lead_no_outside">The outside code is not paired yet, so the alarm stops when this sentence is typed:</string>
 	<string name="ufg_ring_note_no_inside">With no inside code, a sentence is typed to stop the alarm.</string>
@@ -600,7 +605,7 @@
 	<string name="ufg_not_scanned_yet">not scanned yet</string>
 	<string name="ufg_typed_at">Stopped by typing %1$s</string>
 	<string name="ufg_time_is_up">Time is up</string>
-	<string name="ufg_window_by">Scan the outside code by</string>
+	<string name="ufg_window_by">Scan the outside code&#160;by</string>
 	<string name="ufg_window_body_late">The alarm rings again at %1$s.</string>
 	<string name="ufg_window_body_rang">The alarm rang again at %1$s.</string>
 	<string name="ufg_window_body_late_unknown">The alarm rings again shortly.</string>
@@ -626,6 +631,7 @@
 	<string name="ufg_diary_earlier">Earlier week</string>
 	<string name="ufg_diary_later">Later week</string>
 	<string name="ufg_diary_empty">No mornings this week.</string>
+	<string name="ufg_diary_empty_past">No mornings that week.</string>
 	<string name="ufg_diary_empty_note">Each morning an alarm rings is written here: when the window closed, which codes were scanned, and the habits done.</string>
 	<string name="ufg_diary_no_alarm">No alarm is set yet.</string>
 	<string name="ufg_diary_set_alarm">Set an alarm</string>
@@ -643,7 +649,7 @@
 	<string name="ufg_about_what">Up for Good is an alarm that stops for one code inside the home and asks for a second code outside it. It works offline, has no internet permission and keeps everything on this phone.</string>
 	<string name="ufg_about_licence">Up for Good is free software: you can redistribute it and modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It comes with no warranty.</string>
 	<string name="ufg_about_fork">It is a modified version of NFC Alarm Clock by Gabriel Gonzalez (version 12.7.5), changed in December 2026: the two-code stay-up window was added, the screens were replaced, and timers, NFC tags, statistics and the widget were taken out.</string>
-	<string name="ufg_about_source">The source code of this version: github.com/HKBar1sta/Up-for-Good, under the tag v%1$s.</string>
+	<string name="ufg_about_source">The source code of this version:\ngithub.com/HKBar1sta/Up-for-Good,\nunder the tag v%1$s.</string>
 	<string name="ufg_about_parts">It includes ZXing and ZXing Android Embedded (Apache License 2.0) for reading and drawing codes, and the typefaces Instrument Serif and Jost (SIL Open Font License 1.1).</string>
 	<string name="ufg_about_gpl">GNU General Public License</string>
 	<string name="ufg_about_apache">Apache License 2.0</string>
@@ -675,6 +681,7 @@
 	<string name="ufg_guide_outside_paired_now">The outside code is paired.</string>
 	<string name="ufg_guide_alarm_title">A first alarm</string>
 	<string name="ufg_guide_alarm_typed">A typed sentence stops it until an inside code is paired. No snooze.</string>
+	<string name="ufg_guide_alarm_no_codes">No code is paired yet, so a sentence stops the alarm.</string>
 	<string name="ufg_guide_set">Set this alarm</string>
 	<string name="ufg_about_guide">Show the guide again</string>
 	<string name="ufg_about_guide_locked">A window is open or an alarm is ringing, so the guide cannot be shown for now.</string>
@@ -702,6 +709,7 @@
 	<string name="ufg_scan_no_camera">The camera is not allowed.</string>
 	<string name="ufg_scan_no_camera_how">Allow it for this app in the phone’s settings, then come back.</string>
 	<string name="ufg_scan_no_camera_start">The camera could not be started.</string>
+	<string name="ufg_scan_no_camera_again">Go back and try again.</string>
 	<string name="ufg_scan_settings">Open the phone’s settings</string>
 	<string name="ufg_scan_read">This is what the camera read.</string>
 	<string name="ufg_scan_stops">The alarm stops when the code is scanned.</string>
@@ -771,7 +779,7 @@
 	<string name="ufg_morning_closing">That is the morning. Have a good day.</string>
 	<string name="ufg_habit_scan">Scan</string>
 	<string name="ufg_habit_scan_named">%1$s, scan its code</string>
-	<string name="ufg_scan_hint_habit">Point the camera at the habit\'s code.</string>
+	<string name="ufg_scan_hint_habit">Point the camera at the habit’s code.</string>
 	<string name="ufg_scan_wrong_habit">That is a different code.</string>
 	<string name="ufg_scan_test_habit">This is the code for a habit.</string>
 	<string name="ufg_make_habit">Make a habit code</string>

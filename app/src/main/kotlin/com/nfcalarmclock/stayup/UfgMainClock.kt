@@ -11,9 +11,9 @@ import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * The time the main screen reads (0.5.0): the phone's clock, or a fixed one
- * set by the screens test (the clock seam: `main-noon`, `main-24h`, the
- * tick's wiring and the ink check).
+ * The time the main screen reads (0.5.0), and the ringing screen's door (part
+ * B): the phone's clock, or a fixed one set by the screens test (the clock
+ * seam: `main-noon`, `main-24h`, the ticks' wiring and the ink check).
  */
 object UfgMainClock
 {

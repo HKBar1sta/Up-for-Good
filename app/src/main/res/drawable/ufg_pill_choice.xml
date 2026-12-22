@@ -2,8 +2,15 @@
 <!-- Up for Good 0.5.0: one of a set of pills to choose from (Settings' "Look"): outlined; chosen,
      filled in the key tone (its tick is drawn by ufgChoose); while pressed or focused, the press
      shade fills it at its own bounds inside its outline, flat; no ripple (DESIGN.md, section 4;
-     plan 9.5). Never shown unavailable: the look is never locked. GPL-3.0-or-later. -->
+     plan 9.5). Under a keyboard's focus the outline is 2 dp and ink or, chosen, inside it
+     in the tone of its words (0.5.0, part B). Never shown unavailable: the look is never locked. GPL-3.0-or-later. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
+	<item android:state_selected="true" android:state_focused="true">
+		<layer-list>
+			<item><shape><corners android:radius="24dp" /><solid android:color="@color/ufg_key" /></shape></item>
+			<item android:left="@dimen/ufg_focus_inside" android:top="@dimen/ufg_focus_inside" android:right="@dimen/ufg_focus_inside" android:bottom="@dimen/ufg_focus_inside"><shape><corners android:radius="24dp" /><stroke android:width="@dimen/ufg_focus" android:color="@color/ufg_key_text" /></shape></item>
+		</layer-list>
+	</item>
 	<item android:state_selected="true">
 		<shape><corners android:radius="24dp" /><solid android:color="@color/ufg_key" /></shape>
 	</item>
@@ -13,7 +20,7 @@
 	</item>
 	<item android:state_focused="true">
 		<shape><corners android:radius="24dp" /><solid android:color="@color/ufg_press" />
-			<stroke android:width="@dimen/ufg_outline" android:color="@color/ufg_ctl" /></shape>
+			<stroke android:width="@dimen/ufg_focus" android:color="@color/ufg_ink" /></shape>
 	</item>
 	<item>
 		<shape><corners android:radius="24dp" /><solid android:color="@android:color/transparent" />

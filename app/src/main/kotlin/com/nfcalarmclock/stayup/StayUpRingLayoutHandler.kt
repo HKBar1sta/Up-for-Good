@@ -4,13 +4,19 @@
  */
 package com.nfcalarmclock.stayup
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import com.nfcalarmclock.R
 import com.nfcalarmclock.alarm.activealarm.NacActiveAlarmLayoutHandler
 import com.nfcalarmclock.alarm.db.NacAlarm
@@ -67,6 +73,12 @@ class StayUpRingLayoutHandler(
 		{
 			portraitScreen(door)
 		}
+
+		// A screen taken away without losing the focus first leaves no receiver behind
+		activity.lifecycle.addObserver(object : DefaultLifecycleObserver
+		{
+			override fun onDestroy(owner: LifecycleOwner) = leaveMinute()
+		})
 	}
 
 	/** The portrait column, the room scrolling under the key pinned at its foot. */
@@ -89,14 +101,67 @@ class StayUpRingLayoutHandler(
 			doorGivesWay = true)
 	}
 
+	/**
+	 * The time now on the door (0.5.0, part B): the phone's tick each minute,
+	 * and a change of the time or the zone, redraw the time and the date and
+	 * nothing else, as on the main screen (UfgMainActivity.timeReceiver).
+	 */
+	private val timeReceiver = object : BroadcastReceiver()
+	{
+		override fun onReceive(context: Context, intent: Intent)
+		{
+			showNow()
+		}
+	}
+
+	/** Whether [timeReceiver] is registered (read by the test). */
+	internal var timeReceiverOn = false
+		private set
+
+	/** The time and the date now, on the door. */
+	private fun showNow()
+	{
+		val now = UfgMainClock.now()
+
+		text(R.id.ufg_ring_date).text = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(now))
+		activity.findViewById<UfgTimeRow>(R.id.ufg_ring_time_row).show(activity, now)
+	}
+
+	/** Follow the minute; once only, however often it is asked. */
+	private fun followMinute()
+	{
+		if (timeReceiverOn)
+		{
+			return
+		}
+
+		val filter = IntentFilter().apply {
+			addAction(Intent.ACTION_TIME_TICK)
+			addAction(Intent.ACTION_TIME_CHANGED)
+			addAction(Intent.ACTION_TIMEZONE_CHANGED)
+		}
+
+		// The system's broadcasts still arrive at a receiver not exported
+		ContextCompat.registerReceiver(activity, timeReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+		timeReceiverOn = true
+	}
+
+	private fun leaveMinute()
+	{
+		if (timeReceiverOn)
+		{
+			activity.unregisterReceiver(timeReceiver)
+			timeReceiverOn = false
+		}
+	}
+
 	override fun setup(context: Context)
 	{
 		val config = store.config
 		val window = store.window
 		val isAgain = (gate == StayUpGate.OUTSIDE)
 
-		text(R.id.ufg_ring_date).text = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date())
-		activity.findViewById<UfgTimeRow>(R.id.ufg_ring_time_row).show(activity, System.currentTimeMillis())
+		showNow()
 
 		// While the window is open the door stands ajar, and more light comes in
 		activity.findViewById<UfgDoorView>(R.id.ufg_door).opening = if (isAgain) 1f else 0f
@@ -137,11 +202,12 @@ class StayUpRingLayoutHandler(
 				config.insideHash.isEmpty() -> notPaired
 				else -> config.insideLabel
 			},
-			isPaired = config.insideHash.isNotEmpty())
+			// With no outside code a sentence stops the alarm (0.5.0, part B)
+			isAwaited = config.insideHash.isNotEmpty() && config.outsideHash.isNotEmpty())
 		showKnobRow(activity.findViewById(R.id.ufg_ring_outside), false,
 			activity.getString(R.string.ufg_code_outside),
 			if (config.outsideHash.isEmpty()) notPaired else config.outsideLabel,
-			isPaired = config.outsideHash.isNotEmpty())
+			isAwaited = config.outsideHash.isNotEmpty())
 
 		val button = text(R.id.ufg_ring_button)
 		val notToday = text(R.id.ufg_ring_not_today)
@@ -189,7 +255,8 @@ class StayUpRingLayoutHandler(
 
 	override fun start(context: Context)
 	{
-		activity.findViewById<UfgTimeRow>(R.id.ufg_ring_time_row).show(activity, System.currentTimeMillis())
+		followMinute()
+		showNow()
 
 		// The wait may have ended while the screen was not in front
 		if (gate == StayUpGate.INSIDE)
@@ -200,6 +267,7 @@ class StayUpRingLayoutHandler(
 
 	override fun stop(context: Context)
 	{
+		leaveMinute()
 		text(R.id.ufg_ring_type).removeCallbacks(showTypingLater)
 	}
 

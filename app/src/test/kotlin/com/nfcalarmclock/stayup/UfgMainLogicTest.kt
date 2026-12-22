@@ -532,7 +532,9 @@ class UfgMainLogicTest
 
 		// gate 3: with the inside code alone the ring asks for a sentence and no window opens
 		assertEquals(UfgGuideStop.NO_OUTSIDE, UfgMainLogic.guideStop(StayUpConfig(insideHash = inside)))
-		assertEquals(UfgGuideStop.NO_OUTSIDE, UfgMainLogic.guideStop(StayUpConfig()))
+
+		// 0.5.0, part B: with neither, both are named, not the outside code alone
+		assertEquals(UfgGuideStop.NO_CODES, UfgMainLogic.guideStop(StayUpConfig()))
 	}
 
 	@Test
@@ -639,6 +641,56 @@ class UfgMainLogicTest
 		assertEquals(UfgDoorWords.NOW_AND_NONE, UfgMainLogic.doorWords(UfgMainDoor.SHUT, hasNext = false))
 		assertEquals(UfgDoorWords.NOW_UNDER_FLOOR, UfgMainLogic.doorWords(UfgMainDoor.OPEN, hasNext = true))
 		assertEquals(UfgDoorWords.NOW_UNDER_FLOOR, UfgMainLogic.doorWords(UfgMainDoor.OPEN, hasNext = false))
+	}
+
+	/** 0.5.0, part B: the deadline passed, the door says so, as the window's own does. */
+	@Test
+	fun theAjarDoorSaysTheTimeIsUpOnceItIs()
+	{
+		for (next in listOf(true, false))
+		{
+			assertEquals(UfgDoorWords.TIME_UP, UfgMainLogic.doorWords(UfgMainDoor.AJAR, next, isLate = true))
+			assertEquals(UfgDoorWords.DEADLINE, UfgMainLogic.doorWords(UfgMainDoor.AJAR, next, isLate = false))
+		}
+
+		// No window is open: a deadline kept from before says nothing
+		assertEquals(UfgDoorWords.NOW_AND_NEXT, UfgMainLogic.doorWords(UfgMainDoor.SHUT, true, isLate = true))
+		assertEquals(UfgDoorWords.NOW_UNDER_FLOOR, UfgMainLogic.doorWords(UfgMainDoor.OPEN, true, isLate = true))
+	}
+
+	/** 0.5.0, part B: names 20 high every 64, from 100. */
+	@Test
+	fun theYardGivesUpHeightSoThatAHabitIsCutByTheBar()
+	{
+		val names = (0 until 5).map { (100 + 64 * it) to (120 + 64 * it) }
+
+		fun give(bar: Int, most: Int = 48) = UfgMainLogic.yardGivesUp(names, bar, least = 8, step = 4, most = most)
+
+		// Cut already, or the whole list above the bar
+		assertEquals(0, give(174))
+		assertEquals(0, give(400))
+
+		// Between two names: the least that cuts the next one, 8 of it showing
+		assertEquals(32, give(140))
+		assertEquals(0, give(140, most = 28))
+
+		// A name that shows by less than reads as cut, or hides less
+		assertEquals(4, give(168))
+		assertEquals(56, give(180, most = 64))
+		assertEquals(0, give(180))
+
+		// The last habit just under the bar: the whole list comes above it
+		assertEquals(4, give(372))
+	}
+
+	/** 0.5.0, part B: a one-letter word stays with the word after it. */
+	@Test
+	fun aOneLetterWordDoesNotEndALine()
+	{
+		assertEquals("A\u00A0glass of water", UfgMainLogic.keepLetterWithNext("A glass of water"))
+		assertEquals("Read a\u00A0book", UfgMainLogic.keepLetterWithNext("Read a book"))
+		assertEquals("Vitamin D", UfgMainLogic.keepLetterWithNext("Vitamin D"))
+		assertEquals("Daylight", UfgMainLogic.keepLetterWithNext("Daylight"))
 	}
 
 	@Test

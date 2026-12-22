@@ -31,12 +31,14 @@
 				android:layout_width="match_parent" android:accessibilityHeading="true"
 				tools:ignore="UnusedAttribute" tools:text="Without the inside code" />
 			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_typing_lead"
+				android:breakStrategy="balanced"
 				android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s8"
 				tools:text="If the code is lost or will not scan, the alarm stops when these words are typed:" />
 			<TextView style="@style/Ufg.T.Name.Says" android:id="@+id/ufg_typing_sentence"
 				android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s12"
 				android:textIsSelectable="false" tools:text="silver honey yellow daisy eleven" />
 			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_typing_after"
+				android:breakStrategy="balanced"
 				android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s12"
 				tools:text="The stay-up window opens as usual." />
 			<TextView style="@style/Ufg.T.Label" android:id="@+id/ufg_typing_label"
@@ -45,7 +47,7 @@
 				tools:text="Type the words here" />
 			<EditText style="@style/Ufg.T.Field" android:id="@id/ufg_typing_field"
 				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
-				android:importantForAutofill="no" android:maxLines="4"
+				android:importantForAutofill="no"
 				android:inputType="text|textNoSuggestions" tools:ignore="UnusedAttribute"
 				android:imeOptions="flagNoExtractUi" />
 			<TextView style="@style/Ufg.T.Note" android:id="@+id/ufg_typing_state"
@@ -54,6 +56,7 @@
 				tools:text="The key below works once the words match." />
 			<!-- The line after the words, here while the keys stand beside the words -->
 			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_typing_after_end"
+				android:breakStrategy="balanced"
 				android:layout_width="match_parent" android:layout_marginTop="@dimen/ufg_s12"
 				android:paddingBottom="@dimen/ufg_s16" android:visibility="gone"
 				tools:text="The stay-up window opens as usual." />

@@ -4,7 +4,8 @@
 	android:layout_width="match_parent"
 	android:layout_height="wrap_content"
 	android:orientation="vertical">
-	<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_notice_text" android:layout_width="match_parent" />
+	<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_notice_text"
+		android:layout_width="match_parent" android:breakStrategy="balanced" />
 	<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_notice_allow"
 		android:layout_width="wrap_content" android:layout_height="wrap_content"
 		android:layout_marginTop="@dimen/ufg_s8" android:text="@string/ufg_notice_allow" />

@@ -302,7 +302,7 @@ class UfgGuideActivity
 			{
 				problem = 0
 				leaveToPair(slot)
-				makeLauncher.launch(UfgMakeCodeActivity.intent(this, slot))
+				makeLauncher.launch(UfgMakeCodeActivity.intent(this, slot, fromGuide = true))
 			}
 		}
 	}
@@ -504,7 +504,12 @@ class UfgGuideActivity
 			else -> R.string.ufg_code_make
 		})
 		findViewById<View>(R.id.ufg_guide_scan).visibility = if ((slot != null) && !paired) View.VISIBLE else View.GONE
-		findViewById<TextView>(R.id.ufg_guide_skip).setText(if (step == 1) R.string.ufg_guide_skip_all else R.string.ufg_guide_skip)
+		findViewById<TextView>(R.id.ufg_guide_skip).apply {
+			setText(if (step == 1) R.string.ufg_guide_skip_all else R.string.ufg_guide_skip)
+
+			// A code paired already: "Next" goes on, and there is nothing to skip (0.5.0, part B)
+			visibility = if (paired) View.GONE else View.VISIBLE
+		}
 	}
 
 	/** The first alarm's time on the shut door, on the fourth step only. */

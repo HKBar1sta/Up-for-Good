@@ -109,7 +109,6 @@ class UfgCodeActivity
 		line = UfgUndoLine(findViewById(R.id.ufg_undo_line))
 
 		ufgSidePage(room, findViewById(R.id.ufg_code_column), findViewById(R.id.ufg_code_bar), withKeyboard = true)
-		ufgBackKey(this, R.id.ufg_code_back)
 		findViewById<TextView>(R.id.ufg_code_title).setText(UfgMainActivity.slotName(slot))
 		findViewById<UfgPlaceView>(R.id.ufg_code_place).isOutside = (slot != StayUpSlot.INSIDE)
 
@@ -118,6 +117,9 @@ class UfgCodeActivity
 		{
 			findViewById<TextView>(R.id.ufg_code_back).setText(R.string.ufg_code_outside)
 		}
+
+		// Once its words are set: they are spoken too
+		ufgBackKey(this, R.id.ufg_code_back)
 
 		findViewById<EditText>(R.id.ufg_code_where_field).apply {
 			setText(store.config.label(slot))
@@ -563,17 +565,22 @@ class UfgMakeCodeActivity
 		ufgSidePage(findViewById(R.id.ufg_make_root), findViewById(R.id.ufg_make_column),
 			findViewById(R.id.ufg_make_bar), withKeyboard = true)
 
-		// The back key names the page it returns to
+		// The back key names the page it returns to; the guide has no name (0.5.0, part B)
 		val place = slot
+		val fromGuide = intent.getBooleanExtra(EXTRA_FROM_GUIDE, false)
 
 		if (place != null)
 		{
 			field.setHint(placeHint(place))
 		}
 
-		findViewById<TextView>(R.id.ufg_make_back).text =
-			if (place == null) habit?.name ?: "" else getString(UfgMainActivity.slotName(place))
-		ufgBackKey(this, R.id.ufg_make_back)
+		findViewById<TextView>(R.id.ufg_make_back).text = when
+		{
+			fromGuide -> getString(R.string.ufg_scan_cancel)
+			place == null -> habit?.name ?: ""
+			else -> getString(UfgMainActivity.slotName(place))
+		}
+		ufgBackKey(this, R.id.ufg_make_back, namesPage = !fromGuide)
 		findViewById<TextView>(R.id.ufg_make_title).setText(when (slot)
 		{
 			StayUpSlot.INSIDE -> R.string.ufg_make_inside
@@ -716,9 +723,9 @@ class UfgMakeCodeActivity
 
 		findViewById<ImageView>(R.id.ufg_make_qr).setImageBitmap(
 			UfgCodes.bitmap(this, text, resources.getDimensionPixelSize(R.dimen.ufg_sheet_qr_large)))
-		findViewById<TextView>(R.id.ufg_make_sheet_subtitle).text = subtitle()
-		findViewById<TextView>(R.id.ufg_make_reads_1).text = subtitle()
 		findViewById<TextView>(R.id.ufg_make_reads_2).text = kindLine()
+		showSubtitle(R.id.ufg_make_sheet_subtitle, R.id.ufg_make_sheet_kind, R.dimen.ufg_s8)
+		showSubtitle(R.id.ufg_make_reads_1, R.id.ufg_make_reads_2, R.dimen.ufg_s4)
 		findViewById<TextView>(R.id.ufg_make_problem).apply {
 			if (problem != 0) setText(problem)
 			visibility = if (problem != 0) View.VISIBLE else View.GONE
@@ -752,6 +759,21 @@ class UfgMakeCodeActivity
 			first.setOnClickListener { scanSheet() }
 			second.setText(R.string.ufg_make_print)
 			second.setOnClickListener { print() }
+		}
+	}
+
+	/** The subtitle over the line that says what the code is; while it is empty, that line stands in its place (0.5.0, part B). */
+	private fun showSubtitle(id: Int, underId: Int, gap: Int)
+	{
+		val words = subtitle()
+		val under = findViewById<View>(underId)
+
+		findViewById<TextView>(id).apply {
+			text = words
+			visibility = if (words.isEmpty()) View.GONE else View.VISIBLE
+		}
+		under.layoutParams = (under.layoutParams as ViewGroup.MarginLayoutParams).apply {
+			topMargin = if (words.isEmpty()) resources.getDimensionPixelSize(gap) else 0
 		}
 	}
 
@@ -807,6 +829,8 @@ class UfgMakeCodeActivity
 		private const val STATE_PRINTED = "printed_here"
 		private const val STATE_DRAFT_AT_OPEN = "draft_at_open"
 
+		private const val EXTRA_FROM_GUIDE = "from_guide"
+
 		/** In the result: the code made here was paired. */
 		const val EXTRA_PAIRED = "paired"
 		private val SIZES = listOf(
@@ -814,9 +838,11 @@ class UfgMakeCodeActivity
 			R.id.ufg_make_size_b to 10,
 			R.id.ufg_make_size_c to 13)
 
-		fun intent(context: Context, slot: StayUpSlot): Intent
+		/** @param fromGuide Opened by the guide: the back key says "Back". */
+		fun intent(context: Context, slot: StayUpSlot, fromGuide: Boolean = false): Intent
 		{
 			return Intent(context, UfgMakeCodeActivity::class.java).putExtra(EXTRA_SLOT, slot.name)
+				.putExtra(EXTRA_FROM_GUIDE, fromGuide)
 		}
 
 		/** Make a code for one habit. */

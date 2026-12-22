@@ -62,7 +62,7 @@
 					android:accessibilityHeading="true" tools:ignore="UnusedAttribute">
 					<com.nfcalarmclock.stayup.UfgKnobView android:id="@+id/ufg_scan_knob"
 						android:layout_width="@dimen/ufg_knob_large" android:layout_height="@dimen/ufg_knob_large"
-						android:layout_marginBottom="@dimen/ufg_s12" />
+						android:layout_marginBottom="@dimen/ufg_s12" android:importantForAccessibility="no" />
 					<TextView style="@style/Ufg.T.Name.Says" android:id="@+id/ufg_scan_answer_says"
 						android:layout_width="match_parent" />
 					<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_scan_answer_place"

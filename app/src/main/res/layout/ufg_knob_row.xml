@@ -19,6 +19,8 @@
 		android:layout_marginStart="@dimen/ufg_s16"
 		android:orientation="vertical">
 		<TextView style="@style/Ufg.T.Name" android:id="@+id/ufg_knob_name" />
-		<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_knob_where" />
+		<!-- The two lines stand 2 dp closer than their fonts put them, as drawn, so that they read
+		     as one row (0.5.0, part B) -->
+		<TextView style="@style/Ufg.T.Sec" android:id="@+id/ufg_knob_where" android:layout_marginTop="-2dp" />
 	</LinearLayout>
 </LinearLayout>

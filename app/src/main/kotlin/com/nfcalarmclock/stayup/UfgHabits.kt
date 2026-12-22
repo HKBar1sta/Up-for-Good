@@ -227,7 +227,7 @@ class UfgHabitsActivity
 			if (refusal == null)
 			{
 				sheet.dismiss()
-				refresh()
+				showAdded()
 			}
 			else
 			{
@@ -241,7 +241,14 @@ class UfgHabitsActivity
 			(action == EditorInfo.IME_ACTION_DONE).also { if (it && hasName()) confirm() }
 		}
 		add.isEnabled = hasName()
-		field.doAfterTextChanged { add.isEnabled = hasName() }
+		field.doAfterTextChanged {
+			add.isEnabled = hasName()
+
+			// A refused name's reason goes once the name is changed, and what is
+			// typed is not lost to a tap beside the sheet (0.5.0, part B)
+			problem.visibility = View.GONE
+			sheet.setCanceledOnTouchOutside(it.isNullOrEmpty())
+		}
 		add.setOnClickListener { confirm() }
 		view.findViewById<View>(R.id.ufg_habit_name_back).setOnClickListener { sheet.dismiss() }
 
@@ -255,8 +262,24 @@ class UfgHabitsActivity
 
 	private fun addNamed(name: String)
 	{
-		store.addHabit(name)?.let { toast(habitRefusalText(it)) }
+		val refusal = store.addHabit(name)
+
+		if (refusal == null)
+		{
+			showAdded()
+		}
+		else
+		{
+			toast(habitRefusalText(refusal))
+			refresh()
+		}
+	}
+
+	/** A habit just added stands last: in view, also where the list is longer than the page (0.5.0, part B). */
+	private fun showAdded()
+	{
 		refresh()
+		ufgShowEnd(findViewById(R.id.ufg_habits_scroll), findViewById(R.id.ufg_habits_list))
 	}
 
 	private fun toast(message: Int)
@@ -496,6 +519,10 @@ class UfgHabitActivity
 		{
 			UfgCodes.removeHabitCode(this, habitId)?.let { removed ->
 				line.show(R.string.ufg_habit_code_unpaired, undo = { restoreCode(removed) })
+
+				// The page scrolls and the line stands at its end: brought into
+				// view, so that its time does not run out unseen (0.5.0, part B)
+				ufgShowEnd(findViewById(R.id.ufg_habit_scroll), findViewById(R.id.ufg_undo_line))
 			}
 		}
 

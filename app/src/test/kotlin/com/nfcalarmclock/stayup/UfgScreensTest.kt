@@ -1767,6 +1767,10 @@ class UfgScreensTest
 			}
 			openWindow(late = false)
 			snap(main(), "main-window-$mode")
+
+			// The same once the deadline has passed: "Time is up" (0.5.0, part B, round 2)
+			openWindow(late = true)
+			snap(main(), "main-window-late-$mode")
 			store.window = StayUpWindow()
 			StayUp.secondRing = null
 
@@ -1870,6 +1874,17 @@ class UfgScreensTest
 			refuse(inUse, R.string.ufg_setup_same_code, "refresh")
 			snap(inUse, "code-in-use-$mode")
 
+			// 0.5.0, part B: "Scan a code" chosen with nothing paired yet, and a
+			// code the person already had, which has no sheet
+			val noCodeYet = open(UfgHabitActivity::class.java, UfgHabitActivity.intent(app, coded[0].id))
+
+			noCodeYet.findViewById<View>(R.id.ufg_habit_by_code).performClick()
+			settle()
+			snap(noCodeYet, "habit-code-none-$mode")
+			assertEquals(null, UfgCodes.pairHabit(app, coded[0].id, StayUpLogic.hash("4902778913925"), "4902778913925"))
+			snap(open(UfgHabitActivity::class.java, UfgHabitActivity.intent(app, coded[0].id)), "habit-code-had-$mode")
+			store.changeHabits { HabitResult(coded) }
+
 			// Eight habits, the most: the page, and this morning's list
 			for (name in listOf("Some movement", "A line of plan for the day", "Stretch by the window", "Make the bed"))
 			{
@@ -1886,6 +1901,12 @@ class UfgScreensTest
 
 			// One alarm
 			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-$mode")
+
+			// 0.5.0, part B: a key with a keyboard's focus
+			open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)).let { page ->
+				assertTrue(page.findViewById<View>(R.id.ufg_alarm_more).requestFocusFromTouch())
+				snap(page, "alarm-focus-$mode")
+			}
 
 			// Change the alarm an alarm's page holds, and draw the page again
 			fun change(page: UfgAlarmActivity, how: NacAlarm.() -> Unit): UfgAlarmActivity
@@ -2053,7 +2074,18 @@ class UfgScreensTest
 			// A page with a field, over the keyboard; a page with a pinned bar,
 			// over three buttons
 			viewport = Viewport.STANDARD.copy(keyboard = 264)
-			snap(open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)), "alarm-keys-$mode")
+
+			// The field typed in, clear above the keys that stand on the keyboard (0.5.0, part B)
+			for ((name, page, field) in listOf(
+				Triple("alarm-keys", open(UfgAlarmActivity::class.java, UfgAlarmActivity.intent(app, alarms[0].id)),
+					R.id.ufg_alarm_name),
+				Triple("make-keys", open(UfgMakeCodeActivity::class.java,
+					UfgMakeCodeActivity.intent(app, StayUpSlot.INSIDE)), R.id.ufg_make_subtitle),
+				Triple("plan-keys", open(UfgPlanActivity::class.java), R.id.ufg_plan_first_step)))
+			{
+				page.findViewById<View>(field).requestFocus()
+				snap(page, "$name-$mode")
+			}
 			snap(open(UfgHabitActivity::class.java, UfgHabitActivity.intent(app, coded[1].id)), "habit-keys-$mode")
 			viewport = Viewport.STANDARD.copy(bottom = 48)
 			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-buttons-$mode")
@@ -2135,6 +2167,20 @@ class UfgScreensTest
 			val typing = ring(StayUpGate.INSIDE)
 
 			snap(typing, "ring-typing-$mode")
+
+			// 0.5.0, part B: with no plan and no first step, and with the longest plan
+			// (its door grows, and the room scrolls)
+			store.config = paired.copy(wantedThing = "", firstStep = "")
+
+			val unplanned = ring(StayUpGate.INSIDE)
+
+			snap(unplanned, "ring-bare-$mode")
+			assertRowsAboveBar(unplanned, "ring-bare-$mode", R.id.ufg_ring_bar,
+				listOf(R.id.ufg_ring_inside, R.id.ufg_ring_outside), drawnHeight = false)
+			store.config = paired.copy(wantedThing = LONGEST_PLAN)
+			snap(ring(StayUpGate.INSIDE), "ring-long-$mode", end = "ring-long-end-$mode")
+
+			store.config = paired
 			typing.findViewById<View>(R.id.ufg_ring_type).performClick()
 			settle()
 
@@ -2183,6 +2229,9 @@ class UfgScreensTest
 
 			val window = open(StayUpWindowActivity::class.java)
 
+			store.config = paired.copy(wantedThing = LONGEST_PLAN)
+			snap(open(StayUpWindowActivity::class.java), "window-long-$mode", end = "window-long-end-$mode")
+			store.config = paired
 			snap(window, "window-$mode")
 			assertRowsAboveBar(window, "window-$mode", R.id.ufg_window_bar,
 				listOf(R.id.ufg_window_inside, R.id.ufg_window_outside), drawnHeight = true)
@@ -2211,6 +2260,11 @@ class UfgScreensTest
 
 			// The second ring, after the window ran out
 			snap(ring(StayUpGate.OUTSIDE), "ring-again-$mode")
+
+			// 0.5.0, part B: the same after the first was stopped by typing
+			openWindow(late = true, typed = true)
+			snap(ring(StayUpGate.OUTSIDE), "ring-again-typed-$mode")
+			openWindow(late = true)
 
 			// The second ring with three buttons at the foot: the key and "Not today" stay in view
 			viewport = Viewport.STANDARD.copy(bottom = 48)
@@ -2284,9 +2338,13 @@ class UfgScreensTest
 
 			// It scrolls, so that nothing in it is out of reach at the largest
 			// text or on a phone on its side (0.4.0, part B)
-			val title = sheet.findViewById<View>(R.id.ufg_notices_title)
+			// the list alone, between its title and "Close", which stay (0.5.0, part B)
+			fun scrolls(id: Int) = generateSequence(sheet.findViewById<View>(id).parent) { it.parent }
+				.any { it is NestedScrollView }
 
-			assertTrue(generateSequence(title.parent) { it.parent }.any { it is NestedScrollView })
+			assertTrue(scrolls(R.id.ufg_notices_list))
+			assertFalse(scrolls(R.id.ufg_notices_title))
+			assertFalse(scrolls(R.id.ufg_notices_close))
 			sheet.dismiss()
 			store.clearNoticesPutAway()
 			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-locked-top-$mode",
@@ -2322,6 +2380,16 @@ class UfgScreensTest
 			StayUp.ringingSince = 0
 			snap(open(UfgCodeActivity::class.java, UfgCodeActivity.intent(app, StayUpSlot.INSIDE)), "code-wide-$mode")
 			snap(guide(4), "firstrun-4-wide-$mode")
+
+			// 0.5.0, part B: this morning's list turned (outdoors.html, "morning-turned")
+			morningList(coded.take(1))
+			snap(open(UfgMorningActivity::class.java), "morning-wide-$mode")
+			viewport = Viewport.WIDE_LOW
+			RuntimeEnvironment.setQualifiers(viewport.qualifiers(night.first))
+			snap(open(UfgMorningActivity::class.java), "morning-wide-360-$mode")
+			morningList(coded)
+			snap(open(UfgMorningActivity::class.java), "morning-wide-360-done-$mode")
+			store.settleMorning(force = true)
 
 			// The ringing screen and the window turned on their side (A2,
 			// direction 1, "Across the floor"), with three buttons at the side: at

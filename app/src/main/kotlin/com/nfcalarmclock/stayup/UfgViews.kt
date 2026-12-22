@@ -25,7 +25,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnNextLayout
 import androidx.core.widget.NestedScrollView
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import androidx.core.content.res.ResourcesCompat
@@ -298,6 +300,10 @@ fun showSentenceDialog(
 	// A long sentence wraps instead of being cut off. The field stays one line
 	// to the keyboard: Enter adds no new line
 	input.setHorizontallyScrolling(false)
+
+	// Set here, not in the layout: a field of one line to the keyboard is held
+	// to one line's height as it is made, and cut its second in half (0.5.0, part B)
+	input.maxLines = TYPING_LINES
 	button.setText(confirm)
 	button.isEnabled = false
 	state.text = waiting()
@@ -312,6 +318,8 @@ fun showSentenceDialog(
 		.setView(view)
 		.create()
 
+	// What is typed is not lost to a tap beside the prompt; Back and "Go back" close it (0.5.0, part B)
+	input.doAfterTextChanged { dialog.setCanceledOnTouchOutside(it.isNullOrEmpty()) }
 	view.findViewById<View>(R.id.ufg_typing_back).setOnClickListener { dialog.dismiss() }
 	button.setOnClickListener {
 		if (StayUpLogic.sentenceMatches(input.text.toString(), sentence))
@@ -349,7 +357,7 @@ fun showSentenceDialog(
 	dialog.window?.let { window ->
 		window.setBackgroundDrawable(UfgRaisedDrawable(activity))
 		window.setGravity(android.view.Gravity.BOTTOM)
-		window.setDimAmount(TYPING_DIM)
+		window.setDimAmount(ResourcesCompat.getFloat(activity.resources, R.dimen.ufg_scrim_dim))
 		@Suppress("deprecation")
 		window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 	}
@@ -364,8 +372,8 @@ fun showSentenceDialog(
 	return dialog
 }
 
-/** How far the room behind a typing prompt is dimmed (the scrim, DESIGN.md, section 3). */
-private const val TYPING_DIM = 0.46f
+/** The most lines the field of a typing prompt grows to; past them it scrolls inside. */
+private const val TYPING_LINES = 4
 
 /**
  * The typing prompt's sheet (DESIGN.md, section 5, "The typing prompt
@@ -772,13 +780,45 @@ fun ufgShowMadeHere(sheet: View, made: Boolean)
 }
 
 /**
+ * Scroll a page to its end once what was just added there ([added]) is laid
+ * out (0.5.0, part B).
+ */
+fun ufgShowEnd(scroll: ScrollView, added: View)
+{
+	added.doOnNextLayout {
+		// The page takes its new height in the same pass, after this view
+		it.post { scroll.getChildAt(0)?.let { page -> scroll.scrollTo(0, page.height) } }
+	}
+}
+
+/**
+ * A row's room over and under its words once the text is larger than normal
+ * (0.5.0, part B; at the largest as drawn, large.html, .phone.big .rowx): its
+ * least height then no longer keeps it apart from the next. At normal text
+ * it does, and nothing is added.
+ */
+fun ufgSpaceRow(row: View)
+{
+	if (row.resources.configuration.fontScale > 1f)
+	{
+		val pad = row.resources.getDimensionPixelSize(
+			if (ufgLargeText(row.context)) R.dimen.ufg_row_pad_large else R.dimen.ufg_row_pad)
+
+		row.setPaddingRelative(row.paddingStart, pad, row.paddingEnd, pad)
+	}
+}
+
+/**
  * A row with its knob (0.4.0): one of the morning's codes. The ring is plain;
  * done, it holds a tick and the words stay as they are. A screen reader is
- * told in words what the empty ring shows (0.5.0, part B), unless the code is
- * not paired, which its line says already.
+ * told in words what the empty ring shows (0.5.0, part B), if the code is
+ * waited for ([isAwaited]): not one that is not paired, which its line says
+ * already, nor one whose scan a sentence stands in for.
  */
-fun showKnobRow(row: View, done: Boolean, name: String, where: String, isPaired: Boolean = true)
+fun showKnobRow(row: View, done: Boolean, name: String, where: String, isAwaited: Boolean = true)
 {
+	ufgSpaceRow(row)
+
 	val nameView = row.findViewById<TextView>(R.id.ufg_knob_name)
 	val whereView = row.findViewById<TextView>(R.id.ufg_knob_where)
 
@@ -787,6 +827,6 @@ fun showKnobRow(row: View, done: Boolean, name: String, where: String, isPaired:
 	whereView.text = where
 	whereView.visibility = if (where.isBlank()) View.GONE else View.VISIBLE
 	row.contentDescription = listOf(name, where,
-		if (!done && isPaired) row.context.getString(R.string.ufg_not_scanned_yet) else "")
+		if (!done && isAwaited) row.context.getString(R.string.ufg_not_scanned_yet) else "")
 		.filter { it.isNotBlank() }.joinToString(", ")
 }

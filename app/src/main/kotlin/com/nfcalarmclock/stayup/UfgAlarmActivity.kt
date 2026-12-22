@@ -889,6 +889,7 @@ class UfgAlarmActivity
 			UfgGuideStop.INSIDE_CODE -> R.string.ufg_alarm_note
 			UfgGuideStop.SENTENCE -> R.string.ufg_guide_alarm_typed
 			UfgGuideStop.NO_OUTSIDE -> R.string.ufg_ring_note_no_outside
+			UfgGuideStop.NO_CODES -> R.string.ufg_guide_alarm_no_codes
 		}
 
 		/**

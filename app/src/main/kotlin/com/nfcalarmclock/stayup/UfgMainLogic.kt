@@ -233,7 +233,10 @@ enum class UfgGuideStop
 	SENTENCE,
 
 	/** A typed sentence, and no window opens: the outside code is not paired. */
-	NO_OUTSIDE
+	NO_OUTSIDE,
+
+	/** The same, with neither code paired (0.5.0, part B). */
+	NO_CODES
 
 }
 
@@ -266,6 +269,9 @@ enum class UfgDoorWords
 	/** Ajar: the window's deadline, as in 0.4.0. */
 	DEADLINE,
 
+	/** Ajar, the deadline passed: "Time is up", as on the window's own door (0.5.0, part B). */
+	TIME_UP,
+
 	/** Shut: the time now, with "Next alarm" over when, at the leaf's foot. */
 	NOW_AND_NEXT,
 
@@ -280,9 +286,14 @@ enum class UfgDoorWords
 object UfgMainLogic
 {
 
-	/** What the main door says, in its state, with an alarm next or none (0.5.0). */
-	fun doorWords(state: UfgMainDoor, hasNext: Boolean): UfgDoorWords = when
+	/**
+	 * What the main door says, in its state, with an alarm next or none (0.5.0).
+	 *
+	 * @param isLate The open window's deadline has passed.
+	 */
+	fun doorWords(state: UfgMainDoor, hasNext: Boolean, isLate: Boolean = false): UfgDoorWords = when
 	{
+		(state == UfgMainDoor.AJAR) && isLate -> UfgDoorWords.TIME_UP
 		state == UfgMainDoor.AJAR -> UfgDoorWords.DEADLINE
 		state == UfgMainDoor.OPEN -> UfgDoorWords.NOW_UNDER_FLOOR
 		hasNext -> UfgDoorWords.NOW_AND_NEXT
@@ -315,6 +326,30 @@ object UfgMainLogic
 	 * moved on to its next time.
 	 */
 	fun endOfMinute(millis: Long, zone: TimeZone): Long = minuteOf(millis, zone) + 59_999L
+
+	/**
+	 * How much height the morning list's yard gives up, so that a list that
+	 * runs on under the bar shows it (0.5.0, part B): nothing where a name is
+	 * cut by the bar already or the list ends above it; otherwise the least
+	 * number of whole steps that brings a name to be cut, or the whole list
+	 * above the bar; nothing where that takes more than [most].
+	 *
+	 * @param names The top and bottom of each habit's name, in order, with nothing given up.
+	 * @param barTop The bar's top, on the same scale.
+	 * @param least How much of a name has to show, and to be hidden, for it to read as cut.
+	 */
+	fun yardGivesUp(names: List<Pair<Int, Int>>, barTop: Int, least: Int, step: Int, most: Int): Int
+	{
+		fun reads(give: Int): Boolean
+		{
+			val bar = barTop + give
+
+			return names.all { (_, bottom) -> bottom <= bar } ||
+				names.any { (top, bottom) -> (bar >= top + least) && (bar <= bottom - least) }
+		}
+
+		return (0..most step step).firstOrNull(::reads) ?: 0
+	}
 
 	/**
 	 * Whole minutes from the minute shown to the alarm's (0.5.0): the
@@ -642,6 +677,9 @@ object UfgMainLogic
 		return size
 	}
 
+	/** A name whose one-letter words ("A") do not end a line, away from the word after (0.5.0, part B). */
+	fun keepLetterWithNext(name: String): String = name.replace(Regex("(?<!\\S)(\\p{L}) "), "$1\u00A0")
+
 	/**
 	 * What the guide's fourth step says stops its alarm: what its first ring
 	 * will really ask for, by the engine's own rule.
@@ -651,7 +689,9 @@ object UfgMainLogic
 		{
 			StayUpGate.INSIDE -> UfgGuideStop.INSIDE_CODE
 			StayUpGate.INSIDE_OPEN -> UfgGuideStop.SENTENCE
-			StayUpGate.NONE, StayUpGate.OUTSIDE -> UfgGuideStop.NO_OUTSIDE
+			StayUpGate.NONE, StayUpGate.OUTSIDE ->
+				if (config.insideHash.isEmpty() && config.outsideHash.isEmpty()) UfgGuideStop.NO_CODES
+				else UfgGuideStop.NO_OUTSIDE
 		}
 
 	/**

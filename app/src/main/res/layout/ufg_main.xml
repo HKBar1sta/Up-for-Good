@@ -61,6 +61,11 @@
 								android:breakStrategy="balanced" android:text="@string/ufg_window_by"
 								android:importantForAccessibility="no"
 								tools:ignore="UnusedAttribute" />
+							<!-- In their place once the deadline has passed (0.5.0, part B), as on the
+							     window's own door -->
+							<TextView style="@style/Ufg.T.Title" android:id="@+id/ufg_main_time_up"
+								android:layout_width="match_parent" android:text="@string/ufg_time_is_up"
+								android:importantForAccessibility="no" android:visibility="gone" />
 							<com.nfcalarmclock.stayup.UfgTimeRow
 								android:id="@+id/ufg_main_time_row"
 								android:layout_width="match_parent"
@@ -206,8 +211,8 @@
 					android:paddingTop="@dimen/ufg_s16"
 					android:paddingBottom="@dimen/ufg_s12"
 					android:visibility="gone">
-					<TextView style="@style/Ufg.T.Body" android:layout_width="match_parent"
-						android:text="@string/ufg_notice_typed" />
+					<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_main_typed_text"
+						android:layout_width="match_parent" android:text="@string/ufg_notice_typed" />
 					<TextView style="@style/Ufg.T.Pill" android:id="@+id/ufg_main_typed_pair"
 						android:layout_width="wrap_content" android:layout_height="wrap_content"
 						android:layout_gravity="end" android:layout_marginTop="@dimen/ufg_s8"

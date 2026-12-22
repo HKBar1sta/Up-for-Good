@@ -7,6 +7,7 @@
  */
 package com.nfcalarmclock.stayup
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -40,6 +41,7 @@ import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Checkable
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -109,6 +111,17 @@ fun ufgAlong(at: Float, values: FloatArray, stops: FloatArray): Float
 	}
 
 	return values.last()
+}
+
+/** An ellipse of light round a point, as CSS draws one: [rx] across and [ry] down. */
+private fun radial(cx: Float, cy: Float, rx: Float, ry: Float, colors: IntArray, stops: FloatArray): Shader
+{
+	val shader = RadialGradient(cx, cy, rx, colors, stops, Shader.TileMode.CLAMP)
+	val matrix = Matrix()
+
+	matrix.setScale(1f, ry / rx, cx, cy)
+	shader.setLocalMatrix(matrix)
+	return shader
 }
 
 /** The phone is set to dark. */
@@ -315,7 +328,18 @@ fun ufgDoorScreen(
 	else
 		null
 
+	// A plan too long for the leaf is not cut at the door's foot, at any text size
+	if (doorGivesWay)
+	{
+		door?.growsWithWords = true
+	}
+
+	// The room the system takes at the foot, kept by the column while the bar is away (0.5.0, part B)
+	var below = 0
+
 	ufgInsets(root, withKeyboard) { insets ->
+		below = insets.bottom
+
 		val (left, right) = insets.sides(margin)
 		val gesturesChanged = ufgKeepGestures(column, insets)
 
@@ -334,6 +358,11 @@ fun ufgDoorScreen(
 
 		ufgPadBy(bar, PAD_INSETS, left = left, right = right, bottom = insets.bottom)
 
+		if (bar.visibility == View.GONE)
+		{
+			ufgPadBy(column, PAD_BAR, bottom = below)
+		}
+
 		if (gesturesChanged)
 		{
 			onInsets?.invoke()
@@ -342,7 +371,7 @@ fun ufgDoorScreen(
 
 	fun settle()
 	{
-		ufgPadBy(column, PAD_BAR, bottom = bar.height)
+		ufgPadBy(column, PAD_BAR, bottom = if (bar.visibility == View.GONE) below else bar.height)
 
 		// A door that gave up height is laid out again first, and this runs again after
 		if (fitting?.fit(scroll, bar, slack, step) == true)
@@ -377,14 +406,158 @@ fun ufgDoorScreen(
 		}
 	}
 	scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scroll.post { settle() } }
+
+	if (withKeyboard)
+	{
+		UfgFieldKeeper(scroll, column, bar)
+	}
+}
+
+/**
+ * Keeps a field being typed in 12 dp clear above the bar pinned over its
+ * page (0.5.0, part B). The scroll fills the screen behind the bar and the
+ * keyboard, so Android takes a field there to be in view and leaves it. When
+ * a field in the column takes the focus or grows, or the bar's top moves
+ * (the keyboard, a new layout), the page scrolls as far as it needs and no
+ * further. It never answers to a scroll, so a page scrolled away from its
+ * field by hand stays where it was put, and it never moves a page under a
+ * finger.
+ *
+ * @param bar The bar pinned at the page's foot, or null; with none, or while it is away, the column's own padding
+ *            keeps the keyboard's room.
+ */
+private class UfgFieldKeeper(
+	private val scroll: ScrollView,
+	private val column: View,
+	private val bar: View?)
+{
+
+	private val clear = scroll.resources.getDimensionPixelSize(R.dimen.ufg_s12)
+
+	/** A field stands where it may lie under the bar: looked at after each layout until it is clear. */
+	private var isWanted = false
+
+	/** A finger is moving the page. */
+	private var isDragged = false
+
+	/** The field, its height and the bar's top, as last looked at. */
+	private var field: View? = null
+	private var fieldHeight = 0
+	private var foot = 0
+
+	init
+	{
+		val laidOut = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+			// Not from inside the layout pass that reported it
+			view.post(::look)
+		}
+		val focused = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> look() }
+
+		scroll.addOnLayoutChangeListener(laidOut)
+		column.addOnLayoutChangeListener(laidOut)
+		bar?.addOnLayoutChangeListener(laidOut)
+		scroll.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener
+		{
+			override fun onViewAttachedToWindow(v: View) =
+				scroll.viewTreeObserver.addOnGlobalFocusChangeListener(focused)
+
+			override fun onViewDetachedFromWindow(v: View) =
+				scroll.viewTreeObserver.removeOnGlobalFocusChangeListener(focused)
+		})
+
+		if (scroll.isAttachedToWindow)
+		{
+			scroll.viewTreeObserver.addOnGlobalFocusChangeListener(focused)
+		}
+
+		watchFinger()
+	}
+
+	/** Note a drag of the page. The scroll hears of one only once it has taken it for its own; nothing is taken from it. */
+	@SuppressLint("ClickableViewAccessibility")
+	private fun watchFinger()
+	{
+		scroll.setOnTouchListener { _, event ->
+			isDragged = (event.actionMasked == MotionEvent.ACTION_MOVE) ||
+				(isDragged && (event.actionMasked != MotionEvent.ACTION_UP) &&
+					(event.actionMasked != MotionEvent.ACTION_CANCEL))
+
+			if (isDragged)
+			{
+				isWanted = false
+			}
+
+			false
+		}
+	}
+
+	/** Look whether what keeps the field clear has changed, and scroll to it if so. */
+	private fun look()
+	{
+		val now = (column.findFocus() as? EditText)?.takeIf { it.isShown && (scroll.height > 0) }
+		val foot = bar?.takeIf { it.visibility == View.VISIBLE }?.let { it.top - scroll.top }
+			?: (scroll.height - insetAtFoot())
+
+		if ((now !== field) || (foot != this.foot) || ((now != null) && (now.height != fieldHeight)))
+		{
+			isWanted = (now != null) && !isDragged
+			field = now
+			fieldHeight = now?.height ?: 0
+			this.foot = foot
+		}
+
+		if (isWanted && (now != null))
+		{
+			val over = bottomToKeep(now, foot) - foot
+
+			if (over > 0)
+			{
+				scroll.scrollBy(0, over)
+			}
+
+			// The column's own padding may not have grown for the keyboard yet:
+			// then this looks again after the layout that gives it
+			isWanted = bottomToKeep(now, foot) > foot
+		}
+	}
+
+	/**
+	 * What must stand above the bar, in the scroll's own view: the field's
+	 * foot and 12 dp; of a field taller than the room there is, the line being
+	 * written.
+	 */
+	private fun bottomToKeep(field: EditText, foot: Int): Int
+	{
+		// The offset takes the field's own scroll off, so it is put on first
+		val place = Rect(0, field.scrollY, field.width, field.scrollY + field.height)
+
+		scroll.offsetDescendantRectToMyCoords(field, place)
+
+		val lines = field.layout
+		val end = if ((field.height + clear > foot - column.paddingTop) && (lines != null) && (field.selectionEnd >= 0))
+			place.top + field.totalPaddingTop + lines.getLineBottom(lines.getLineForOffset(field.selectionEnd)) - field.scrollY
+		else
+			place.bottom
+
+		return end + clear - scroll.scrollY
+	}
+
+	/** The room the system takes at the foot, where the column keeps it itself: with no bar, or while it is away. */
+	private fun insetAtFoot(): Int
+	{
+		@Suppress("UNCHECKED_CAST")
+		val shares = column.getTag(R.id.ufg_tag_padding) as? Map<Int, Rect> ?: return 0
+
+		return listOf(PAD_INSETS, PAD_BAR).sumOf { shares[it]?.bottom ?: 0 }
+	}
+
 }
 
 /**
  * The ringing door, and the window's, at the largest text: off the screen's
  * left edge and ufg_door_ring_h_large tall, so that the time can stand at
  * full size and the plan has the width of the screen (DESIGN.md, section 5;
- * mockups, large.html). The window takes it too since 0.5.0, part B, and it
- * grows with a long plan: the room scrolls to the rest of it.
+ * mockups, large.html). The window takes it too since 0.5.0, part B.
  */
 fun ufgLargeDoor(door: UfgDoorView)
 {
@@ -396,7 +569,6 @@ fun ufgLargeDoor(door: UfgDoorView)
 	params.marginStart = -margin
 	door.layoutParams = params
 	door.leafStart = margin
-	door.growsWithWords = true
 }
 
 /**
@@ -772,10 +944,13 @@ class UfgRoomDrawable(context: Context) : Drawable()
 	 * @param ground Where the ground line stands.
 	 * @param large Text at its largest: no doorway stands in front of the glow,
 	 *              so in dark it keeps to the right edge.
+	 * @param glowAt Where the glow is centred across, or null to keep to the
+	 *               right as on a phone held upright (0.5.0, part B: turned on
+	 *               its side it stands behind the doorway).
 	 */
-	fun prepareOutside(width: Int, height: Int, ground: Float, large: Boolean)
+	fun prepareOutside(width: Int, height: Int, ground: Float, large: Boolean, glowAt: Float? = null)
 	{
-		val newKey = "out:$width:$height:$ground:$large:$night"
+		val newKey = "out:$width:$height:$ground:$large:$glowAt:$night"
 
 		if ((newKey == key) || (width <= 0) || (height <= 0))
 		{
@@ -815,8 +990,8 @@ class UfgRoomDrawable(context: Context) : Drawable()
 		val (cx, rx, ry) = when
 		{
 			night && large -> Triple(width + px(12f), px(96f), px(64f))
-			night -> Triple(width - px(56f), px(144f), px(132f))
-			else -> Triple(width - px(68f), px(190f), px(150f))
+			night -> Triple(glowAt ?: (width - px(56f)), px(144f), px(132f))
+			else -> Triple(glowAt ?: (width - px(68f)), px(190f), px(150f))
 		}
 		val (colors, stops) = if (night)
 			intArrayOf(ufgFade(sun, 0.92f), ufgFade(sun, 0.42f), ufgFade(sun, 0.1f), ufgFade(sun, 0f)) to
@@ -878,16 +1053,6 @@ class UfgRoomDrawable(context: Context) : Drawable()
 	private fun ufgColor(res: android.content.res.Resources, id: Int): Int = res.getColor(id, null)
 
 	private fun px(value: Float): Float = value * density
-
-	private fun radial(cx: Float, cy: Float, rx: Float, ry: Float, colors: IntArray, stops: FloatArray): Shader
-	{
-		val shader = RadialGradient(cx, cy, rx, colors, stops, Shader.TileMode.CLAMP)
-		val matrix = Matrix()
-
-		matrix.setScale(1f, ry / rx, cx, cy)
-		shader.setLocalMatrix(matrix)
-		return shader
-	}
 
 	private fun makeWall(g: Geometry)
 	{
@@ -1362,6 +1527,9 @@ class UfgRoomLayout @JvmOverloads constructor(
 	/** Outside, at the largest text: the horizon's glow keeps to the right edge. */
 	var isLarge: Boolean = false
 
+	/** Outside, turned on its side: what the horizon's glow stands behind (0.5.0, part B). */
+	var glowBehind: View? = null
+
 	/** Where the floor must reach its own tone: the top of a bar pinned over it, or 0 for the foot. */
 	var floorEnd: Int = 0
 		set(value)
@@ -1445,7 +1613,15 @@ class UfgRoomLayout @JvmOverloads constructor(
 
 				place.set(0, 0, line.width, line.height)
 				offsetDescendantRectToMyCoords(line, place)
-				room.prepareOutside(width, height, place.top.toFloat(), isLarge)
+
+				val ground = place.top.toFloat()
+				val glowAt = glowBehind?.takeIf { it.visibility == View.VISIBLE }?.let {
+					place.set(0, 0, it.width, it.height)
+					offsetDescendantRectToMyCoords(it, place)
+					place.exactCenterX()
+				}
+
+				room.prepareOutside(width, height, ground, isLarge, glowAt)
 				return
 			}
 
@@ -1534,7 +1710,7 @@ class UfgDoorView @JvmOverloads constructor(
 	private val pullLitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = sun }
 	private val pullShadePaint = Paint()
 	private val smallSkyPaint = Paint()
-	private val smallBandPaint = Paint()
+	private val smallGlowPaint = Paint()
 	private val smallGroundPaint = Paint()
 	private val groundLinePaint = Paint().apply { color = ufgColor(context, R.color.ufg_floor_line) }
 	private val outGround = ufgColor(context, R.color.ufg_out_ground)
@@ -1660,9 +1836,8 @@ class UfgDoorView @JvmOverloads constructor(
 
 	/**
 	 * The door grows past the height it is set to when the words on its leaf
-	 * need more (0.5.0, part B: the ringing screen and the window at the
-	 * largest text, where a long plan was cut at the door's foot); the room
-	 * then scrolls.
+	 * need more (0.5.0, part B: the ringing screen and the window upright,
+	 * where a long plan was cut at the door's foot); the room then scrolls.
 	 */
 	var growsWithWords: Boolean = false
 		set(value)
@@ -1938,9 +2113,10 @@ class UfgDoorView @JvmOverloads constructor(
 
 		smallSkyPaint.shader = LinearGradient(0f, 0f, 0f, horizon,
 			intArrayOf(skyHi, ufgMix(skyHi, skyLo, 0.45f), skyLo), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-		smallBandPaint.shader = LinearGradient(0f, horizon, 0f, horizon - dp(SMALL_BAND),
-			intArrayOf(ufgFade(sun, if (night) 0.7f else 0.9f), ufgFade(sun, if (night) 0.24f else 0.4f), ufgFade(sun, 0f)),
-			floatArrayOf(0f, 0.25f, 1f), Shader.TileMode.CLAMP)
+
+		// The daylight rising from it (0.5.0, part B: as drawn, the .small-morning of screens.css)
+		smallGlowPaint.shader = radial(width / 2f, horizon, dp(SMALL_GLOW_ACROSS).toFloat(), dp(SMALL_GLOW).toFloat(),
+			intArrayOf(sun, ufgFade(sun, 0.6f), ufgFade(sun, 0f)), floatArrayOf(0f, 0.36f, 1f))
 		smallGroundPaint.shader = LinearGradient(0f, horizon, 0f, h, outGround, outGroundLo, Shader.TileMode.CLAMP)
 
 		val pull = pullLeft(leafRight)
@@ -2012,7 +2188,7 @@ class UfgDoorView @JvmOverloads constructor(
 			val horizon = h * HORIZON_AT
 
 			canvas.drawRect(0f, 0f, w, horizon, smallSkyPaint)
-			canvas.drawRect(0f, horizon - dp(SMALL_BAND), w, horizon, smallBandPaint)
+			canvas.drawRect(0f, horizon - dp(SMALL_GLOW), w, horizon, smallGlowPaint)
 			canvas.drawRect(0f, horizon, w, h, smallGroundPaint)
 			canvas.drawRect(0f, horizon, w, horizon + res.getDimension(R.dimen.ufg_floor_line), groundLinePaint)
 			return
@@ -2096,8 +2272,9 @@ class UfgDoorView @JvmOverloads constructor(
 		/** A small morning's horizon, as a share of the doorway's height (132 of 200 in the guide's drawing). */
 		private const val HORIZON_AT = 0.66f
 
-		/** How high the horizon's daylight reaches up a small morning's sky, in dp (as drawn, about 60 of 132). */
-		private const val SMALL_BAND = 56f
+		/** How high the horizon's daylight reaches up a small morning's sky, and across it from its middle, in dp. */
+		private const val SMALL_GLOW = 72f
+		private const val SMALL_GLOW_ACROSS = 200f
 
 		/**
 		 * The crack's halo over the leaf's thickness, in light: the share of
@@ -2485,16 +2662,26 @@ class UfgTimeRow @JvmOverloads constructor(
 	/**
 	 * Show a time of day, split as the phone writes it. Read out whole, as one
 	 * heading, not as a figure and two letters.
+	 *
+	 * @param moves The time follows the minute: a row with an hour's slot
+	 *              keeps it. One that stands (a deadline; 0.5.0, part B) takes
+	 *              its own width, and AM or PM the drawn gap.
 	 */
-	fun show(context: Context, millis: Long, zone: java.util.TimeZone? = null)
+	fun show(context: Context, millis: Long, zone: java.util.TimeZone? = null, moves: Boolean = true)
 	{
 		val (time, ampm) = ufgTimeParts(context, millis, zone)
 		val timeView = getChildAt(0) as TextView
 		val ampmView = getChildAt(1) as? TextView
 
-		if (hourSlot)
+		if (hourSlot && moves)
 		{
 			showHour(context, millis, zone ?: java.util.TimeZone.getDefault())
+		}
+		else if (hourMinutes.isNotEmpty())
+		{
+			hourMinutes = emptyList()
+			hourMinutesFor = ""
+			requestLayout()
 		}
 
 		timeView.text = time
@@ -3150,16 +3337,21 @@ class UfgPressDrawable(val switchArea: View? = null) : Drawable()
 	var isLit = false
 		private set
 
+	/** Lit by a keyboard's focus: the shade then has an outline (0.5.0, part B). */
+	var isFocused = false
+		private set
+
 	override fun isStateful(): Boolean = true
 
 	override fun onStateChange(state: IntArray): Boolean
 	{
-		val lit = (android.R.attr.state_enabled in state) &&
-			((android.R.attr.state_pressed in state) || (android.R.attr.state_focused in state))
+		val focused = (android.R.attr.state_enabled in state) && (android.R.attr.state_focused in state)
+		val lit = focused || ((android.R.attr.state_enabled in state) && (android.R.attr.state_pressed in state))
 
-		if (lit != isLit)
+		if ((lit != isLit) || (focused != isFocused))
 		{
 			isLit = lit
+			isFocused = focused
 			(callback as? View)?.let { ufgPressHostOf(it)?.invalidate() }
 		}
 
@@ -3253,6 +3445,11 @@ class UfgPressHost(
 	private val night = ufgIsNight(host.context)
 	private val flat = ufgColor(host.context, R.color.ufg_press)
 	private val onShaft = ufgFade(ufgColor(host.context, R.color.ufg_wall), ON_SHAFT_ALPHA)
+	private val focus = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+		style = Paint.Style.STROKE
+		strokeWidth = host.resources.getDimension(R.dimen.ufg_focus)
+		color = ufgColor(host.context, R.color.ufg_ink)
+	}
 	private val place = Rect()
 	private val inRoom = Rect()
 
@@ -3311,6 +3508,11 @@ class UfgPressHost(
 			if (shade.drawable.isLit && !shade.path.isEmpty)
 			{
 				canvas.drawPath(shade.path, shade.paint)
+
+				if (shade.drawable.isFocused)
+				{
+					canvas.drawPath(shade.path, focus)
+				}
 			}
 		}
 	}
@@ -3561,6 +3763,12 @@ fun ufgPageScreen(root: View, column: View, bar: View? = null, withKeyboard: Boo
 			bar.post { ufgPadBy(column, PAD_BAR, bottom = bar.height) }
 		}
 	}
+
+	if (withKeyboard)
+	{
+		(column.parent as? View)?.let { above -> (above as? ScrollView) ?: above.parent as? ScrollView }
+			?.let { UfgFieldKeeper(it, column, bar) }
+	}
 }
 
 /**
@@ -3594,10 +3802,18 @@ fun ufgBarFront(room: UfgRoomLayout, bar: View, front: Boolean, footDp: Int = 24
 /**
  * The back key at the top of a page: the row mark's drawing turned to point
  * left, in the words' own colour, 12 dp before them. It closes the page.
+ *
+ * @param namesPage Its words name the page it returns to, and are spoken as
+ *                  "Back to" it (0.5.0, part B); if not, they stand as they are.
  */
-fun ufgBackKey(activity: android.app.Activity, id: Int)
+fun ufgBackKey(activity: android.app.Activity, id: Int, namesPage: Boolean = true)
 {
 	activity.findViewById<TextView>(id).apply {
+		if (namesPage)
+		{
+			contentDescription = activity.getString(R.string.ufg_back_to, text)
+		}
+
 		setCompoundDrawablesRelativeWithIntrinsicBounds(
 			UfgMarkDrawable(context, currentTextColor, pointsLeft = true), null, null, null)
 		compoundDrawablePadding = resources.getDimensionPixelSize(R.dimen.ufg_s8)

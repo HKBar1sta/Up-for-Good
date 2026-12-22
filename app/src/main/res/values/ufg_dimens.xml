@@ -22,10 +22,19 @@
 	<!-- Rows and controls -->
 	<dimen name="ufg_row">64dp</dimen>
 	<dimen name="ufg_row_tight">56dp</dimen>
+	<!-- 0.5.0, part B: kept over and under a row of two lines once the text is larger than normal
+	     (ufgSpaceRow), so that the gap between two rows stays the larger; the second at the largest text -->
+	<dimen name="ufg_row_pad">4dp</dimen>
+	<dimen name="ufg_row_pad_large">8dp</dimen>
 	<dimen name="ufg_key_height">52dp</dimen>
 	<dimen name="ufg_field_height">52dp</dimen>
 	<dimen name="ufg_tap">48dp</dimen>
 	<dimen name="ufg_outline">1.5dp</dimen>
+	<!-- 0.5.0, part B: the outline of what has a keyboard's focus. On a control filled in the key tone
+	     it stands this far inside, in the tone of its words: as a layer's offsets, not an inset, which
+	     would count as padding and take the key's own where its background is set in code -->
+	<dimen name="ufg_focus">2dp</dimen>
+	<dimen name="ufg_focus_inside">4dp</dimen>
 	<dimen name="ufg_knob">22dp</dimen>
 	<!-- A place mark: a square of 14 in a knob's 22 dp slot -->
 	<dimen name="ufg_place">14dp</dimen>
@@ -39,7 +48,7 @@
 	<dimen name="ufg_round_area">48dp</dimen>
 	<dimen name="ufg_day">40dp</dimen>
 	<dimen name="ufg_day_area">48dp</dimen>
-	<dimen name="ufg_mark">7dp</dimen>
+	<dimen name="ufg_mark">8dp</dimen>
 	<!-- Beside the door the row mark follows the word, this far after it (DESIGN.md, section 2) -->
 	<dimen name="ufg_mark_after_word">6dp</dimen>
 	<dimen name="ufg_time_column">68dp</dimen>
@@ -110,12 +119,19 @@
 	<dimen name="ufg_wash_ajar">200dp</dimen>
 	<!-- The fine lit edge along the top of what stands in front -->
 	<dimen name="ufg_lit_edge">1.5dp</dimen>
+	<!-- 0.5.0, part B: how far the room behind a sheet or a prompt is dimmed: the share of ufg_scrim,
+	     62% in dark (values-night) -->
+	<item name="ufg_scrim_dim" type="dimen" format="float">0.46</item>
 	<!-- The window's ruler: the mark, its line and the ticks -->
 	<dimen name="ufg_ruler_h">40dp</dimen>
 	<!-- Outside, the morning list: the yard above the ground line (the line 400 from the top with the
 	     status bar), and at the largest text -->
 	<dimen name="ufg_yard">356dp</dimen>
 	<dimen name="ufg_yard_large">288dp</dimen>
+	<!-- 0.5.0, part B: turned on its side, the line 164 from the top with the status bar, and the
+	     doorway, shorter in the shorter sky -->
+	<dimen name="ufg_yard_turned">120dp</dimen>
+	<dimen name="ufg_doorway_turned">148dp</dimen>
 	<!-- The diary: the column of the In and Out knobs under their labels; at the largest text -->
 	<dimen name="ufg_diary_cell">24dp</dimen>
 	<dimen name="ufg_diary_cell_large">48dp</dimen>

@@ -76,12 +76,10 @@ class StayUpDiaryActivity
 		ufgSidePage(findViewById(R.id.ufg_diary_root), findViewById(R.id.ufg_diary_column))
 		ufgBackKey(this, R.id.ufg_diary_back)
 		findViewById<View>(R.id.ufg_diary_earlier).setOnClickListener {
-			weeksBack = (weeksBack + 1).coerceAtMost(MAX_WEEKS)
-			show()
+			showWeek((weeksBack + 1).coerceAtMost(MAX_WEEKS))
 		}
 		findViewById<View>(R.id.ufg_diary_later).setOnClickListener {
-			weeksBack = (weeksBack - 1).coerceAtLeast(0)
-			show()
+			showWeek((weeksBack - 1).coerceAtLeast(0))
 		}
 		findViewById<View>(R.id.ufg_diary_set_alarm).setOnClickListener {
 			startActivity(UfgAlarmActivity.intent(this, 0))
@@ -147,6 +145,21 @@ class StayUpDiaryActivity
 		}
 	}
 
+	/**
+	 * Another week. At the largest text its first days are above the screen
+	 * from the two keys: it is shown from its top (0.5.0, part B).
+	 */
+	private fun showWeek(back: Int)
+	{
+		weeksBack = back
+		show()
+
+		if (large)
+		{
+			findViewById<View>(R.id.ufg_diary_scroll).scrollTo(0, 0)
+		}
+	}
+
 	private fun show()
 	{
 		val list = findViewById<LinearLayout>(R.id.ufg_diary_list)
@@ -192,7 +205,10 @@ class StayUpDiaryActivity
 			visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
 		}
 		findViewById<View>(R.id.ufg_diary_days).visibility = if (empty) View.GONE else View.VISIBLE
-		findViewById<View>(R.id.ufg_diary_empty).visibility = if (empty) View.VISIBLE else View.GONE
+		findViewById<TextView>(R.id.ufg_diary_empty).apply {
+			setText(if (weeksBack == 0) R.string.ufg_diary_empty else R.string.ufg_diary_empty_past)
+			visibility = if (empty) View.VISIBLE else View.GONE
+		}
 		findViewById<View>(R.id.ufg_diary_empty_note).visibility = if (empty) View.VISIBLE else View.GONE
 		findViewById<View>(R.id.ufg_diary_no_alarm).visibility = if (offersAlarm) View.VISIBLE else View.GONE
 		findViewById<View>(R.id.ufg_diary_set_alarm).visibility = if (offersAlarm) View.VISIBLE else View.GONE

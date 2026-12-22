@@ -23,6 +23,7 @@ import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -37,6 +38,8 @@ import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.nfcalarmclock.R
 import com.nfcalarmclock.alarm.NacAlarmViewModel
 import com.nfcalarmclock.alarm.activealarm.NacActiveAlarmActivity
@@ -51,6 +54,7 @@ import com.nfcalarmclock.system.scheduler.NacScheduler
 import com.nfcalarmclock.system.unregisterMyReceiver
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -536,6 +540,8 @@ class UfgMainActivity
 		val names = store.habits.map { it.name }
 		val line = findViewById<TextView>(R.id.ufg_main_habits_names)
 
+		ufgSpaceRow(findViewById(R.id.ufg_main_habits))
+
 		if (names.isEmpty())
 		{
 			line.setText(R.string.ufg_habits_none)
@@ -543,7 +549,7 @@ class UfgMainActivity
 		else if (large)
 		{
 			line.maxLines = Int.MAX_VALUE
-			line.text = names.joinToString(", ")
+			line.text = names.joinToString(", ") { UfgMainLogic.keepLetterWithNext(it) }
 		}
 		else
 		{
@@ -785,6 +791,12 @@ class UfgMainActivity
 		val shown = UfgMainLogic.alarmsShown<NacAlarm, Unit>(alarms, leaving + listOfNotNull(waiting?.alarmId),
 			{ it.id }) { null }
 
+		// The list is drawn anew: a keyboard's focus on an alarm goes back to
+		// it, on its switch or its row (0.5.0, part B)
+		val focused = list.focusedChild
+		val focusedId = focused?.tag
+		val focusOnSwitch = (focused?.findViewById<View>(R.id.ufg_row_on)?.isFocused == true)
+
 		shownRows = shown.rows
 		anyAlarmOn = shown.rows.any { it.isEnabled }
 		list.removeAllViews()
@@ -876,7 +888,13 @@ class UfgMainActivity
 			on.contentDescription = getString(R.string.ufg_alarm_on_named, spoken)
 			on.setOnClickListener { toggle(alarm) }
 			row.setOnClickListener { alarmPage.launch(UfgAlarmActivity.intent(this, alarm.id)) }
+			row.tag = alarm.id
 			list.addView(row)
+
+			if (alarm.id == focusedId)
+			{
+				(if (focusOnSwitch) on else row).requestFocus()
+			}
 		}
 
 		alignTimes(list)
@@ -958,7 +976,9 @@ class UfgMainActivity
 		val timeRow = findViewById<UfgTimeRow>(R.id.ufg_main_time_row)
 		val nextLabel = findViewById<TextView>(R.id.ufg_main_next_label)
 		val foot = findViewById<TextView>(R.id.ufg_main_next_in)
-		val words = UfgMainLogic.doorWords(state, next != null)
+		val words = UfgMainLogic.doorWords(state, next != null,
+			isLate = StayUpLogic.minutesLeft(store.window, now) <= 0)
+		val isAjar = (state == UfgMainDoor.AJAR)
 		val nowText = ufgTime(this, now, zone)
 		val inText = next?.let {
 			UfgMainLogic.nextIn(it.timeInMillis, now, zone, UfgNextWords(
@@ -974,8 +994,11 @@ class UfgMainActivity
 		ViewCompat.setAccessibilityHeading(timeRow, false)
 
 		label.visibility = if (words == UfgDoorWords.DEADLINE) View.VISIBLE else View.GONE
-		nextLabel.visibility = if (words == UfgDoorWords.DEADLINE) View.GONE else View.VISIBLE
-		foot.visibility = if (words == UfgDoorWords.DEADLINE) View.GONE else View.VISIBLE
+		timeRow.visibility = if (words == UfgDoorWords.TIME_UP) View.GONE else View.VISIBLE
+		findViewById<View>(R.id.ufg_main_time_up).visibility =
+			if (words == UfgDoorWords.TIME_UP) View.VISIBLE else View.GONE
+		nextLabel.visibility = if (isAjar) View.GONE else View.VISIBLE
+		foot.visibility = if (isAjar) View.GONE else View.VISIBLE
 		(timeRow.layoutParams as LinearLayout.LayoutParams).let {
 			val top = if (words == UfgDoorWords.DEADLINE) resources.getDimensionPixelSize(R.dimen.ufg_s4) else 0
 
@@ -995,8 +1018,12 @@ class UfgMainActivity
 			{
 				val deadline = store.window.deadline
 
-				timeRow.show(this, deadline)
+				timeRow.show(this, deadline, moves = false)
 				door.contentDescription = getString(R.string.ufg_window_open_spoken, ufgTime(this, deadline))
+			}
+			UfgDoorWords.TIME_UP ->
+			{
+				door.contentDescription = getString(R.string.ufg_time_is_up) + ". " + getString(R.string.ufg_window_closes)
 			}
 			UfgDoorWords.NOW_AND_NEXT, UfgDoorWords.NOW_AND_NONE ->
 			{
@@ -1094,6 +1121,7 @@ class UfgMainActivity
 			}
 
 			ufgPressRow(row)
+			ufgSpaceRow(row)
 			row.findViewById<UfgPlaceView>(R.id.ufg_place).apply {
 				isOutside = (slot == StayUpSlot.OUTSIDE)
 
@@ -1191,10 +1219,15 @@ class UfgMainActivity
 	 * "Pair again" shows itself unavailable while its page would refuse it
 	 * (0.5.0, part B). Drawn with the notice and, as a window or a ring
 	 * starts or ends in front, with the alarms' own switches ([showAlarms]).
+	 * The sentence over it says when it can be used.
 	 */
 	private fun showTypedPair()
 	{
-		findViewById<View>(R.id.ufg_main_typed_pair).isEnabled = !codesLocked()
+		val locked = codesLocked()
+
+		findViewById<View>(R.id.ufg_main_typed_pair).isEnabled = !locked
+		findViewById<TextView>(R.id.ufg_main_typed_text).setText(
+			if (locked) R.string.ufg_notice_typed_locked else R.string.ufg_notice_typed)
 	}
 
 	/** What a notice says. */
@@ -1351,7 +1384,8 @@ class UfgMainActivity
 	 */
 	private fun showNoticeSheet(notices: UfgNotices)
 	{
-		val (sheet, view) = ufgSheet(this, R.layout.ufg_notices_sheet)
+		val sheet = BottomSheetDialog(this)
+		val view = layoutInflater.inflate(R.layout.ufg_notices_sheet, FrameLayout(this), false)
 		val list = view.findViewById<LinearLayout>(R.id.ufg_notices_list)
 
 		view.findViewById<TextView>(R.id.ufg_notices_title).setText(
@@ -1375,11 +1409,23 @@ class UfgMainActivity
 		}
 
 		view.findViewById<View>(R.id.ufg_notices_close).setOnClickListener { sheet.dismiss() }
+		view.background = UfgRaisedDrawable(this)
+
+		// No higher than 88 dp from the top: past that the list scrolls between
+		// its title and "Close", which stay (0.5.0, part B)
+		sheet.setContentView(view)
+		sheet.behavior.maxHeight = resources.displayMetrics.heightPixels -
+			(PAGE_ABOVE_NOTICES_DP * resources.displayMetrics.density).roundToInt()
+		sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+		sheet.behavior.skipCollapsed = true
 		sheet.show()
 	}
 
 	companion object
 	{
+		/** The least of the page that shows above the notices' sheet, in dp. */
+		private const val PAGE_ABOVE_NOTICES_DP = 88
+
 		private const val STATE_OFFER_ID = "offer_alarm_id"
 		private const val STATE_OFFER_ENDS = "offer_ends_at"
 		private const val STATE_OFFER_PROCESS = "offer_process"

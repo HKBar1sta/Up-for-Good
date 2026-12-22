@@ -46,6 +46,7 @@
 				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s24"
 				android:text="@string/ufg_habits_none_yet" android:visibility="gone" />
 			<TextView style="@style/Ufg.T.Body" android:id="@+id/ufg_habits_none_note" android:layout_width="match_parent"
+				android:breakStrategy="balanced"
 				android:layout_height="wrap_content" android:layout_marginTop="@dimen/ufg_s4"
 				android:textColor="@color/ufg_unlit" android:text="@string/ufg_habits_none_note"
 				android:visibility="gone" />

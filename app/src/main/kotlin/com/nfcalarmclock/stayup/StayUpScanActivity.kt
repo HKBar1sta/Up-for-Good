@@ -119,7 +119,15 @@ class StayUpScanActivity
 		findViewById<View>(R.id.ufg_scan_wrong).visibility = View.GONE
 		showPane(UfgPaneLayout.FILL_DENSE, null,
 			getString(if (failed) R.string.ufg_scan_no_camera_start else R.string.ufg_scan_no_camera),
-			if (failed) null else getString(R.string.ufg_scan_no_camera_how), centred = false)
+			when
+			{
+				!failed -> getString(R.string.ufg_scan_no_camera_how)
+
+				// Nothing is typed in the code's place here, and no key opens the
+				// settings: what is left to do is said (0.5.0, part B)
+				(mode != MODE_INSIDE) && (mode != MODE_OUTSIDE) -> getString(R.string.ufg_scan_no_camera_again)
+				else -> null
+			}, centred = false)
 
 		findViewById<TextView>(R.id.ufg_scan_main).apply {
 			setText(R.string.ufg_scan_settings)
